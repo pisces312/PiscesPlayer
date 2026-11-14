@@ -79,6 +79,9 @@ constructor(private val dataStore: DataStore<Preferences>) {
                             Keys.getApiKey(provider).name,
                             Keys.getModel(provider).name,
                             Keys.getThinkingEnabled(provider).name,
+                            // Worth restoring: re-picking a vision-capable model by hand after a
+                            // phone change is exactly the error-prone step this key removes.
+                            Keys.getVisionModel(provider).name,
                             Keys.getBaseUrl(provider).name.takeIf { provider.hasConfigurableUrl }
                         )
                     }
@@ -125,6 +128,19 @@ constructor(private val dataStore: DataStore<Preferences>) {
 
         fun getThinkingEnabled(provider: AiProvider) =
                 booleanPreferencesKey("${provider.keyPrefix}_thinking_enabled")
+
+        /**
+         * Model used for photo understanding, per provider.
+         *
+         * Kept separate from [getModel] because vision support and text quality rarely live in
+         * the same model, and because "left blank" is the signal the entry point uses to block the
+         * feature instead of sending an image a text-only model would reject.
+         */
+        fun getVisionModel(provider: AiProvider) =
+                stringPreferencesKey("${provider.keyPrefix}_vision_model")
+
+        /** One-time acknowledgement of what leaves the device; see the Photo Radio screen. */
+        val PHOTO_RADIO_CONSENT = booleanPreferencesKey("photo_radio_consent")
     }
 
     val providerFlow: Flow<AiProvider> =
@@ -182,6 +198,29 @@ constructor(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setThinkingEnabled(provider: AiProvider, enabled: Boolean) {
         dataStore.edit { preferences -> preferences[Keys.getThinkingEnabled(provider)] = enabled }
+    }
+
+    /**
+     * The model that understands images, or an empty string when the user never set one.
+     *
+     * Empty is a real state, not a fallback: Photo Radio blocks itself rather than spending a
+     * request to discover that the text model cannot read a JPEG.
+     */
+    fun getVisionModel(provider: AiProvider): Flow<String> =
+            dataStore.data.map { preferences ->
+                preferences[Keys.getVisionModel(provider)]?.trim() ?: ""
+            }
+
+    suspend fun setVisionModel(provider: AiProvider, model: String) {
+        dataStore.edit { preferences -> preferences[Keys.getVisionModel(provider)] = model.trim() }
+    }
+
+    /** Whether the user has acknowledged the Photo Radio upload notice. */
+    val photoRadioConsent: Flow<Boolean> =
+            dataStore.data.map { preferences -> preferences[Keys.PHOTO_RADIO_CONSENT] ?: false }
+
+    suspend fun setPhotoRadioConsent(accepted: Boolean) {
+        dataStore.edit { preferences -> preferences[Keys.PHOTO_RADIO_CONSENT] = accepted }
     }
 
     /**

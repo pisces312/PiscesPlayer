@@ -157,6 +157,9 @@ fun HomeScreen(
     val homeMixPreviewSongs by playerViewModel.homeMixPreviewSongs.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
     val isAiConfigured by playlistViewModel.isAiConfigured.collectAsStateWithLifecycle()
+    // Blank means the photo entry is blocked: an image sent to a text-only model would only fail
+    // after the user has already picked a photo.
+    val aiVisionModel by playlistViewModel.aiVisionModel.collectAsStateWithLifecycle()
     val aiSerendipitySampleMode by
             playlistViewModel.aiSerendipitySampleMode.collectAsStateWithLifecycle()
     val recentAiMixes by playlistViewModel.recentAiMixes.collectAsStateWithLifecycle()
@@ -353,7 +356,28 @@ fun HomeScreen(
                         onQuickGenerate = { openAiEntry(true) },
                         // Long press / card tap: open the editable describe sheet with the same
                         // signal chips; the prompt may stay blank.
-                        onOpenDescribe = { openAiEntry(false) }
+                        onOpenDescribe = { openAiEntry(false) },
+                        // Photo Radio: no provider or no vision model both end in AI settings,
+                        // because the fix is a setting, not a retry.
+                        onOpenPhotoRadio = {
+                            val aiSettings =
+                                    Screen.SettingsCategory.createRoute(SettingsCategory.AI.id)
+                            when {
+                                !isAiConfigured -> navController.navigateSafely(aiSettings)
+                                aiVisionModel.isBlank() -> {
+                                    android.widget.Toast.makeText(
+                                                    context,
+                                                    context.getString(
+                                                            R.string.photo_radio_vision_missing_body
+                                                    ),
+                                                    android.widget.Toast.LENGTH_LONG
+                                            )
+                                            .show()
+                                    navController.navigateSafely(aiSettings)
+                                }
+                                else -> navController.navigateSafely(Screen.PhotoRadio.route)
+                            }
+                        }
                     )
                 }
                 if (recentAiMixes.isNotEmpty()) {

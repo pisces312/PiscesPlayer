@@ -346,6 +346,92 @@ constructor(
         return result.content
     }
 
+    /**
+     * Sends one image plus text and returns the model's answer.
+     *
+     * [model] is passed explicitly instead of read from preferences: Photo Radio uses its own
+     * vision model, which is usually not the text model. Nothing is cached — the same picture can
+     * legitimately be analysed again after the user switches models — and no cache row is written
+     * either, so image requests never grow the table.
+     *
+     * The request log records the text prompt and a `[image omitted: …]` placeholder: the log is
+     * user-readable and exportable, so base64 must never reach it.
+     */
+    suspend fun generateVision(
+        model: String,
+        systemPrompt: String,
+        userPrompt: String,
+        imageDataUrl: String,
+        imageLabel: String,
+        listener: AiProgressListener? = null
+    ): String {
+        val (provider, apiKey, baseUrl) = credentials()
+        val endpoint = AiRequestLogStore.redactUrl("${baseUrl.trimEnd('/')}/chat/completions")
+        val loggedPrompt = "$userPrompt\n[image omitted: $imageLabel]"
+        val requestStart = System.currentTimeMillis()
+
+        val result =
+                try {
+                    client.chatWithImage(
+                            baseUrl = baseUrl,
+                            apiKey = apiKey,
+                            model = model,
+                            systemPrompt = systemPrompt,
+                            userPrompt = userPrompt,
+                            imageDataUrl = imageDataUrl,
+                            listener = listener
+                    )
+                } catch (t: Throwable) {
+                    if (t is CancellationException) throw t
+                    requestLogStore.write(
+                            AiRequestLog(
+                                    timestamp = System.currentTimeMillis(),
+                                    status = AiRequestLog.STATUS_FAILED,
+                                    promptType = PROMPT_TYPE_PHOTO_VISION,
+                                    provider = provider.displayName,
+                                    model = model,
+                                    endpoint = endpoint,
+                                    durationMs = System.currentTimeMillis() - requestStart,
+                                    systemPrompt = systemPrompt,
+                                    userPrompt = loggedPrompt,
+                                    errorMessage = t.message ?: t.javaClass.simpleName
+                            )
+                    )
+                    throw t
+                }
+
+        val now = System.currentTimeMillis()
+        usageDao.insertUsage(
+                AiUsageEntity(
+                        timestamp = now,
+                        provider = provider.name,
+                        model = model,
+                        promptType = PROMPT_TYPE_PHOTO_VISION,
+                        promptTokens = result.promptTokens,
+                        outputTokens = result.outputTokens,
+                        thoughtTokens = result.thoughtTokens
+                )
+        )
+        requestLogStore.write(
+                AiRequestLog(
+                        timestamp = now,
+                        status = AiRequestLog.STATUS_SUCCESS,
+                        promptType = PROMPT_TYPE_PHOTO_VISION,
+                        provider = provider.displayName,
+                        model = model,
+                        endpoint = endpoint,
+                        durationMs = now - requestStart,
+                        systemPrompt = systemPrompt,
+                        userPrompt = loggedPrompt,
+                        responseText = result.content,
+                        promptTokens = result.promptTokens,
+                        outputTokens = result.outputTokens,
+                        thoughtTokens = result.thoughtTokens
+                )
+        )
+        return result.content
+    }
+
     private suspend fun credentials(): Triple<AiProvider, String, String> {
         val provider = preferences.getProvider()
         val apiKey = preferences.getApiKey(provider).first()
@@ -372,6 +458,12 @@ constructor(
 
         /** Multi-turn Q&A opened from the player. */
         const val PROMPT_TYPE_SONG_QA = "song_qa"
+
+        /** Photo Radio stage 1: one image in, a short structured description out. */
+        const val PROMPT_TYPE_PHOTO_VISION = "photo_vision"
+
+        /** Photo Radio stage 2: the description becomes an ordinary playlist request. */
+        const val PROMPT_TYPE_PHOTO_PLAYLIST = "photo_playlist"
 
         private const val CACHE_TTL_MILLIS = AiPreferencesRepository.CACHE_TTL_MILLIS
     }

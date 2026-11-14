@@ -145,6 +145,17 @@ fun AiSettingsSection(
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp)
                 )
             }
+            // Photo Radio's own model. Separate from the one above because the text model that
+            // words a playlist well is often not the one that can read a photo.
+            OutlinedTextField(
+                    value = uiState.visionModel,
+                    onValueChange = viewModel::setVisionModel,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.ai_vision_model_label)) },
+                    placeholder = { Text(stringResource(R.string.ai_vision_model_placeholder)) },
+                    singleLine = true,
+                    supportingText = { Text(stringResource(R.string.ai_vision_model_hint)) }
+            )
             SwitchSettingItem(
                     title = stringResource(R.string.ai_thinking_title),
                     subtitle = stringResource(R.string.ai_thinking_subtitle),

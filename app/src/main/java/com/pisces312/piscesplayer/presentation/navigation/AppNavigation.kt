@@ -53,6 +53,7 @@ import com.pisces312.piscesplayer.presentation.screens.LibraryScreen
 import com.pisces312.piscesplayer.presentation.screens.MashupScreen
 import com.pisces312.piscesplayer.presentation.screens.NavBarCornerRadiusScreen
 import com.pisces312.piscesplayer.presentation.screens.PaletteStyleSettingsScreen
+import com.pisces312.piscesplayer.presentation.screens.PhotoRadioScreen
 import com.pisces312.piscesplayer.presentation.screens.PlaylistDetailScreen
 import com.pisces312.piscesplayer.presentation.screens.RecentlyPlayedScreen
 
@@ -793,6 +794,33 @@ fun AppNavigation(
                 ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {
                     UpdatesScreen(
                         onBack = { navController.popBackStack() }
+                    )
+                }
+            }
+            composable(
+                Screen.PhotoRadio.route,
+                enterTransition = { enterTransition() },
+                exitTransition = { exitTransition() },
+                popEnterTransition = { popEnterTransition() },
+                popExitTransition = { popExitTransition() },
+            ) {
+                // Reuse the home destination's instance: the saved mix reads its preview metadata
+                // (sample mode / size / original song ids) from that generator state.
+                val playlistViewModel: PlaylistViewModel = hiltViewModel(
+                    remember { navController.getBackStackEntry(Screen.Home.route) }
+                )
+                // The mini player stays visible on purpose: this is a listening feature, and the
+                // user may well start a queue, go pick another photo, and come back.
+                ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {
+                    PhotoRadioScreen(
+                        playerViewModel = playerViewModel,
+                        playlistViewModel = playlistViewModel,
+                        onBack = { navController.popBackStack() },
+                        onOpenAiSettings = {
+                            navController.navigateSafely(
+                                Screen.SettingsCategory.createRoute(SettingsCategory.AI.id)
+                            )
+                        },
                     )
                 }
             }

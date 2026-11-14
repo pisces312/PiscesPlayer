@@ -175,4 +175,55 @@
     <string name="ai_error_parse">服务商返回了意外响应</string>
     <string name="ai_error_unknown">请求失败</string>
 
+    <!-- Photo Radio：入口、设置与页面 -->
+    <string name="ai_vision_model_label">视觉模型（照片点歌）</string>
+    <string name="ai_vision_model_placeholder">支持图片输入的模型 id</string>
+    <string name="ai_vision_model_hint">留空即关闭照片点歌；模型必须能接受图片输入。</string>
+    <string name="photo_radio_entry_title">照片点歌</string>
+    <string name="photo_radio_title">照片点歌</string>
+    <string name="photo_radio_camera">拍照</string>
+    <string name="photo_radio_gallery">从相册选择</string>
+    <string name="photo_radio_camera_unavailable">这台设备上没有可用的相机应用</string>
+    <string name="photo_radio_empty_title">给音乐一张照片</string>
+    <string name="photo_radio_empty_hint">选一张照片，模型负责读画面，曲库负责挑歌。你按下按钮之前，什么都不会上传。</string>
+    <string name="photo_radio_meta_title">照片信息</string>
+    <string name="photo_radio_captured_at">拍摄时间：%1$s</string>
+    <string name="photo_radio_captured_unknown">拍摄时间：无</string>
+    <string name="photo_radio_place_unknown">地点：无 GPS</string>
+    <string name="photo_radio_place_label">地点：%1$s</string>
+    <string name="photo_radio_place_unresolved">地点：有 GPS，未匹配到内置城市</string>
+    <string name="photo_radio_palette">色调：%1$s</string>
+    <string name="photo_radio_palette_warm">暖色</string>
+    <string name="photo_radio_palette_cool">冷色</string>
+    <string name="photo_radio_palette_neutral">中性色</string>
+    <string name="photo_radio_palette_bright">偏亮</string>
+    <string name="photo_radio_palette_dim">偏暗</string>
+    <string name="photo_radio_palette_balanced">亮度适中</string>
+    <string name="photo_radio_palette_vivid">高饱和</string>
+    <string name="photo_radio_palette_muted">低饱和</string>
+    <string name="photo_radio_palette_moderate">饱和度适中</string>
+    <string name="photo_radio_send_original">发送原图</string>
+    <string name="photo_radio_send_original_hint">关闭时发送 768px 压缩图。两种方式都保留拍摄时间与地点信息；原图不会被另存。</string>
+    <string name="photo_radio_original_downgraded">原图超过 6 MB，已改发 2048px 压缩图</string>
+    <string name="photo_radio_generate">开始匹配</string>
+    <string name="photo_radio_generating">AI 正在看照片…</string>
+    <string name="photo_radio_ai_impression">AI 印象</string>
+    <string name="photo_radio_ai_guess">AI 猜测：%1$s</string>
+    <string name="photo_radio_result_title">为这张照片挑了 %1$d 首</string>
+    <string name="photo_radio_play_all">播放全部</string>
+    <string name="photo_radio_save">保存歌单</string>
+    <string name="photo_radio_again">换一批</string>
+    <string name="photo_radio_change_photo">换一张</string>
+    <string name="photo_radio_saved">已保存为歌单「%1$s」</string>
+    <string name="photo_radio_vision_missing_title">还没有视觉模型</string>
+    <string name="photo_radio_vision_missing_body">照片点歌需要一个能读图的模型。请到 AI 设置里填写「视觉模型」后再回来。</string>
+    <string name="photo_radio_vision_missing_action">去 AI 设置</string>
+    <string name="photo_radio_vision_unsupported">当前模型不接受图片输入，请在 AI 设置里换一个视觉模型</string>
+    <string name="photo_radio_error_decode">这张照片读不出来，换一张试试</string>
+    <string name="photo_radio_error_no_match">曲库里没匹配到合适的歌，换一批或换一张照片</string>
+    <string name="photo_radio_consent_title">照片离开设备之前</string>
+    <string name="photo_radio_consent_body">压缩图会保留拍摄时间与地点等元数据，并发送给你配置的模型服务商；打开「发送原图」则发送未经处理的原文件。原始经纬度不会写进提示词、请求日志或保存下来的歌单。</string>
+    <string name="photo_radio_consent_accept">知道了</string>
+    <string name="photo_radio_consent_cancel">先不用</string>
+
 </resources>

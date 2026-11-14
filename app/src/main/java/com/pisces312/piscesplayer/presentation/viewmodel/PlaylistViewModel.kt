@@ -215,6 +215,17 @@ class PlaylistViewModel @Inject constructor(
                     }
                     .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
+    /**
+     * The model Photo Radio would use, or blank when none is configured.
+     *
+     * Read by the home entry: a blank value blocks the feature and routes to AI settings instead
+     * of letting the user pick a photo a text-only model would reject.
+     */
+    val aiVisionModel: StateFlow<String> =
+            aiPreferences.providerFlow
+                    .flatMapLatest { provider -> aiPreferences.getVisionModel(provider) }
+                    .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+
     private val _aiMixSaved = MutableSharedFlow<AiMixSaved>(extraBufferCapacity = 1)
     val aiMixSaved: SharedFlow<AiMixSaved> = _aiMixSaved.asSharedFlow()
 
@@ -815,7 +826,12 @@ class PlaylistViewModel @Inject constructor(
         songs: List<Song>,
         prompt: String,
         startPlayback: Boolean,
-        source: String = AI_MIX_SOURCE
+        source: String = AI_MIX_SOURCE,
+        /**
+         * Optional cover source, as a `file://` uri. Photo Radio passes its compressed copy so the
+         * saved playlist wears the photo; the original file is never copied anywhere.
+         */
+        coverImageUri: String? = null
     ) {
         if (songs.isEmpty()) return
         viewModelScope.launch {
@@ -824,10 +840,23 @@ class PlaylistViewModel @Inject constructor(
             // here is safe even though the caller resets the preview right after: viewModelScope
             // runs on Main.immediate, so this prologue finishes before the first suspension.
             val preview = _aiPlaylistPreviewState.value
+            // Reuses the same 1024 px square crop the cover picker uses, so a photo cover looks
+            // like every other playlist cover instead of an odd aspect ratio.
+            val savedCoverPath =
+                coverImageUri?.let { uri ->
+                    saveCoverImageToInternalStorage(
+                        uri = Uri.parse(uri),
+                        uniqueId = UUID.randomUUID().toString(),
+                        cropScale = 1f,
+                        cropPanX = 0f,
+                        cropPanY = 0f
+                    )
+                }
             val playlist = playlistPreferencesRepository.createPlaylist(
                 name = name,
                 songIds = songs.map { it.id },
                 source = source,
+                coverImageUri = savedCoverPath,
                 // Kept so the playlist screen can show what the mix was asked for.
                 aiPrompt = prompt.ifBlank { null },
                 aiSampleMode = preview.sampleMode?.name,

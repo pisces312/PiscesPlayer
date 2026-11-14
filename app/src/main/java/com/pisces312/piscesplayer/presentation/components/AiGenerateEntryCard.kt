@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -56,6 +57,8 @@ fun AiGenerateEntryCard(
         onQuickGenerate: () -> Unit,
         /** Long press on the pill (and the card body): open the editable describe sheet. */
         onOpenDescribe: () -> Unit,
+        /** Photo Radio: picks a photo instead of asking for words. */
+        onOpenPhotoRadio: () -> Unit,
         modifier: Modifier = Modifier
 ) {
     val shape =
@@ -120,9 +123,17 @@ fun AiGenerateEntryCard(
                 }
                 Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                         verticalAlignment = Alignment.CenterVertically
                 ) {
+                    // Icon + words on purpose: a bare camera glyph reads as "take a photo of the
+                    // screen", not "pick songs from a photo".
+                    ActionPill(
+                            text = stringResource(R.string.photo_radio_entry_title),
+                            icon = Icons.Rounded.PhotoCamera,
+                            color = onCard.copy(alpha = 0.24f),
+                            onClick = onOpenPhotoRadio
+                    )
                     ActionPill(
                             text = stringResource(R.string.ai_serendipity_button),
                             icon = Icons.Rounded.AutoFixHigh,

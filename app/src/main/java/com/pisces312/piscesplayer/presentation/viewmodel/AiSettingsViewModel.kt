@@ -48,6 +48,11 @@ constructor(
         val provider: AiProvider = AiProvider.MIMO,
         val apiKey: String = "",
         val model: String = "",
+        /**
+         * Model used by Photo Radio. Deliberately separate from [model]: "left blank" is what
+         * blocks the photo entry, instead of sending an image to a text-only model.
+         */
+        val visionModel: String = "",
         val baseUrl: String = "",
         /** Endpoint actually used, derived from the key for providers with a fixed url. */
         val endpoint: String = "",
@@ -81,13 +86,15 @@ constructor(
                         combine(
                                 preferences.getApiKey(provider),
                                 preferences.getModel(provider),
+                                preferences.getVisionModel(provider),
                                 preferences.getBaseUrl(provider),
                                 preferences.getThinkingEnabled(provider)
-                        ) { apiKey, model, baseUrl, thinking ->
+                        ) { apiKey, model, visionModel, baseUrl, thinking ->
                             AiSettingsUiState(
                                     provider = provider,
                                     apiKey = apiKey,
                                     model = model,
+                                    visionModel = visionModel,
                                     baseUrl = baseUrl,
                                     endpoint = baseUrl.ifBlank { provider.resolveBaseUrl(apiKey) },
                                     thinkingEnabled = thinking
@@ -159,6 +166,11 @@ constructor(
 
     fun setModel(value: String) {
         viewModelScope.launch { preferences.setModel(providerState.value.provider, value) }
+    }
+
+    /** Model used for Photo Radio; blank turns the feature off instead of failing at request time. */
+    fun setVisionModel(value: String) {
+        viewModelScope.launch { preferences.setVisionModel(providerState.value.provider, value) }
     }
 
     fun setBaseUrl(value: String) {

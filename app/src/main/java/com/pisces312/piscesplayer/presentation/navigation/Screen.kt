@@ -39,6 +39,9 @@ sealed class Screen(val route: String) {
     object  DailyMixScreen : Screen("daily_mix")
     object RecentlyPlayed : Screen("recently_played")
     object AiMixes : Screen("ai_mixes")
+
+    /** Photo Radio: pick a photo, let the vision model read it, get a playlist back. */
+    object PhotoRadio : Screen("photo_radio")
     object Stats : Screen("stats")
     object StatsHotSongs : Screen("stats_hot_songs")
     object StatsTopArtists : Screen("stats_top_artists")

@@ -328,6 +328,83 @@ constructor(private val baseClient: OkHttpClient) {
                 executeStream(request, listener)
             }
 
+    /**
+     * Streams a chat completion whose user turn contains one image plus text.
+     *
+     * The content array is the only shape OpenAI-compatible providers agree on for vision, so the
+     * image goes in as a `data:` URL and the text as a sibling part. `thinking` is never sent here:
+     * vision-capable models frequently reject the parameter, and the answer is a short JSON block
+     * that does not benefit from a chain of thought.
+     */
+    suspend fun chatWithImage(
+        baseUrl: String,
+        apiKey: String,
+        model: String,
+        systemPrompt: String,
+        userPrompt: String,
+        imageDataUrl: String,
+        listener: AiProgressListener? = null
+    ): ChatResult =
+            withContext(Dispatchers.IO) {
+                val body =
+                        buildJsonObject {
+                                    put("model", model)
+                                    put("stream", true)
+                                    put(
+                                            "stream_options",
+                                            buildJsonObject { put("include_usage", true) }
+                                    )
+                                    put(
+                                            "messages",
+                                            buildJsonArray {
+                                                add(
+                                                        buildJsonObject {
+                                                            put("role", "system")
+                                                            put("content", systemPrompt)
+                                                        }
+                                                )
+                                                add(
+                                                        buildJsonObject {
+                                                            put("role", "user")
+                                                            put(
+                                                                    "content",
+                                                                    buildJsonArray {
+                                                                        add(
+                                                                                buildJsonObject {
+                                                                                    put("type", "text")
+                                                                                    put("text", userPrompt)
+                                                                                }
+                                                                        )
+                                                                        add(
+                                                                                buildJsonObject {
+                                                                                    put("type", "image_url")
+                                                                                    put(
+                                                                                            "image_url",
+                                                                                            buildJsonObject {
+                                                                                                put("url", imageDataUrl)
+                                                                                            }
+                                                                                    )
+                                                                                }
+                                                                        )
+                                                                    }
+                                                            )
+                                                        }
+                                                )
+                                            }
+                                    )
+                                }
+                                .toString()
+
+                val request =
+                        Request.Builder()
+                                .url(endpoint(baseUrl, "chat/completions"))
+                                .applyAuth(apiKey)
+                                .post(body.toRequestBody(JSON_MEDIA_TYPE))
+                                .build()
+
+                executeStream(request, listener)
+            }
+
     private suspend fun executeStream(
         request: Request,
         listener: AiProgressListener?
