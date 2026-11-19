@@ -12,6 +12,12 @@ PixelPlayerOSS; versions up to and including 0.4.3 were published under the upst
   once any search history exists.
 
 ### Changed
+- Music quiz: answer titles are no longer truncated to a single line, and the round body scrolls
+  when its content outgrows the screen, so long classical titles (work, opus and movement) stay
+  readable instead of collapsing into identical prefixes. The round now starts with a countdown
+  ring at the top, with the game mode named inside it and the score and streak shown as large
+  numbers on either side; the numbers count up when they change and the ring breathes through the
+  final three seconds, while a per-round dot strip tracks the answered rounds in green/red.
 - Music quiz answer options now show the artist and release year under the song title;
   unknown values are omitted, and the line disappears entirely when neither is known.
 - The minimum Android version is now 10 (API 29) instead of 11 (API 30). On Android 10, tag

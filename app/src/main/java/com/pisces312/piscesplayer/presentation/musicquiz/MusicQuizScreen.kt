@@ -3,6 +3,14 @@ package com.pisces312.piscesplayer.presentation.musicquiz
 import android.app.Activity
 import android.content.pm.ActivityInfo
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -22,7 +30,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
@@ -31,12 +42,13 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -48,7 +60,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -68,13 +79,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -82,6 +98,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pisces312.piscesplayer.R
 import com.pisces312.piscesplayer.data.model.Song
+import com.pisces312.piscesplayer.data.musicquiz.MUSIC_QUIZ_CLIP_DURATION_MS
 import com.pisces312.piscesplayer.data.musicquiz.MusicQuizAnswerRecord
 import com.pisces312.piscesplayer.data.musicquiz.MusicQuizMode
 import com.pisces312.piscesplayer.data.musicquiz.MusicQuizOption
@@ -622,141 +639,199 @@ private fun MusicQuizRoundContent(
     val question = state.currentQuestion ?: return
     val resolution = state.resolution
     val revealing = state.phase == MusicQuizPhase.REVEALING && resolution != null
+    val runningOut = state.remainingMs <= 3_000L
+    // Last three seconds: the ring breathes outward. The animated value is only read inside
+    // graphicsLayer (draw phase), so the pulse never triggers a recomposition.
+    val pulseState = if (runningOut) {
+        rememberInfiniteTransition(label = "music-quiz-pulse").animateFloat(
+            initialValue = MUSIC_QUIZ_PULSE_MIN,
+            targetValue = MUSIC_QUIZ_PULSE_MAX,
+            animationSpec = infiniteRepeatable(
+                animation = tween(MUSIC_QUIZ_PULSE_HALF_PERIOD_MS, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "music-quiz-pulse-scale",
+        )
+    } else {
+        null
+    }
+    val scrollState = rememberScrollState()
+    // Long options can leave the body scrolled; every new round starts from the top again.
+    LaunchedEffect(question.track.id) { scrollState.scrollTo(0) }
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = stringResource(R.string.music_quiz_score, state.score),
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.titleSmall,
-            )
-            Text(
-                text = stringResource(R.string.music_quiz_streak, state.currentStreak),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
-        if (!revealing) {
-            val progress = (state.remainingMs / 10_000f).coerceIn(0f, 1f)
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier.fillMaxWidth(),
-                color = if (state.remainingMs <= 3_000L) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.primary
-                },
-            )
-            Row(
-                modifier = Modifier.align(Alignment.End),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Timer,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = stringResource(
-                        R.string.music_quiz_time_remaining,
-                        (state.remainingMs + 999L) / 1_000L,
-                    ),
-                    style = MaterialTheme.typography.labelLarge,
-                )
-            }
-        }
-
+        // Score and streak moved to either side of the ring, so the timer hero starts flush at the
+        // top and the ~20dp the old header took goes back to the options.
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
-            contentAlignment = Alignment.Center,
         ) {
-            if (revealing) {
-                val record = resolution.record
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    SmartImage(
-                        model = question.track.albumArtUriString,
-                        contentDescription = null,
-                        modifier = Modifier.size(88.dp),
-                        shape = RoundedCornerShape(20.dp),
-                        targetSize = SmartImageListTargetSize,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = stringResource(
-                            when {
-                                record.timedOut -> R.string.music_quiz_timeout
-                                record.isCorrect -> R.string.music_quiz_correct
-                                else -> R.string.music_quiz_wrong
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(scrollState),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animateContentSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        MusicQuizScoreFlank(
+                            value = state.score,
+                            icon = Icons.Rounded.Star,
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            label = stringResource(R.string.music_quiz_score, state.score),
+                            alignEnd = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        // Fixed 132dp hub shared by the ring and the revealed cover, so swapping
+                        // one for the other never shifts the numbers on either side.
+                        Box(
+                            modifier = Modifier.size(MUSIC_QUIZ_TIMER_RING_SIZE),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (revealing) {
+                                SmartImage(
+                                    model = question.track.albumArtUriString,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(MUSIC_QUIZ_REVEAL_COVER_SIZE),
+                                    shape = RoundedCornerShape(20.dp),
+                                    targetSize = SmartImageListTargetSize,
+                                )
+                            } else {
+                                CircularProgressIndicator(
+                                    progress = {
+                                        (state.remainingMs / MUSIC_QUIZ_CLIP_DURATION_MS.toFloat())
+                                            .coerceIn(0f, 1f)
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .graphicsLayer {
+                                            val pulse = pulseState?.value ?: 1f
+                                            scaleX = pulse
+                                            scaleY = pulse
+                                        },
+                                    color = if (runningOut) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    },
+                                    strokeWidth = MUSIC_QUIZ_TIMER_RING_STROKE,
+                                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                )
+                                // Full mode name (up to two lines; short ones like "Kids" stay on
+                                // one). It replaces the old glyph, which carried no information.
+                                Text(
+                                    text = stringResource(musicQuizModeLabel(state.mode)),
+                                    modifier = Modifier.padding(horizontal = 22.dp),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    lineHeight = 15.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2,
+                                )
+                            }
+                        }
+                        MusicQuizScoreFlank(
+                            value = state.currentStreak,
+                            icon = Icons.Rounded.LocalFireDepartment,
+                            tint = MaterialTheme.colorScheme.primary,
+                            label = stringResource(R.string.music_quiz_streak, state.currentStreak),
+                            alignEnd = false,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (revealing) {
+                        val record = resolution.record
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(
+                                when {
+                                    record.timedOut -> R.string.music_quiz_timeout
+                                    record.isCorrect -> R.string.music_quiz_correct
+                                    else -> R.string.music_quiz_wrong
+                                },
+                            ),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = if (record.isCorrect) {
+                                CORRECT_COLOR
+                            } else {
+                                MaterialTheme.colorScheme.error
                             },
-                        ),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = if (record.isCorrect) CORRECT_COLOR else MaterialTheme.colorScheme.error,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = question.track.title,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                    )
-                    Text(
-                        text = question.track.artist,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = if (record.isCorrect) {
-                            stringResource(R.string.music_quiz_points, record.scoreAwarded)
-                        } else {
-                            stringResource(R.string.music_quiz_no_points)
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        // Unlimited lines: the revealed title must never be truncated.
+                        Text(
+                            text = question.track.title,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center,
+                        )
+                        Text(
+                            text = question.track.artist,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = if (record.isCorrect) {
+                                stringResource(R.string.music_quiz_points, record.scoreAwarded)
+                            } else {
+                                stringResource(R.string.music_quiz_no_points)
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    } else {
+                        // The ring alone is a coarse read; the seconds keep the countdown exact.
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = stringResource(
+                                R.string.music_quiz_time_remaining,
+                                (state.remainingMs + 999L) / 1_000L,
+                            ),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Medium,
+                            color = if (runningOut) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
+                    // Round strip sits tight under the hero: answered rounds keep their green/red
+                    // mark across reveal, so the run's shape stays visible for the whole round.
+                    Spacer(Modifier.height(6.dp))
+                    MusicQuizRoundDots(
+                        outcomes = state.answeredOutcomes,
+                        roundIndex = state.roundIndex,
+                        totalRounds = state.totalRounds,
+                        isEndless = state.isEndless,
                     )
                 }
-            } else {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        imageVector = Icons.Rounded.MusicNote,
-                        contentDescription = null,
-                        modifier = Modifier.size(72.dp),
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = stringResource(R.string.music_quiz_listen),
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = stringResource(R.string.music_quiz_clip_hint),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
+                question.options.forEach { option ->
+                    MusicQuizAnswerButton(
+                        option = option,
+                        correctOptionId = question.track.id,
+                        selectedOptionId = resolution?.record?.selectedOptionId,
+                        revealing = revealing,
+                        onClick = { onAnswer(option.songId) },
                     )
                 }
             }
-        }
-
-        question.options.forEach { option ->
-            MusicQuizAnswerButton(
-                option = option,
-                correctOptionId = question.track.id,
-                selectedOptionId = resolution?.record?.selectedOptionId,
-                revealing = revealing,
-                onClick = { onAnswer(option.songId) },
-            )
         }
         // The slot is reserved up front so revealing never shifts the options above it.
         Box(
@@ -781,6 +856,97 @@ private fun MusicQuizRoundContent(
                         ),
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * One score value flanking the ring, e.g. "★ 240". A glyph plus a big number replaces the old
+ * "Score: 240" line: it reads at arm's length and needs no per-language label string.
+ *
+ * The number counts up instead of snapping, so the points just earned are visibly added; the
+ * horizontal inset keeps it clear of the ring, which pulses outward in the last seconds.
+ */
+@Composable
+private fun MusicQuizScoreFlank(
+    value: Int,
+    icon: ImageVector,
+    tint: Color,
+    label: String,
+    alignEnd: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val shownValue by animateIntAsState(
+        targetValue = value,
+        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+        label = "music-quiz-score",
+    )
+    Row(
+        modifier = modifier
+            .padding(horizontal = 8.dp)
+            .clearAndSetSemantics { contentDescription = label },
+        horizontalArrangement = if (alignEnd) Arrangement.End else Arrangement.Start,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+            tint = tint.copy(alpha = 0.75f),
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text = shownValue.toString(),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = tint,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * One dot per round: green/red once answered, accent for the round in progress, muted for rounds
+ * still ahead. Endless runs have no fixed length, so they show a sliding window of recent rounds.
+ */
+@Composable
+private fun MusicQuizRoundDots(
+    outcomes: List<Boolean>,
+    roundIndex: Int,
+    totalRounds: Int,
+    isEndless: Boolean,
+) {
+    val slots = if (isEndless) MUSIC_QUIZ_DOT_WINDOW else totalRounds.coerceAtLeast(1)
+    val firstRound = if (isEndless) (roundIndex + 1 - slots).coerceAtLeast(0) else 0
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        repeat(slots) { slot ->
+            val round = firstRound + slot
+            val outcome = outcomes.getOrNull(round)
+            val color = when {
+                outcome == true -> CORRECT_COLOR
+                outcome == false -> MaterialTheme.colorScheme.error
+                round == roundIndex -> MaterialTheme.colorScheme.primary
+                else -> MaterialTheme.colorScheme.surfaceContainerHighest
+            }
+            val dotSize = when {
+                outcome != null -> MUSIC_QUIZ_DOT_SIZE
+                round == roundIndex -> MUSIC_QUIZ_DOT_CURRENT_SIZE
+                else -> MUSIC_QUIZ_DOT_SIZE
+            }
+            Box(
+                modifier = Modifier.size(MUSIC_QUIZ_DOT_SLOT),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(dotSize)
+                        .background(color, CircleShape),
+                )
             }
         }
     }
@@ -839,11 +1005,11 @@ private fun MusicQuizAnswerButton(
         )
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
+            // No line cap: classical titles (work, opus, movement) are routinely longer than one
+            // line, and truncation can make two options look identical. The body scrolls instead.
             Text(
                 text = option.title,
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp),
                 textAlign = TextAlign.Start,
             )
             if (subtitle.isNotEmpty()) {
@@ -1167,6 +1333,32 @@ private val CORRECT_COLOR = Color(0xFF2E7D32)
 
 /** Height of the reserved reveal-button slot on the round screen; keeps reveal from shifting options. */
 private val MUSIC_QUIZ_NEXT_BUTTON_SLOT_HEIGHT = 48.dp
+
+/**
+ * Diameter of the countdown ring hub. It rotates through three jobs (ring, revealed cover, mode
+ * name) and is wide enough for two lines of mode text, so nothing on either side ever reflows.
+ */
+private val MUSIC_QUIZ_TIMER_RING_SIZE = 132.dp
+
+/** Ring thickness; kept thin so the mode text inside keeps its air. */
+private val MUSIC_QUIZ_TIMER_RING_STROKE = 7.dp
+
+/** Breathing range of the ring over the final three seconds; small enough to stay clear of the
+ * score numbers, which sit 8dp away from the hub. */
+private const val MUSIC_QUIZ_PULSE_MIN = 1f
+private const val MUSIC_QUIZ_PULSE_MAX = 1.045f
+private const val MUSIC_QUIZ_PULSE_HALF_PERIOD_MS = 420
+
+/** Album cover shown inside the hub on reveal; smaller than the hub on purpose, so the ring's
+ * footprint (and the score numbers beside it) stay put. */
+private val MUSIC_QUIZ_REVEAL_COVER_SIZE = 88.dp
+
+private val MUSIC_QUIZ_DOT_SIZE = 9.dp
+private val MUSIC_QUIZ_DOT_CURRENT_SIZE = 11.dp
+private val MUSIC_QUIZ_DOT_SLOT = 12.dp
+
+/** Rounds shown by the strip in endless mode, where the run has no fixed length. */
+private const val MUSIC_QUIZ_DOT_WINDOW = 10
 
 /** Minimal [Song] stand-in: playlist operations only consume the library id and labels. */
 private fun MusicQuizTrack.toPlaylistSong(): Song =

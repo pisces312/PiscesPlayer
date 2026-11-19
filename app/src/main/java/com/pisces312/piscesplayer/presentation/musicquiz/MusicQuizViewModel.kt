@@ -77,6 +77,8 @@ data class MusicQuizUiState(
     val currentStreak: Int = 0,
     val remainingMs: Long = MUSIC_QUIZ_CLIP_DURATION_MS,
     val resolution: MusicQuizResolution? = null,
+    /** Correctness of the rounds answered so far, oldest first; drives the round dot strip. */
+    val answeredOutcomes: List<Boolean> = emptyList(),
     val summary: MusicQuizRunSummary? = null,
     val isNewBestScore: Boolean = false,
     val isNewBestStreak: Boolean = false,
@@ -290,6 +292,7 @@ class MusicQuizViewModel @Inject constructor(
                 currentStreak = 0,
                 remainingMs = MUSIC_QUIZ_CLIP_DURATION_MS,
                 resolution = null,
+                answeredOutcomes = emptyList(),
                 summary = null,
                 isNewBestScore = false,
                 isNewBestStreak = false,
@@ -587,6 +590,7 @@ class MusicQuizViewModel @Inject constructor(
     private fun showResolution(resolution: MusicQuizResolution) {
         tickerJob?.cancel()
         stopPlayback()
+        val outcomes = engine?.records?.map { it.isCorrect }
         _uiState.update {
             it.copy(
                 phase = MusicQuizPhase.REVEALING,
@@ -594,6 +598,7 @@ class MusicQuizViewModel @Inject constructor(
                 currentStreak = resolution.currentStreak,
                 remainingMs = 0L,
                 resolution = resolution,
+                answeredOutcomes = outcomes ?: it.answeredOutcomes,
                 showExitConfirmation = false,
             )
         }
