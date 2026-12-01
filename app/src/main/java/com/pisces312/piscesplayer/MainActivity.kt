@@ -196,6 +196,7 @@ class MainActivity : ComponentActivity() {
     private val _pendingShuffleAll = kotlinx.coroutines.flow.MutableStateFlow(false)
     private val _pendingUpdatesNavigation = kotlinx.coroutines.flow.MutableStateFlow(false)
     private val _pendingSoundscapeNavigation = kotlinx.coroutines.flow.MutableStateFlow(false)
+    private val pendingMetronomeNavigation = kotlinx.coroutines.flow.MutableStateFlow(false)
 
     private val requestAllFilesAccessLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { _ ->
     }
@@ -491,6 +492,11 @@ class MainActivity : ComponentActivity() {
                 intent.action = null
             }
 
+            intent.action == MainActivityIntentContract.ACTION_OPEN_METRONOME -> {
+                pendingMetronomeNavigation.value = true
+                intent.action = null
+            }
+
             intent.getBooleanExtra("ACTION_SHOW_PLAYER", false) -> {
                 playerViewModel.showPlayer()
             }
@@ -672,6 +678,21 @@ class MainActivity : ComponentActivity() {
             _pendingSoundscapeNavigation.value = false
         }
 
+        val pendingMetronome by pendingMetronomeNavigation.collectAsStateWithLifecycle()
+        LaunchedEffect(pendingMetronome) {
+            if (!pendingMetronome) return@LaunchedEffect
+            repeat(50) {
+                if (navController.currentDestination?.route == Screen.Metronome.route ||
+                    navController.navigateSafely(Screen.Metronome.route)
+                ) {
+                    pendingMetronomeNavigation.value = false
+                    return@LaunchedEffect
+                }
+                delay(100)
+            }
+            pendingMetronomeNavigation.value = false
+        }
+
         var canShowLoadingIndicator by remember { mutableStateOf(false) }
         var loadingShownTimestamp by remember { mutableStateOf(0L) }
         val minimumDisplayDuration = 1500L
@@ -763,6 +784,7 @@ class MainActivity : ComponentActivity() {
                 Screen.AudioBookmarkFolder.route,
                 Screen.MusicQuiz.route,
                 Screen.SleepSoundscape.route,
+                Screen.Metronome.route,
                 Screen.RhythmSongPicker.route,
                 Screen.RhythmSetup.route,
                 Screen.RhythmGame.route,

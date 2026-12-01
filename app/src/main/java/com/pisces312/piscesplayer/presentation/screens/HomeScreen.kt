@@ -865,7 +865,8 @@ private fun onHomeCardClick(
         HomeCardType.SOUNDSCAPE -> navController.navigateSafely(Screen.SleepSoundscape.route)
         HomeCardType.LEARN_CLASSICAL -> navController.navigateSafely(Screen.ClassicalBrowse.route)
         HomeCardType.LEARN_MIDI -> navController.navigateSafely(Screen.MidiLibrary.route)
-        HomeCardType.LEARN_EAR, HomeCardType.LEARN_METRONOME ->
+        HomeCardType.LEARN_METRONOME -> navController.navigateSafely(Screen.Metronome.route)
+        HomeCardType.LEARN_EAR ->
             playerViewModel.sendToast(context.getString(R.string.music_learning_coming_soon))
         HomeCardType.STREAMING -> onStreaming()
         HomeCardType.SETTINGS -> navController.navigateSafely(Screen.Settings.route)

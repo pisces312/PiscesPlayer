@@ -56,6 +56,7 @@ data class NoiseTrackParams(
 @Singleton
 class SoundscapeEngine @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val metronome: com.pisces312.piscesplayer.data.metronome.MetronomeEngine,
 ) {
 
     enum class Phase { IDLE, FADING_IN, RUNNING, FADING_OUT }
@@ -112,6 +113,7 @@ class SoundscapeEngine @Inject constructor(
     fun start(durationMs: Long?) {
         if (phaseField != Phase.IDLE) return
         synchronized(tracksLock) { if (activeTracks.isEmpty()) return }
+        metronome.stop()
         timerEndElapsedMs = durationMs?.let { SystemClock.elapsedRealtime() + it }
         phaseField = Phase.FADING_IN
         _phase.value = Phase.FADING_IN

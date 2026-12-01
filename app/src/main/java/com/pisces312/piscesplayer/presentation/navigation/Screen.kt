@@ -117,6 +117,7 @@ sealed class Screen(val route: String) {
     object MidiLibrary : Screen("midi_library")
 
     object SleepSoundscape : Screen("sleep_soundscape")
+    object Metronome : Screen("metronome")
 
     object MusicQuiz : Screen("music_quiz")
 

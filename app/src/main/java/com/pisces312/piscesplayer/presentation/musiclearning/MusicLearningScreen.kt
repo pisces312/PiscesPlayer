@@ -46,6 +46,7 @@ fun MusicLearningScreen(
     paddingValues: PaddingValues,
     onOpenClassical: () -> Unit,
     onOpenMidiLibrary: () -> Unit,
+    onOpenMetronome: () -> Unit,
     onComingSoon: (String) -> Unit
 ) {
     val comingSoon = stringResource(R.string.music_learning_coming_soon)
@@ -96,8 +97,7 @@ fun MusicLearningScreen(
                     title = stringResource(R.string.music_learning_metronome_title),
                     subtitle = stringResource(R.string.music_learning_metronome_subtitle),
                     icon = Icons.Rounded.Timer,
-                    onClick = { onComingSoon(comingSoon) },
-                    placeholder = true,
+                    onClick = onOpenMetronome,
                 )
             }
         }

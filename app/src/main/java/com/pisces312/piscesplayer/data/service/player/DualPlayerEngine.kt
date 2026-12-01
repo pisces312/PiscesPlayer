@@ -225,7 +225,8 @@ class DualPlayerEngine @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val navidromeStreamProxy: NavidromeStreamProxy,
     private val jellyfinStreamProxy: com.pisces312.piscesplayer.data.jellyfin.JellyfinStreamProxy,
-    private val cloudOfflineRepository: CloudOfflineRepository
+    private val cloudOfflineRepository: CloudOfflineRepository,
+    private val metronome: com.pisces312.piscesplayer.data.metronome.MetronomeEngine,
 ) {
     private companion object {
         private const val AUDIO_OFFLOAD_STALL_FALLBACK_MS = 4_000L
@@ -389,6 +390,7 @@ class DualPlayerEngine @Inject constructor(
     private val masterPlayerListener = object : Player.Listener, AnalyticsListener, ExoPlayer.AudioOffloadListener {
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             if (playWhenReady) {
+                metronome.stop()
                 lastPlayWhenReadyAtMs = SystemClock.elapsedRealtime()
                 requestAudioFocus()
                 scheduleAudioOffloadFallbackIfNeeded(playerA)
@@ -608,6 +610,14 @@ class DualPlayerEngine @Inject constructor(
             initialize()
             return playerA
         }
+
+    internal fun pauseForMetronome() {
+        if (!isReleased && ::playerA.isInitialized) {
+            isFocusLossPause = false
+            if (playerA.playWhenReady) playerA.pause()
+            playerB?.pause()
+        }
+    }
 
     fun isTransitionRunning(): Boolean = transitionRunning
 

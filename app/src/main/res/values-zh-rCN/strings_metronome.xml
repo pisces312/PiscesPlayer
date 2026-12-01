@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="metronome_back">返回</string>
+    <string name="metronome_bpm">BPM</string>
+    <string name="metronome_enter_bpm">设定速度</string>
+    <string name="metronome_custom">自定义速度</string>
+    <string name="metronome_start">开始</string>
+    <string name="metronome_stop">停止</string>
+    <string name="metronome_playback_failed">节拍器无法开始或继续播放。</string>
+    <string name="metronome_tap">敲拍测速</string>
+    <string name="metronome_save">保存速度</string>
+    <string name="metronome_library">速度库</string>
+    <string name="metronome_presets">常用预设</string>
+    <string name="metronome_saved">已保存 · %1$d</string>
+    <string name="metronome_saved_full">最多保存 8 个速度，请先移除一个。</string>
+    <string name="metronome_saved_empty">设好 BPM 后，点「保存速度」即可添加。</string>
+    <string name="metronome_glossary">全部速度术语</string>
+    <string name="metronome_hide_glossary">收起速度术语</string>
+    <string name="metronome_bpm_value">%1$d BPM</string>
+    <string name="metronome_remove">移除 %1$d BPM</string>
+    <string-array name="metronome_tempo_meanings">
+        <item>极慢板 · 极宽广</item>
+        <item>庄板 · 沉重、庄严</item>
+        <item>广板 · 宽广缓慢</item>
+        <item>慢板 · 缓慢</item>
+        <item>小广板 · 略微宽广</item>
+        <item>柔板 · 从容、舒适</item>
+        <item>行板 · 如步行般</item>
+        <item>小行板 · Andante 的指小形式</item>
+        <item>中板 · 有节制、适中</item>
+        <item>小快板 · Allegro 的指小形式</item>
+        <item>快板 · 愉快、活泼</item>
+        <item>活板 · 有生气、活泼</item>
+        <item>急板 · 迅速、敏捷</item>
+        <item>最急板 · 极快</item>
+    </string-array>
+    <string-array name="metronome_tempo_ranges">
+        <item>≤20 BPM</item>
+        <item>25–45 BPM</item>
+        <item>40–60 BPM</item>
+        <item>45–60 BPM</item>
+        <item>60–66 BPM</item>
+        <item>66–76 BPM</item>
+        <item>76–108 BPM</item>
+        <item>约 80–88 BPM，因语境而异</item>
+        <item>108–120 BPM</item>
+        <item>112–120 BPM</item>
+        <item>120–156 BPM</item>
+        <item>156–176 BPM</item>
+        <item>168–200 BPM</item>
+        <item>≥200 BPM</item>
+    </string-array>
+</resources>

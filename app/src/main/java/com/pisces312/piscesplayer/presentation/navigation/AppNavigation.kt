@@ -76,6 +76,7 @@ import kotlinx.coroutines.flow.first
 import com.pisces312.piscesplayer.presentation.components.ScreenWrapper
 import com.pisces312.piscesplayer.presentation.musicquiz.MusicQuizScreen
 import com.pisces312.piscesplayer.presentation.screens.SleepSoundscapeScreen
+import com.pisces312.piscesplayer.presentation.metronome.MetronomeScreen
 import com.pisces312.piscesplayer.presentation.rhythm.MusicGameHubScreen
 import com.pisces312.piscesplayer.presentation.musiclearning.MusicLearningScreen
 import com.pisces312.piscesplayer.presentation.midilibrary.MidiLibraryScreen
@@ -838,6 +839,9 @@ fun AppNavigation(
                         onOpenMidiLibrary = {
                             navController.navigateSafely(Screen.MidiLibrary.route)
                         },
+                        onOpenMetronome = {
+                            navController.navigateSafely(Screen.Metronome.route)
+                        },
                         onComingSoon = { message ->
                             playerViewModel.sendToast(message)
                         },
@@ -931,6 +935,11 @@ fun AppNavigation(
                     playerViewModel = playerViewModel,
                     onBack = { navController.popBackStack() },
                 )
+            }
+            composable(Screen.Metronome.route) {
+                ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {
+                    MetronomeScreen(playerViewModel = playerViewModel, onBack = { navController.popBackStack() })
+                }
             }
             composable(
                 Screen.SleepSoundscape.route,

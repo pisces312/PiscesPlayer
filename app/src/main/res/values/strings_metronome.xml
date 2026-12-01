@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="metronome_back">Back</string>
+    <string name="metronome_bpm">BPM</string>
+    <string name="metronome_enter_bpm">Set tempo</string>
+    <string name="metronome_custom">Custom tempo</string>
+    <string name="metronome_start">Start</string>
+    <string name="metronome_stop">Stop</string>
+    <string name="metronome_playback_failed">Could not start or continue metronome playback.</string>
+    <string name="metronome_tap">Tap tempo</string>
+    <string name="metronome_save">Save tempo</string>
+    <string name="metronome_library">Tempo library</string>
+    <string name="metronome_presets">Common presets</string>
+    <string name="metronome_saved">Saved · %1$d</string>
+    <string name="metronome_saved_full">You can save up to 8 tempos. Remove one to add another.</string>
+    <string name="metronome_saved_empty">Set a BPM and tap Save tempo to add it here.</string>
+    <string name="metronome_glossary">All tempo terms</string>
+    <string name="metronome_hide_glossary">Hide tempo terms</string>
+    <string name="metronome_bpm_value">%1$d BPM</string>
+    <string name="metronome_remove">Remove %1$d BPM</string>
+    <string-array name="metronome_tempo_names" translatable="false">
+        <item>Larghissimo</item>
+        <item>Grave</item>
+        <item>Largo</item>
+        <item>Lento</item>
+        <item>Larghetto</item>
+        <item>Adagio</item>
+        <item>Andante</item>
+        <item>Andantino</item>
+        <item>Moderato</item>
+        <item>Allegretto</item>
+        <item>Allegro</item>
+        <item>Vivace</item>
+        <item>Presto</item>
+        <item>Prestissimo</item>
+    </string-array>
+    <string-array name="metronome_tempo_meanings">
+        <item>Extremely broad</item>
+        <item>Solemn and weighty</item>
+        <item>Broad and slow</item>
+        <item>Slow</item>
+        <item>Rather broad</item>
+        <item>Slow and at ease</item>
+        <item>At a walking pace</item>
+        <item>Diminutive of Andante</item>
+        <item>At a moderate pace</item>
+        <item>Diminutive of Allegro</item>
+        <item>Fast and lively</item>
+        <item>Lively and spirited</item>
+        <item>Very fast</item>
+        <item>As fast as possible</item>
+    </string-array>
+    <string-array name="metronome_tempo_ranges">
+        <item>≤20 BPM</item>
+        <item>25–45 BPM</item>
+        <item>40–60 BPM</item>
+        <item>45–60 BPM</item>
+        <item>60–66 BPM</item>
+        <item>66–76 BPM</item>
+        <item>76–108 BPM</item>
+        <item>≈80–88 BPM (varies by context)</item>
+        <item>108–120 BPM</item>
+        <item>112–120 BPM</item>
+        <item>120–156 BPM</item>
+        <item>156–176 BPM</item>
+        <item>168–200 BPM</item>
+        <item>≥200 BPM</item>
+    </string-array>
+</resources>
