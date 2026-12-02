@@ -45,8 +45,7 @@ class RhythmLatencyCalibrationTest {
         val sampleRate = 8000
         val audio = RhythmCalibrationTrack.build(sampleRate = sampleRate, channels = 2)
 
-        // Tail is PERIOD_MS + 100 of silence after the last tick (the final tap lands inside).
-        val tailMs = RhythmCalibrationTrack.PERIOD_MS + 100
+        val tailMs = RhythmCalibrationTrack.RESULT_GRACE_MS + 100
         val expectedFrames = (
             RhythmCalibrationTrack.FIRST_TICK_MS +
                 (RhythmCalibrationTrack.TICK_COUNT - 1) * RhythmCalibrationTrack.PERIOD_MS +
@@ -92,7 +91,7 @@ class RhythmLatencyCalibrationTest {
         // end to end. With the old 500 ms period, a tap 463 ms after its tick's wall was
         // NEARER to the next tick's wall and measured as -37 ms — whose absolute value the
         // user read as a "37 ms" low-latency link, and which applied the offset in the wrong
-        // direction. At the 1200 ms period the same tap must measure as ~463 ms.
+        // direction. The calibration period must keep that tap on its original tick.
         val tickWalls = walls()
         val taps = measuredWalls().map { it + 463_000_000L }
 
@@ -105,11 +104,19 @@ class RhythmLatencyCalibrationTest {
     @Test
     fun latencyOfFiveHundredMillisecondsStillMatchesItsOwnTick() {
         val tickWalls = walls()
-        val taps = measuredWalls().map { it + 520_000_000L }
+        val taps = measuredWalls().map { it + 500_000_000L }
 
         val stats = analyzeCalibration(taps, tickWalls)
         assertNotNull(stats)
-        assertEquals(520.0, stats!!.offsetMs, 0.5)
+        assertEquals(500.0, stats!!.offsetMs, 0.5)
+    }
+
+    @Test
+    fun outOfRangeLatencyCannotProduceAnApplicableOffset() {
+        for (delayMs in listOf(550L, 650L, 1200L, 1610L)) {
+            val taps = measuredWalls().map { it + delayMs * 1_000_000 }
+            assertNull("delay of $delayMs ms must be rejected", analyzeCalibration(taps, walls()))
+        }
     }
 
     @Test

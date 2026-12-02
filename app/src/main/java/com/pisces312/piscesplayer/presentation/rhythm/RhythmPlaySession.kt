@@ -57,10 +57,11 @@ class RhythmPlaySession(
      * Notes are guaranteed non-empty by [RhythmChart]'s invariant, so the max always
      * exists; [RhythmChart.withoutLeadIn] never empties the chart either.
      */
-    fun isFinished(songTimeMs: Double): Boolean {
-        if (clock.finished) return true
+    fun isFinished(songTimeMs: Double, allowAudioEnd: Boolean = true): Boolean {
+        if (allowAudioEnd && clock.finished) return true
         if (songTimeMs >= lastNoteEndMs) return true
-        return songTimeMs - clock.offsetMs >= clock.durationMs - DURATION_END_EPSILON_MS
+        return allowAudioEnd &&
+            songTimeMs - clock.offsetMs >= clock.durationMs - DURATION_END_EPSILON_MS
     }
 
     fun pause() = clock.pause()

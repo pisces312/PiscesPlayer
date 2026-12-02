@@ -177,6 +177,25 @@ class RhythmLatencyStoreTest {
     }
 
     @Test
+    fun `adoptNameKeyedRecord preserves a different headset with the same name`() {
+        val otherMac = btMac.copy(id = "bt:00:11:22:33:44:55")
+        RhythmLatencyStore.saveCalibration(context, otherMac, -200, 5.0)
+
+        assertFalse(RhythmLatencyStore.adoptNameKeyedRecord(context, btMac))
+        assertEquals(-200, RhythmLatencyStore.resolve(context, otherMac).offsetMs)
+    }
+
+    @Test
+    fun `adoptNameKeyedRecord preserves the target measurement`() {
+        RhythmLatencyStore.saveCalibration(context, btName, -180, 5.0)
+        RhythmLatencyStore.saveCalibration(context, btMac, -250, 7.0)
+
+        assertFalse(RhythmLatencyStore.adoptNameKeyedRecord(context, btMac))
+        assertEquals(-250, RhythmLatencyStore.resolve(context, btMac).offsetMs)
+        assertEquals(-180, RhythmLatencyStore.resolve(context, btName).offsetMs)
+    }
+
+    @Test
     fun `adoptNameKeyedRecord ignores the generic bucket`() {
         prefs.putInt("offset_ms:bluetooth", -430)
         assertFalse(RhythmLatencyStore.adoptNameKeyedRecord(context, btMac))

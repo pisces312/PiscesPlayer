@@ -188,7 +188,7 @@ internal fun RhythmPlayfieldNeon(
     effectNowNanos: Long,
     inputEnabled: Boolean,
     lowMotion: Boolean,
-    onLaneDown: (Int) -> Unit,
+    onLaneDown: (Int, Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     @Suppress("UNUSED_EXPRESSION") frameTick // the clock advancing is what redraws the canvas
@@ -231,7 +231,7 @@ internal fun RhythmPlayfieldNeon(
                             if (inputEnabled) {
                                 val lane = geometry.laneAt(change.position.x, change.position.y)
                                 if (lane != null && touchTracker.press(pointerId, lane)) {
-                                    onLaneDown(lane)
+                                    onLaneDown(lane, change.uptimeMillis)
                                 }
                             }
                         } else if (!change.pressed) {

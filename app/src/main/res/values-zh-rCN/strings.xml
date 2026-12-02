@@ -529,6 +529,8 @@
     <string name="rhythm_delete_derived_done">已删除 %1$d 个派生谱</string>
     <string name="rhythm_loading">正在准备游戏…</string>
     <string name="rhythm_load_failed">加载失败：%1$s</string>
+    <string name="rhythm_output_changed">音频输出已切换或暂时无法识别。请重新开始，使用当前设备游玩。</string>
+    <string name="rhythm_playback_interrupted">音频播放中断，本局已停止。</string>
     <string name="rhythm_chart_missing">导入的谱面已不存在，请重新导入。</string>
     <string name="rhythm_song_missing">歌曲已不在曲库中。</string>
     <string name="rhythm_cloud_not_supported">云歌曲需先下载后才能游玩节奏游戏。</string>
@@ -768,7 +770,7 @@
     <string name="rhythm_latency_close">关闭校准</string>
     <string name="rhythm_latency_current_label">当前偏移</string>
     <string name="rhythm_latency_uncalibrated">未校准</string>
-    <string name="rhythm_latency_meta_duration">约 15 秒</string>
+    <string name="rhythm_latency_meta_duration">约 20 秒</string>
     <string name="rhythm_latency_sigma">±%1$d ms</string>
     <string name="rhythm_latency_measured_today">今天测量</string>
     <string name="rhythm_latency_measured_days">%1$d 天前测量</string>
@@ -789,7 +791,8 @@
     <string name="rhythm_latency_apply_anyway">仍然应用 %1$s ms</string>
     <string name="rhythm_latency_retry">再测一次</string>
     <string name="rhythm_latency_cancel">取消</string>
-    <string name="rhythm_latency_insufficient">有效点按太少，请跟着节拍点满 5 拍以上。</string>
+    <string name="rhythm_latency_insufficient">未得到有效测量。请跟随至少 5 拍，支持的偏移范围为 ±500 毫秒。</string>
+    <string name="rhythm_latency_route_changed">音频输出已切换或暂时无法识别。请保持输出设备稳定后重测。</string>
     <string name="rhythm_latency_error">无法播放节拍（音频设备可能被占用）。</string>
     <string name="rhythm_latency_applied">已保存 · %1$s %2$d ms ±%3$d</string>
     <string name="rhythm_latency_early">早</string>

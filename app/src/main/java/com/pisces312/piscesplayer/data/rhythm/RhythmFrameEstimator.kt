@@ -35,8 +35,8 @@ import kotlin.math.pow
  * wait at their song-time-zero positions, which is the right place during the output's silent
  * start-up) until the first sample showing real frame progress; that sample anchors the line
  * and playback runs from there. The playback head reports every frame, so the park normally
- * lasts only the output's start-up delay (tens of ms); [STARTUP_GRACE_NS] bounds it for a
- * device that never reports progress. Parking instead of running on the wall clock is what
+ * lasts only the output's start-up delay (tens of ms). A repeatedly stationary head keeps
+ * the park in place so the caller can report an output failure. Parking is what
  * keeps the first note ON the music; requiring frame progress (an earlier design accepted the
  * ambiguous framePosition=0 reports, and another waited on a sparse AudioTimestamp while
  * ignoring the head) is what keeps the release from throwing the notes downward.
@@ -89,6 +89,9 @@ class RhythmFrameEstimator(
         /** AudioTimestamp is the precise source; ignore head samples while one is still fresh. */
         private const val TIMESTAMP_FRESH_NS = 200_000_000L
 
+        /** Allow a few coarse output samples before holding on an unchanged playback head. */
+        private const val HEAD_EXTRAPOLATION_NS = 50_000_000L
+
         /** Clock-sampling slack when rejecting timestamps older than the play/resume anchor. */
         private const val START_TOLERANCE_NS = 2_000_000L
 
@@ -111,19 +114,21 @@ class RhythmFrameEstimator(
     private var lastTimestampFrame = 0.0
     private var lastTimestampBootNs = Long.MIN_VALUE
     private var lastHeadFrame = -1.0
+    private var observedHeadFrame = -1.0
+    private var lastHeadProgressNs = 0L
+    private var headIsStationary = false
 
     val isPlaying: Boolean get() = playing
     val frozenFrame: Double get() = anchorFrame
 
     /**
-     * True once the emitted frame has reached the final frame — the output has drained
-     * every decoded frame, whether or not playback is still nominally "playing". Draining
-     * the PCM does not stop an AudioTrack by itself (nothing flips `playing` at end of
-     * song), so end-of-run detection must not depend on the pause path either.
-     * A mid-song underrun cannot set this: the wall-clock estimate is far below
-     * [totalFrames] there, so the emitted frame is too.
+     * EOF requires a device report. The smoothed clock can extrapolate to the final frame
+     * while the audio output is still draining or has stalled just before the end.
      */
-    val reachedEnd: Boolean get() = emittedFrame >= totalFrames.toDouble()
+    val reachedEnd: Boolean
+        get() = emittedFrame >= totalFrames &&
+            (observedHeadFrame >= totalFrames ||
+                (lastTimestampBootNs != Long.MIN_VALUE && lastTimestampFrame >= totalFrames))
 
     fun start(nowBootNs: Long) {
         playing = true
@@ -137,6 +142,7 @@ class RhythmFrameEstimator(
         lastTimestampFrame = 0.0
         lastTimestampBootNs = Long.MIN_VALUE
         lastHeadFrame = -1.0
+        resetHeadProgress(nowBootNs)
         trace?.add(nowBootNs, "estimator.start: park at frame=0, awaiting first frame-progress sample")
     }
 
@@ -164,6 +170,7 @@ class RhythmFrameEstimator(
         lastTimestampFrame = resumed
         lastTimestampBootNs = Long.MIN_VALUE
         lastHeadFrame = -1.0
+        resetHeadProgress(nowBootNs)
         trace?.add(nowBootNs, "estimator.resume: park at frame=%.0f".format(Locale.US, resumed))
     }
 
@@ -230,10 +237,8 @@ class RhythmFrameEstimator(
      * osu! `InterpolatingFramedClock` correction: the estimate has already been advanced by the
      * wall clock (in [interpolatedFrame]); here it is pulled toward the head by an exponential
      * damp (half-life [DRIFT_HALF_LIFE_MS]), or snapped straight onto it once the error exceeds
-     * [ALLOWABLE_ERROR_MS]. A stale head (unchanged since the last sample) is ignored so the
-     * estimate keeps gliding on wall-clock interpolation instead of being dragged back toward an
-     * old value. Ignored entirely while an AudioTimestamp is fresh, because the timestamp is
-     * latency-compensated and mixing the two sources would wobble by the output latency.
+     * [ALLOWABLE_ERROR_MS]. Repeated head frames do not re-anchor, but bound extrapolation
+     * without output progress. A fresh AudioTimestamp takes precedence for anchoring.
      *
      * @return true when the sample moved the anchor
      */
@@ -251,6 +256,7 @@ class RhythmFrameEstimator(
             // sample that does is a leftover counter from a previous stream (some devices do not
             // reset playbackHeadPosition across flush/stop/play) and is ignored.
             if (clamped <= anchorFrame) {
+                observeHeadProgress(clamped, bootNs)
                 if (tracing(bootNs)) trace?.add(bootNs, "head park: frame=%.0f <= anchor %.0f, output not started".format(Locale.US, clamped, anchorFrame))
                 return false
             }
@@ -262,19 +268,13 @@ class RhythmFrameEstimator(
             anchorBootNs = bootNs
             awaitingLine = false
             lastHeadFrame = clamped
+            observeHeadProgress(clamped, bootNs)
             if (tracing(bootNs)) trace?.add(
                 bootNs,
                 "head RELEASE-PARK frame=%.0f (%.1f ms): output started, anchors the line".format(Locale.US, clamped, frameMs(clamped)),
             )
             return true
         }
-        if (lastTimestampBootNs != Long.MIN_VALUE &&
-            bootNs - lastTimestampBootNs <= TIMESTAMP_FRESH_NS
-        ) {
-            return false
-        }
-        if (clamped == lastHeadFrame) return false // stale source: keep wall-clock interpolation
-
         val prediction = interpolatedFrame(bootNs)
         val drift = clamped - prediction
         // The head advances at most at real-time rate from play(), so it can lag arbitrarily far
@@ -287,6 +287,13 @@ class RhythmFrameEstimator(
             if (tracing(bootNs)) trace?.add(bootNs, "head reject: ahead >500ms (leftover counter) frame=%.0f".format(Locale.US, clamped))
             return false
         }
+        observeHeadProgress(clamped, bootNs)
+        if (lastTimestampBootNs != Long.MIN_VALUE &&
+            bootNs - lastTimestampBootNs <= TIMESTAMP_FRESH_NS
+        ) {
+            return false
+        }
+        if (clamped == lastHeadFrame) return false
         lastHeadFrame = clamped
 
         val driftMs = drift / sampleRate * 1000.0
@@ -316,7 +323,7 @@ class RhythmFrameEstimator(
     fun currentFrame(nowBootNs: Long): Double {
         if (!playing) return anchorFrame.coerceAtMost(totalFrames.toDouble())
         if (awaitingLine) {
-            if (nowBootNs - startedBootNs < STARTUP_GRACE_NS) {
+            if (nowBootNs - startedBootNs < STARTUP_GRACE_NS || headIsStationary) {
                 lastEmitBootNs = nowBootNs
                 return emittedFrame.coerceAtMost(totalFrames.toDouble())
             }
@@ -331,13 +338,33 @@ class RhythmFrameEstimator(
             )
             awaitingLine = false
         }
-        val raw = interpolatedFrame(nowBootNs)
+        val lastProgressNs = maxOf(lastTimestampBootNs, lastHeadProgressNs)
+        val estimateNs = if (headIsStationary) {
+            minOf(nowBootNs, lastProgressNs + HEAD_EXTRAPOLATION_NS)
+        } else {
+            nowBootNs
+        }
+        val raw = interpolatedFrame(estimateNs)
         val elapsedNs = (nowBootNs - lastEmitBootNs).coerceAtLeast(0L)
         val maxAdvance = sampleRate * OUTPUT_MAX_RATE * elapsedNs / 1_000_000_000.0
         val output = maxOf(emittedFrame, minOf(raw, emittedFrame + maxAdvance))
         emittedFrame = output
         lastEmitBootNs = nowBootNs
         return output
+    }
+
+    private fun resetHeadProgress(nowBootNs: Long) {
+        observedHeadFrame = -1.0
+        lastHeadProgressNs = nowBootNs
+        headIsStationary = false
+    }
+
+    private fun observeHeadProgress(frame: Double, nowBootNs: Long) {
+        headIsStationary = frame == observedHeadFrame
+        if (!headIsStationary) {
+            observedHeadFrame = frame
+            lastHeadProgressNs = nowBootNs
+        }
     }
 
     /** Raw anchor + time prediction, regardless of the start-up hold. */

@@ -10,6 +10,7 @@ import android.content.ClipData
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.net.Uri
+import android.os.SystemClock
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -44,6 +45,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,7 +85,6 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -102,6 +103,7 @@ private val HUD_SECONDARY = Color(0xFF9DA6BA)
 private val HUD_ACCENT = Color(0xFF78C8FF)
 private val CARD_BACKGROUND = Color(0xFF1B202C)
 private val DANGER_TEXT = Color(0xFFFF8A9B)
+private const val PLAYBACK_TIMEOUT_MS = 3_000L
 
 /**
  * Four-lane gameplay screen. The shared player is paused on entry and resumed on
@@ -129,8 +131,10 @@ fun RhythmGameScreen(
     var pcmStream by remember { mutableStateOf<RhythmPcmAudio?>(null) }
     var chartSettings by remember { mutableStateOf(RhythmChartSettings.DEFAULT) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var playbackIssue by remember { mutableStateOf<Int?>(null) }
     var result by remember { mutableStateOf<RhythmSessionResult?>(null) }
     var paused by remember { mutableStateOf(false) }
+    var inputReady by remember { mutableStateOf(false) }
     var countdown by remember { mutableIntStateOf(3) }
     var frameTick by remember { mutableLongStateOf(0L) }
     // Song time sampled once per frame by the loop; the playfield renders from this so notes,
@@ -153,6 +157,7 @@ fun RhythmGameScreen(
     val neonStyle = remember { uiPreferences.uiStyle == RhythmUiStyle.NEON }
     val lowMotion = remember { uiPreferences.lowMotion }
     val touchTracker = remember(session, runId) { RhythmLaneTouchTracker() }
+    val inputTimeline = remember(session, runId) { RhythmInputTimeline() }
     // Per-run clock diagnostics: the loop feeds it one sample per frame, the result screen shows
     // the auto-classified drift, and both pause and result screens can export the raw trace.
     val driftRecorder = remember(session, runId) { RhythmDriftRecorder() }
@@ -271,29 +276,43 @@ fun RhythmGameScreen(
         }
     }
 
+    fun setRunPaused(next: Boolean) {
+        if (next) session?.pause() else if (countdown == 0) session?.resume()
+        paused = next
+        inputReady = false
+        inputTimeline.clear()
+        touchTracker.clear()
+    }
+
+    fun retryRun() {
+        playbackIssue = null
+        result = null
+        paused = false
+        inputReady = false
+        countdown = 3
+        runId += 1
+    }
+
     // Background pause, including system back during gameplay.
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycleOwner, inputTimeline) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE) {
-                session?.pause()
-                paused = true
-                touchTracker.clear()
+                setRunPaused(true)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    BackHandler(enabled = result == null && session != null) {
-        session?.pause()
-        paused = true
-        touchTracker.clear()
+    BackHandler(enabled = result == null && playbackIssue == null && session != null) {
+        setRunPaused(true)
     }
 
     // Game loop: countdown, then frame-driven advance. runId restarts the loop.
     LaunchedEffect(session, runId) {
         val currentSession = session ?: return@LaunchedEffect
+        val runningAudio = audioClock ?: return@LaunchedEffect
         judgementFeedback = null
         hitEffects = emptyList()
         missEffects = emptyList()
@@ -304,16 +323,32 @@ fun RhythmGameScreen(
         // the countdown freeze and the first post-restart frame agree; otherwise notes jump by
         // offsetMs when the loop starts sampling after the countdown.
         songMs = currentSession.clock.nowMs()
-        countdown = 3
-        repeat(3) {
-            delay(1000)
-            countdown -= 1
+        var countdownRemainingMs = 3_000L
+        var countdownSampleMs = SystemClock.uptimeMillis()
+        while (countdownRemainingMs > 0) {
+            if (paused) {
+                snapshotFlow { paused }.first { !it }
+                countdownSampleMs = SystemClock.uptimeMillis()
+            }
+            withFrameNanos { }
+            val uptimeMs = SystemClock.uptimeMillis()
+            if (!paused) countdownRemainingMs -= uptimeMs - countdownSampleMs
+            countdownSampleMs = uptimeMs
+            countdown = ((countdownRemainingMs.coerceAtLeast(0) + 999) / 1000).toInt()
         }
         currentSession.restart()
-        // A pause pressed during the countdown must keep the audio silent.
-        if (paused) currentSession.pause()
         driftRecorder.start(System.nanoTime())
-        songMs = currentSession.clock.nowMs()
+        var outputPortId: Int? = null
+        var pendingRouteSinceMs: Long? = null
+        var lastProgressMs = SystemClock.uptimeMillis()
+        var audioEndMs: Long? = null
+
+        fun abortPlayback(message: Int) {
+            inputReady = false
+            runningAudio.stop()
+            playbackIssue = message
+        }
+
         while (isActive) {
             withFrameNanos { }
             val animationNow = System.nanoTime()
@@ -334,15 +369,55 @@ fun RhythmGameScreen(
                 }
             }
             if (!paused) {
-                // The clock runs continuously from the play anchor and its output is monotonic
-                // (see RhythmFrameEstimator), so every sampled frame is directly usable — there
-                // is no startup sync state to gate on.
-                val now = currentSession.clock.nowMs()
+                if (runningAudio.playbackFailed || pcmStream?.fill?.failure != null) {
+                    abortPlayback(R.string.rhythm_playback_interrupted)
+                    break
+                }
+
+                val uptimeMs = SystemClock.uptimeMillis()
+                val route = runningAudio.routedDevice
+                if (route == null) {
+                    inputReady = false
+                    inputTimeline.clear()
+                    val sinceMs = pendingRouteSinceMs ?: uptimeMs.also { pendingRouteSinceMs = it }
+                    if (uptimeMs - sinceMs >= PLAYBACK_TIMEOUT_MS) {
+                        abortPlayback(R.string.rhythm_output_changed)
+                        break
+                    }
+                    continue
+                }
+                pendingRouteSinceMs = null
+                if (outputPortId == null) {
+                    outputPortId = route.id
+                    val device = RhythmLatencyStore.deviceOf(context, route)
+                    runningAudio.offsetMs = (chartSettings.delayOverrideMs
+                        ?: RhythmLatencyStore.resolve(context, device).offsetMs).toDouble()
+                } else if (outputPortId != route.id) {
+                    abortPlayback(R.string.rhythm_output_changed)
+                    break
+                }
+
+                val now = runningAudio.nowMs()
+                if (!inputReady || now > songMs) lastProgressMs = uptimeMs
+                if (!runningAudio.finished && uptimeMs - lastProgressMs >= PLAYBACK_TIMEOUT_MS) {
+                    abortPlayback(R.string.rhythm_playback_interrupted)
+                    break
+                }
                 songMs = now
-                audioClock?.let { driftRecorder.recordFrame(it.diagnosticsSample(), animationNow) }
-                currentSession.tick(now).forEach(::presentJudgement)
+                inputTimeline.record(uptimeMs, now)
+                inputReady = true
+                driftRecorder.recordFrame(runningAudio.diagnosticsSample(), animationNow)
                 frameTick += 1
-                if (currentSession.isFinished(now)) {
+                if (runningAudio.finished && audioEndMs == null) audioEndMs = uptimeMs
+                val expiryTime = inputTimeline.songTimeAt(uptimeMs - RhythmInputTimeline.INPUT_GRACE_MS)
+                    ?: continue
+                currentSession.tick(expiryTime).forEach(::presentJudgement)
+                val allowAudioEnd = audioEndMs?.let {
+                    uptimeMs - it >= RhythmInputTimeline.INPUT_GRACE_MS
+                } ?: false
+                if (currentSession.isFinished(expiryTime, allowAudioEnd)) {
+                    inputReady = false
+                    runningAudio.stop()
                     val sessionResult = currentSession.settle()
                     result = sessionResult
                     driftReport = driftRecorder.analyze(currentSession.chart.notes)
@@ -351,6 +426,8 @@ fun RhythmGameScreen(
                     }
                     break
                 }
+            } else {
+                pendingRouteSinceMs = null
             }
         }
     }
@@ -364,7 +441,7 @@ fun RhythmGameScreen(
      */
     fun exitGame() {
         val currentSession = session
-        if (currentSession != null && result == null && countdown == 0) {
+        if (currentSession != null && result == null && playbackIssue == null && countdown == 0) {
             val sessionResult = currentSession.settle()
             result = sessionResult
             driftReport = driftRecorder.analyze(currentSession.chart.notes)
@@ -438,9 +515,13 @@ fun RhythmGameScreen(
 
     val currentSession = session
     // One judgement path shared by both surfaces: style only changes how the run is drawn.
-    val handleLaneDown: (Int) -> Unit = { lane ->
-        if (!paused && result == null && countdown == 0 && currentSession != null) {
-            val tapTimeMs = currentSession.clock.nowMs()
+    val handleLaneDown: (Int, Long) -> Unit = tap@{ lane, eventUptimeMs ->
+        if (inputReady && !paused && result == null && currentSession != null) {
+            val uptimeMs = SystemClock.uptimeMillis()
+            if (eventUptimeMs < uptimeMs - RhythmInputTimeline.INPUT_GRACE_MS) return@tap
+            inputTimeline.record(uptimeMs, currentSession.clock.nowMs())
+            val tapTimeMs = inputTimeline.songTimeAt(eventUptimeMs) ?: return@tap
+            currentSession.tick(tapTimeMs).forEach(::presentJudgement)
             val event = currentSession.keyDown(lane, tapTimeMs)
             presentJudgement(event)
             // Same wall base as the trace, so a tap row lines up with the
@@ -461,6 +542,12 @@ fun RhythmGameScreen(
                 onExit = ::exitGame,
             )
 
+            playbackIssue != null -> RhythmMessageScreen(
+                message = stringResource(checkNotNull(playbackIssue)),
+                onExit = ::exitGame,
+                onRetry = if (playbackIssue == R.string.rhythm_output_changed) ::retryRun else null,
+            )
+
             currentSession == null -> RhythmMessageScreen(
                 message = stringResource(R.string.rhythm_loading),
                 onExit = ::exitGame,
@@ -474,15 +561,7 @@ fun RhythmGameScreen(
                         leadInMs = chartSettings.leadInMs,
                         paused = paused,
                         frameTick = frameTick,
-                        onTogglePause = {
-                            if (paused) {
-                                currentSession.resume()
-                            } else {
-                                currentSession.pause()
-                            }
-                            paused = !paused
-                            touchTracker.clear()
-                        },
+                        onTogglePause = { setRunPaused(!paused) },
                     )
                 } else {
                     RhythmHud(
@@ -491,15 +570,7 @@ fun RhythmGameScreen(
                         leadInMs = chartSettings.leadInMs,
                         paused = paused,
                         frameTick = frameTick,
-                        onTogglePause = {
-                            if (paused) {
-                                currentSession.resume()
-                            } else {
-                                currentSession.pause()
-                            }
-                            paused = !paused
-                            touchTracker.clear()
-                        },
+                        onTogglePause = { setRunPaused(!paused) },
                     )
                 }
                 Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
@@ -512,7 +583,7 @@ fun RhythmGameScreen(
                             hitEffects = hitEffects,
                             missEffects = missEffects,
                             effectNowNanos = effectNowNanos,
-                            inputEnabled = !paused && result == null && countdown == 0,
+                            inputEnabled = inputReady,
                             lowMotion = lowMotion,
                             onLaneDown = handleLaneDown,
                             modifier = Modifier.fillMaxSize(),
@@ -525,7 +596,7 @@ fun RhythmGameScreen(
                             touchTracker = touchTracker,
                             hitEffects = hitEffects,
                             effectNowNanos = effectNowNanos,
-                            inputEnabled = !paused && result == null && countdown == 0,
+                            inputEnabled = inputReady,
                             onLaneDown = handleLaneDown,
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -550,7 +621,7 @@ fun RhythmGameScreen(
             }
         }
 
-        if (currentSession != null && countdown > 0 && result == null && !paused) {
+        if (currentSession != null && countdown > 0 && result == null && playbackIssue == null && !paused) {
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
@@ -564,17 +635,9 @@ fun RhythmGameScreen(
             }
         }
 
-        if (currentSession != null && paused && result == null) {
-            val resumeRun = {
-                currentSession.resume()
-                paused = false
-                touchTracker.clear()
-            }
-            val restartRun = {
-                result = null
-                paused = false
-                runId += 1
-            }
+        if (currentSession != null && paused && result == null && playbackIssue == null) {
+            val resumeRun = { setRunPaused(false) }
+            val restartRun = ::retryRun
             val viewDiagnostics: () -> Unit = {
                 scope.launch {
                     val text = withContext(Dispatchers.Default) { buildDiagnosticsText() }
@@ -612,16 +675,11 @@ fun RhythmGameScreen(
         }
 
         result?.let { sessionResult ->
-            val retryRun = {
-                result = null
-                paused = false
-                runId += 1
-            }
             if (neonStyle) {
                 RhythmNeonResultOverlay(
                     result = sessionResult,
                     driftReport = driftReport,
-                    onRetry = retryRun,
+                    onRetry = ::retryRun,
                     onExit = ::exitGame,
                     onExportDiagnostics = ::exportDiagnostics,
                 )
@@ -629,7 +687,7 @@ fun RhythmGameScreen(
                 RhythmResultOverlay(
                     result = sessionResult,
                     driftReport = driftReport,
-                    onRetry = retryRun,
+                    onRetry = ::retryRun,
                     onExit = ::exitGame,
                     onExportDiagnostics = ::exportDiagnostics,
                 )
@@ -967,7 +1025,7 @@ private fun RhythmResultOverlay(
 }
 
 @Composable
-private fun RhythmMessageScreen(message: String, onExit: () -> Unit) {
+private fun RhythmMessageScreen(message: String, onExit: () -> Unit, onRetry: (() -> Unit)? = null) {
     Box(
         modifier = Modifier.fillMaxSize().background(GAME_BACKGROUND),
         contentAlignment = Alignment.Center,
@@ -977,6 +1035,9 @@ private fun RhythmMessageScreen(message: String, onExit: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(message, color = HUD_TEXT, style = MaterialTheme.typography.bodyMedium)
+            if (onRetry != null) {
+                Button(onClick = onRetry) { Text(stringResource(R.string.rhythm_restart)) }
+            }
             Button(onClick = onExit) {
                 Text(stringResource(R.string.rhythm_exit))
             }

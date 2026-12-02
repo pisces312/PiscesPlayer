@@ -65,6 +65,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.pisces312.piscesplayer.R
 import com.pisces312.piscesplayer.data.rhythm.CalibrationStats
 import com.pisces312.piscesplayer.data.rhythm.CalibrationTickSample
@@ -93,18 +96,13 @@ private val CAL_WARN = Color(0xFFFF8A9B)
 private enum class Phase { READY, LEAD_IN, MEASURE, RESULT, ERROR }
 
 /** Tail after the last tick's wall crossing before the run is analysed. */
-private const val END_GRACE_NS = 1_200_000_000L
-
-/**
- * A gap between the event's own time and the handler time larger than this means the two clock
- * bases disagree; the handler time is then the safer reference.
- */
-private const val MAX_CLOCK_SKEW_NS = 60_000_000L
+private const val END_GRACE_NS = RhythmCalibrationTrack.RESULT_GRACE_MS * 1_000_000L
+private const val CALIBRATION_TIMEOUT_MS = 3_000L
 
 /** Taps that start inside the top bar (the back arrow) are never beats. */
 private val TOP_BAR_GUARD = 100.dp
 
-private const val PREVIEW_MS = 2_700L
+private const val PREVIEW_MS = 3_100L
 
 /**
  * Latency calibration, shaped like a rhythm test rather than a measurement rig: listen to four
@@ -135,20 +133,19 @@ internal fun RhythmCalibrationOverlay(
     val scope = rememberCoroutineScope()
     val view = LocalView.current
     val topBarGuardPx = with(LocalDensity.current) { TOP_BAR_GUARD.toPx() }
-    // Captured once: the run belongs to the device that was connected when it started, even if
-    // the user unplugs the headset mid-way.
-    val device = remember { RhythmLatencyStore.activeDevice(context) }
-    val deviceLabel = device.displayLabel()
+    val anticipatedDevice = remember { RhythmLatencyStore.activeDevice(context) }
+    var measuredDevice by remember { mutableStateOf<LatencyDevice?>(null) }
+    val deviceLabel = (measuredDevice ?: anticipatedDevice).displayLabel()
     val lowMotion = remember { RhythmUiPreferences(context).lowMotion }
     val calibratedAtMs = remember {
-        RhythmLatencyStore.resolve(context, device).updatedAtMs
+        RhythmLatencyStore.resolve(context, anticipatedDevice).updatedAtMs
     }
 
     // The shared player must be silent: mixing music into the ticks would corrupt the taps.
     LaunchedEffect(Unit) {
         if (playerViewModel.stablePlayerState.value.isPlaying) playerViewModel.playPause()
     }
-    // A 15 s run with no input must not trip the system screen timeout.
+    // Keep the screen awake even if the player is only listening to the warm-up.
     DisposableEffect(Unit) {
         view.keepScreenOn = true
         onDispose { view.keepScreenOn = false }
@@ -172,26 +169,46 @@ internal fun RhythmCalibrationOverlay(
     var crossedTick by remember { mutableIntStateOf(-1) }
     var measuredDone by remember { mutableIntStateOf(0) }
     var stats by remember { mutableStateOf<CalibrationStats?>(null) }
+    var measurementIssue by remember { mutableStateOf<Int?>(null) }
 
     // Stable holders: the frame loop writes, the tap handler reads, and recomposition must not
     // split them into two different instances.
     val tapTimes = remember { mutableListOf<Long>() }
     val tickWalls = remember { arrayOfNulls<Long>(RhythmCalibrationTrack.TICK_COUNT) }
-    val clockSkewNs = remember { LongArray(1) }
 
     val pulse = remember { Animatable(1f) }
     val ripple = remember { Animatable(1f) }
 
     fun resetRun() {
         runId = 0
+        previewId = 0
         clock?.stop()
         tapTimes.clear()
         tickWalls.fill(null)
         crossedTick = -1
         measuredDone = 0
         stats = null
+        measuredDevice = null
+        measurementIssue = null
 
         phase = if (clock == null) Phase.ERROR else Phase.READY
+    }
+
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE &&
+                (phase == Phase.LEAD_IN || phase == Phase.MEASURE || previewing)
+            ) resetRun()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+
+    fun applyResult(result: CalibrationStats) {
+        val device = measuredDevice ?: return
+        RhythmLatencyStore.saveCalibration(context, device, result.appliedOffsetMs, result.sigmaMs)
+        onApplied(result.appliedOffsetMs, result.sigmaMs, device)
     }
 
     BackHandler {
@@ -202,12 +219,9 @@ internal fun RhythmCalibrationOverlay(
     }
 
     fun onPointerDown(eventUptimeMs: Long) {
-        val nowNs = SystemClock.elapsedRealtimeNanos()
-        val mapped = eventUptimeMs * 1_000_000L + clockSkewNs[0]
-        val tapNs = if (abs(mapped - nowNs) > MAX_CLOCK_SKEW_NS) nowNs else mapped
         if (phase == Phase.MEASURE) {
-            tapTimes.add(tapNs)
-            }
+            tapTimes.add(eventUptimeMs * 1_000_000L)
+        }
         if (!lowMotion) {
             scope.launch {
                 ripple.snapTo(0f)
@@ -240,19 +254,41 @@ internal fun RhythmCalibrationOverlay(
         crossedTick = -1
         measuredDone = 0
         stats = null
+        measuredDevice = null
+        measurementIssue = null
 
-        clockSkewNs[0] =
-            SystemClock.elapsedRealtimeNanos() - SystemClock.uptimeMillis() * 1_000_000L
         phase = Phase.LEAD_IN
         running.start()
         var prevSongMs = running.nowMs()
-        var prevBootNs = SystemClock.elapsedRealtimeNanos()
+        val startMs = SystemClock.uptimeMillis()
+        var prevUptimeNs = startMs * 1_000_000L
+        var outputPortId: Int? = null
         try {
             while (isActive) {
                 withFrameNanos { }
-                val bootNs = SystemClock.elapsedRealtimeNanos()
+                val uptimeMs = SystemClock.uptimeMillis()
+                val uptimeNs = uptimeMs * 1_000_000L
+                val route = running.routedDevice
+                val issue = when {
+                    running.playbackFailed || uptimeMs - startMs > running.durationMs + CALIBRATION_TIMEOUT_MS ->
+                        R.string.rhythm_latency_error
+                    outputPortId != null && route?.id != outputPortId ->
+                        R.string.rhythm_latency_route_changed
+                    route == null && uptimeMs - startMs >= CALIBRATION_TIMEOUT_MS ->
+                        R.string.rhythm_latency_route_changed
+                    else -> null
+                }
+                if (issue != null) {
+                    measurementIssue = issue
+                    phase = Phase.RESULT
+                    break
+                }
+                if (route == null) continue
+                if (outputPortId == null) {
+                    outputPortId = route.id
+                    measuredDevice = RhythmLatencyStore.deviceOf(context, route)
+                }
                 val songMs = running.nowMs()
-                clockSkewNs[0] = bootNs - SystemClock.uptimeMillis() * 1_000_000L
 
                 var latest = crossedTick
                 for (index in (crossedTick + 1) until RhythmCalibrationTrack.TICK_COUNT) {
@@ -261,7 +297,7 @@ internal fun RhythmCalibrationOverlay(
                     if (songMs > prevSongMs) {
                         val fraction = ((tickMs - prevSongMs) / (songMs - prevSongMs))
                             .coerceIn(0.0, 1.0)
-                        tickWalls[index] = (prevBootNs + fraction * (bootNs - prevBootNs)).toLong()
+                        tickWalls[index] = (prevUptimeNs + fraction * (uptimeNs - prevUptimeNs)).toLong()
                     }
                     latest = index
                 }
@@ -287,10 +323,10 @@ internal fun RhythmCalibrationOverlay(
                     }
                 }
                 prevSongMs = songMs
-                prevBootNs = bootNs
+                prevUptimeNs = uptimeNs
 
                 val lastWall = tickWalls[RhythmCalibrationTrack.TICK_COUNT - 1]
-                if (lastWall != null && bootNs - lastWall > END_GRACE_NS) {
+                if (lastWall != null && uptimeNs - lastWall > END_GRACE_NS) {
                     val result = analyzeCalibration(tapTimes.toList(), tickWalls.toList())
                     stats = result
                     phase = Phase.RESULT
@@ -379,7 +415,7 @@ internal fun RhythmCalibrationOverlay(
                             ripple = if (lowMotion) 1f else ripple.value,
                         )
 
-                        Phase.RESULT -> ResultContent(stats = stats)
+                        Phase.RESULT -> ResultContent(stats = stats, issue = measurementIssue)
 
                         Phase.ERROR -> Text(
                             text = stringResource(R.string.rhythm_latency_error),
@@ -449,19 +485,7 @@ internal fun RhythmCalibrationOverlay(
                                     }
                                 } else {
                                     TextButton(
-                                        onClick = {
-                                            RhythmLatencyStore.saveCalibration(
-                                                context,
-                                                device,
-                                                result.appliedOffsetMs,
-                                                result.sigmaMs,
-                                            )
-                                            onApplied(
-                                                result.appliedOffsetMs,
-                                                result.sigmaMs,
-                                                device,
-                                            )
-                                        },
+                                        onClick = { applyResult(result) },
                                     ) {
                                         Text(
                                             text = stringResource(
@@ -476,19 +500,7 @@ internal fun RhythmCalibrationOverlay(
                             } else {
                                 PrimaryButton(
                                     text = stringResource(R.string.rhythm_latency_apply),
-                                    onClick = {
-                                        RhythmLatencyStore.saveCalibration(
-                                            context,
-                                            device,
-                                            result.appliedOffsetMs,
-                                            result.sigmaMs,
-                                        )
-                                        onApplied(
-                                            result.appliedOffsetMs,
-                                            result.sigmaMs,
-                                            device,
-                                        )
-                                    },
+                                    onClick = { applyResult(result) },
                                 )
                                 Row(horizontalArrangement = Arrangement.Center) {
                                     TextButton(onClick = { runId += 1 }) {
@@ -736,10 +748,10 @@ private fun MeasureContent(done: Int, ripple: Float) {
 }
 
 @Composable
-private fun ResultContent(stats: CalibrationStats?) {
+private fun ResultContent(stats: CalibrationStats?, issue: Int?) {
     if (stats == null) {
         Text(
-            text = stringResource(R.string.rhythm_latency_insufficient),
+            text = stringResource(issue ?: R.string.rhythm_latency_insufficient),
             color = CAL_TEXT,
             fontSize = 17.sp,
             textAlign = TextAlign.Center,

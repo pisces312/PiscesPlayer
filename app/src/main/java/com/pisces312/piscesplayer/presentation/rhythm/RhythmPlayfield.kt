@@ -55,7 +55,7 @@ internal fun RhythmPlayfield(
     hitEffects: List<RhythmHitEffect>,
     effectNowNanos: Long,
     inputEnabled: Boolean,
-    onLaneDown: (Int) -> Unit,
+    onLaneDown: (Int, Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     @Suppress("UNUSED_EXPRESSION") frameTick // the clock advancing is what redraws the canvas
@@ -90,7 +90,7 @@ internal fun RhythmPlayfield(
                             if (inputEnabled) {
                                 val lane = geometry.laneAt(change.position.x, change.position.y)
                                 if (lane != null && touchTracker.press(pointerId, lane)) {
-                                    onLaneDown(lane)
+                                    onLaneDown(lane, change.uptimeMillis)
                                 }
                             }
                         } else if (!change.pressed) {

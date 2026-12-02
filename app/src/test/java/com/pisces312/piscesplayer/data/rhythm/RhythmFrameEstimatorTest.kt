@@ -309,6 +309,23 @@ class RhythmFrameEstimatorTest {
     }
 
     @Test
+    fun stalledPlaybackHeadCannotAdvanceTheClockToTheEnd() {
+        val estimator = RhythmFrameEstimator(sampleRate = 1000, totalFrames = 1000)
+        estimator.start(nowBootNs = 0)
+        releaseStartupHold(estimator, atMs = 100, frame = 100.0)
+        for (timeMs in 120L..1200L step 20) {
+            estimator.offerHeadPosition(100.0, timeMs * 1_000_000)
+            estimator.currentFrame(timeMs * 1_000_000)
+        }
+        val stalledFrame = estimator.currentFrame(1_200_000_000)
+        assertTrue("stall must bound extrapolation: $stalledFrame", stalledFrame <= 150.0)
+        assertFalse(estimator.reachedEnd)
+
+        estimator.offerHeadPosition(200.0, 1_300_000_000)
+        assertTrue(estimator.currentFrame(1_300_000_000) > stalledFrame)
+    }
+
+    @Test
     fun largeBackwardHeadErrorSnapsInsteadOfBeingDiscarded() {
         val estimator = RhythmFrameEstimator(sampleRate = 1000, totalFrames = 1_000_000)
         estimator.start(nowBootNs = 0)
@@ -379,6 +396,20 @@ class RhythmFrameEstimatorTest {
         assertTrue(estimator.offerHeadPosition(10_000.0, 10_000_000_000L))
         estimator.currentFrame(10_100_000_000L)
 
+        assertTrue(estimator.reachedEnd)
+    }
+
+    @Test
+    fun extrapolatingThroughTheLastFrameDoesNotReportDrain() {
+        val estimator = RhythmFrameEstimator(sampleRate = 1000, totalFrames = 1000)
+        estimator.start(nowBootNs = 0)
+        releaseStartupHold(estimator, atMs = 975, frame = 975.0)
+        estimator.offerHeadPosition(975.0, 1_020_000_000)
+        assertEquals(1000.0, estimator.currentFrame(1_020_000_000), 0.0)
+        assertFalse(estimator.reachedEnd)
+
+        estimator.offerHeadPosition(1000.0, 1_040_000_000)
+        estimator.currentFrame(1_040_000_000)
         assertTrue(estimator.reachedEnd)
     }
 

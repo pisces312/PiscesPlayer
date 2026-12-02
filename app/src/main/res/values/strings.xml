@@ -531,6 +531,8 @@
     <string name="rhythm_delete_derived_done">Deleted %1$d derived charts</string>
     <string name="rhythm_loading">Preparing gameplay…</string>
     <string name="rhythm_load_failed">Load failed: %1$s</string>
+    <string name="rhythm_output_changed">Audio output changed or couldn’t be detected. Restart to play on the current output.</string>
+    <string name="rhythm_playback_interrupted">Audio playback was interrupted. This run was stopped.</string>
     <string name="rhythm_chart_missing">The imported chart no longer exists. Import it again.</string>
     <string name="rhythm_song_missing">The song is no longer in the library.</string>
     <string name="rhythm_cloud_not_supported">Cloud tracks must be downloaded before playing the rhythm game.</string>
@@ -770,7 +772,7 @@
     <string name="rhythm_latency_close">Close calibration</string>
     <string name="rhythm_latency_current_label">Current offset</string>
     <string name="rhythm_latency_uncalibrated">Not calibrated</string>
-    <string name="rhythm_latency_meta_duration">About 15 s</string>
+    <string name="rhythm_latency_meta_duration">About 20 s</string>
     <string name="rhythm_latency_sigma">±%1$d ms</string>
     <string name="rhythm_latency_measured_today">measured today</string>
     <string name="rhythm_latency_measured_days">measured %1$d days ago</string>
@@ -791,7 +793,8 @@
     <string name="rhythm_latency_apply_anyway">Apply %1$s ms anyway</string>
     <string name="rhythm_latency_retry">Measure again</string>
     <string name="rhythm_latency_cancel">Cancel</string>
-    <string name="rhythm_latency_insufficient">Too few taps — tap along with at least 5 ticks.</string>
+    <string name="rhythm_latency_insufficient">No usable measurement. Follow at least 5 ticks. Supported offset range is ±500 ms.</string>
+    <string name="rhythm_latency_route_changed">Audio output changed or couldn’t be detected. Measure again with a stable output.</string>
     <string name="rhythm_latency_error">Can\'t play the ticks (audio device busy?)</string>
     <string name="rhythm_latency_applied">Saved · %1$s %2$d ms ±%3$d</string>
     <string name="rhythm_latency_early">early</string>

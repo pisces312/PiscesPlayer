@@ -6,12 +6,19 @@
 package com.pisces312.piscesplayer.data.rhythm
 
 import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
 import android.media.AudioFormat
+import android.media.AudioRouting
 import android.media.AudioTimestamp
 import android.media.AudioTrack
 import android.os.SystemClock
 import android.util.Log
 import java.util.Locale
+
+internal val RHYTHM_AUDIO_ATTRIBUTES: AudioAttributes = AudioAttributes.Builder()
+    .setUsage(AudioAttributes.USAGE_GAME)
+    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+    .build()
 
 /** Song clock abstraction is defined in RhythmSongClock.kt. */
 
@@ -44,7 +51,24 @@ class RhythmAudioClock(
 
     @Volatile private var streamPlaying = false
     @Volatile private var released = false
+    @Volatile var playbackFailed = false
+        private set
+    private var started = false
     private var writeOffsetBytes = 0
+    private var cachedRoute: AudioDeviceInfo? = null
+    private val routingListener = AudioRouting.OnRoutingChangedListener {
+        synchronized(streamLock) { cachedRoute = null }
+    }
+
+    init {
+        track.addOnRoutingChangedListener(routingListener, null)
+    }
+
+    val routedDevice: AudioDeviceInfo?
+        get() = synchronized(streamLock) {
+            if (released || !streamPlaying) return@synchronized null
+            cachedRoute ?: track.routedDevice.also { cachedRoute = it }
+        }
     /** Start of the per-frame read-trace window; refreshed by start()/resume(). */
     @Volatile private var traceWindowStartNs = Long.MIN_VALUE
 
@@ -62,6 +86,8 @@ class RhythmAudioClock(
         synchronized(streamLock) {
             if (released) return
             streamPlaying = false
+            playbackFailed = false
+            cachedRoute = null
             track.pause()
             track.flush()
             track.stop()
@@ -73,8 +99,7 @@ class RhythmAudioClock(
             startupTrace.reset(bootNs)
             traceWindowStartNs = bootNs
             estimator.start(bootNs)
-            streamPlaying = true
-            track.play()
+            if (!playbackFailed) playTrack()
             startupTrace.add(SystemClock.elapsedRealtimeNanos(), "clock.start: primed ${writeOffsetBytes}B, track.play() issued")
             streamLock.notifyAll()
         }
@@ -90,7 +115,8 @@ class RhythmAudioClock(
                 count,
                 AudioTrack.WRITE_NON_BLOCKING,
             )
-            if (result <= 0) break // buffer full (or not accepting more): enough runway
+            if (result < 0) reportWriteFailure(result)
+            if (result <= 0) break
             writeOffsetBytes += result
         }
     }
@@ -109,11 +135,12 @@ class RhythmAudioClock(
     override fun resume() {
         if (estimator.isPlaying || released) return
         synchronized(streamLock) {
+            if (!started || playbackFailed) return
             val bootNs = SystemClock.elapsedRealtimeNanos()
             estimator.resumeFrom(estimator.frozenFrame, bootNs)
             traceWindowStartNs = bootNs
-            streamPlaying = true
-            track.play()
+            cachedRoute = null
+            playTrack()
             startupTrace.add(bootNs, "clock.resume: track.play() issued")
             streamLock.notifyAll()
         }
@@ -125,6 +152,8 @@ class RhythmAudioClock(
         synchronized(streamLock) {
             if (released) return
             streamPlaying = false
+            started = false
+            cachedRoute = null
             track.pause()
             track.flush()
             track.stop()
@@ -135,7 +164,7 @@ class RhythmAudioClock(
     }
 
     /**
-     * The output has drained the audio once the emitted frame reaches the final frame.
+     * The output has drained the audio once the device confirms the final frame.
      * Draining the PCM stops neither the AudioTrack nor the estimator's `playing` flag,
      * so gating this on "paused at the end" made it a dead condition: the run kept
      * polling it while unpaused and stopped polling the moment anything paused the
@@ -155,6 +184,7 @@ class RhythmAudioClock(
         }
         writerThread.join(500)
         synchronized(streamLock) {
+            track.removeOnRoutingChangedListener(routingListener)
             track.pause()
             track.stop()
             track.release()
@@ -235,8 +265,7 @@ class RhythmAudioClock(
                 // filling the buffer after playback starts, and writing past the rendered
                 // watermark would feed the track silence that can never be un-played.
                 while (!released && (!streamPlaying || writeOffsetBytes >= audio.renderedBytes())) {
-                    if (writeOffsetBytes >= audio.bytes.size) {
-                        // Everything rendered has been written: sleep until a control event.
+                    if (!streamPlaying || writeOffsetBytes >= audio.bytes.size) {
                         streamLock.wait()
                     } else {
                         // Caught up with a still-running render: poll for the next chunk.
@@ -256,8 +285,7 @@ class RhythmAudioClock(
                     writeOffsetBytes += result
                     wrote = result
                 } else if (result < 0) {
-                    Log.e(TAG, "AudioTrack write failed: $result")
-                    streamPlaying = false
+                    reportWriteFailure(result)
                 }
             }
             if (wrote == 0) {
@@ -266,17 +294,29 @@ class RhythmAudioClock(
         }
     }
 
+    private fun playTrack() {
+        try {
+            track.play()
+            started = true
+            streamPlaying = true
+        } catch (e: IllegalStateException) {
+            Log.e(TAG, "AudioTrack play failed", e)
+            playbackFailed = true
+        }
+    }
+
+    private fun reportWriteFailure(result: Int) {
+        Log.e(TAG, "AudioTrack write failed: $result")
+        playbackFailed = true
+        streamPlaying = false
+    }
+
     private fun createTrack(): AudioTrack {
         val mask = channelMask(audio.channels)
         val minBuffer = AudioTrack.getMinBufferSize(audio.sampleRate, mask, AudioFormat.ENCODING_PCM_16BIT)
         check(minBuffer > 0) { "AudioTrack params invalid: minBuffer=$minBuffer" }
         return AudioTrack.Builder()
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_GAME)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .build()
-            )
+            .setAudioAttributes(RHYTHM_AUDIO_ATTRIBUTES)
             .setAudioFormat(
                 AudioFormat.Builder()
                     .setEncoding(AudioFormat.ENCODING_PCM_16BIT)

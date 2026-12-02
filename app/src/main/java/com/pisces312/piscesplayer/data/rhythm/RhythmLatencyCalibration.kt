@@ -133,9 +133,15 @@ object RhythmLatencyStore {
 
     private val MAC_REGEX = Regex("^[0-9a-f]{2}(:[0-9a-f]{2}){5}$")
 
-    /** The device music would play on right now. */
+    /** Anticipated device before the rhythm track starts. */
     fun activeDevice(context: Context): LatencyDevice {
-        val info = pickOutput(connectedOutputs(context))
+        val audioManager = context.getSystemService(AudioManager::class.java)
+        val anticipated = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            audioManager?.getAudioDevicesForAttributes(RHYTHM_AUDIO_ATTRIBUTES)?.firstOrNull()
+        } else {
+            null
+        }
+        val info = anticipated ?: pickOutput(connectedOutputs(context))
             ?: return LatencyDevice(LatencyRouteKind.SPEAKER.wire, LatencyRouteKind.SPEAKER, "", false)
         return deviceOf(context, info)
     }
@@ -295,18 +301,18 @@ object RhythmLatencyStore {
      * beyond that would fight a user who renamed their headset.
      */
     fun adoptNameKeyedRecord(context: Context, device: LatencyDevice): Boolean {
-        if (!device.identifiable || device.displayName.isBlank()) return false
+        if (device.kind != LatencyRouteKind.BLUETOOTH ||
+            !device.id.startsWith("bt:") ||
+            !isValidMac(device.id.removePrefix("bt:")) ||
+            device.displayName.isBlank()
+        ) return false
         val prefs = prefs(context)
-        val candidate = prefs.all.keys
-            .asSequence()
-            .filter { it.startsWith(KEY_OFFSET_PREFIX) }
-            .map { it.removePrefix(KEY_OFFSET_PREFIX) }
-            .firstOrNull { id ->
-                id != device.id &&
-                    LatencyRouteKind.ofId(id) == device.kind &&
-                    prefs.getString(KEY_LABEL_PREFIX + id, null)
-                        ?.equals(device.displayName, ignoreCase = true) == true
-            } ?: return false
+        if (prefs.contains(KEY_OFFSET_PREFIX + device.id)) return false
+        val candidate = bluetoothNameId(device.displayName) ?: return false
+        if (!prefs.contains(KEY_OFFSET_PREFIX + candidate) ||
+            prefs.getString(KEY_LABEL_PREFIX + candidate, null)
+                ?.equals(device.displayName, ignoreCase = true) != true
+        ) return false
         adopt(context, candidate, device.id)
         return true
     }
@@ -369,10 +375,7 @@ object RhythmLatencyStore {
     }
 
     /**
-     * Android's default routing priority: wired beats USB beats Bluetooth beats the speaker.
-     * There is no public API for the *active* output ([AudioManager.getDevicesForStream] is hidden,
-     * [AudioManager.getDevicesForAttributes] is @SystemApi), so probing the connected sinks is the
-     * only option.
+     * Fallback for pre-API 33 settings screens. Playing tracks read their actual route.
      */
     private fun pickOutput(devices: List<AudioDeviceInfo>): AudioDeviceInfo? {
         fun firstOf(vararg types: Int): AudioDeviceInfo? =
@@ -404,7 +407,7 @@ object RhythmLatencyStore {
         return devices.firstOrNull()
     }
 
-    private fun deviceOf(context: Context, info: AudioDeviceInfo): LatencyDevice {
+    internal fun deviceOf(context: Context, info: AudioDeviceInfo): LatencyDevice {
         val kind = when (info.type) {
             AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> LatencyRouteKind.SPEAKER
             AudioDeviceInfo.TYPE_WIRED_HEADSET,
@@ -439,8 +442,7 @@ object RhythmLatencyStore {
                 when {
                     // The MAC survives a rename, which the product name does not.
                     isValidMac(mac) -> "bt:" + mac!!.lowercase(Locale.US)
-                    name.isNotEmpty() -> "bt:${slug(name)}"
-                    else -> kind.wire
+                    else -> bluetoothNameId(name) ?: kind.wire
                 }
             }
             LatencyRouteKind.OTHER -> name.takeIf { it.isNotEmpty() }
@@ -470,6 +472,9 @@ object RhythmLatencyStore {
         .replace(Regex("\\s+"), "-")
         .replace(Regex("[^\\p{L}\\p{N}\\-_]+"), "")
         .trim('-')
+
+    private fun bluetoothNameId(name: String): String? =
+        slug(name).takeIf { it.isNotEmpty() }?.let { "bt:$it" }
 }
 
 /**
@@ -534,15 +539,12 @@ object RhythmCalibrationTrack {
     const val FIRST_TICK_MS = 1000
 
     /**
-     * Tick spacing. The nearest-tick match window is half of this, so the period must exceed
-     * twice the largest plausible latency: a classic Bluetooth link measures 400–500 ms end to
-     * end, and a 500 ms period aliased exactly that case onto the NEXT tick (a ~463 ms latency
-     * measured as −37 ms, whose absolute value looked like a "37 ms" low-latency link). At
-     * 1200 ms the window is ±600 ms: the whole Bluetooth range plus tap jitter lands on the
-     * tick that was actually heard.
+     * A wider match window keeps modestly out-of-range Bluetooth delays on the original tick,
+     * so they can be rejected instead of wrapping to a plausible offset on the next tick.
      */
-    const val PERIOD_MS = 1200
+    const val PERIOD_MS = 1600
     const val TICK_MS = 50
+    const val RESULT_GRACE_MS = PERIOD_MS + CalibrationStats.MAX_OFFSET_MS + 250
 
     /** Song time of tick [index] in ms; the first [LEAD_IN_TICKS] ticks are the warm-up. */
     fun tickSongMs(index: Int): Double = (FIRST_TICK_MS + index * PERIOD_MS).toDouble()
@@ -552,10 +554,10 @@ object RhythmCalibrationTrack {
 
     /**
      * 16-bit PCM with [TICK_COUNT] sine ticks at [tickSongMs] positions. The last tick is
-     * followed by [PERIOD_MS] + 100 ms of silence so the final tap lands while the stream runs.
+     * followed by [RESULT_GRACE_MS] + 100 ms of silence to detect a tap one beat late.
      */
     fun build(sampleRate: Int = 44100, channels: Int = 2): RhythmPcmAudio {
-        val tailMs = PERIOD_MS + 100
+        val tailMs = RESULT_GRACE_MS + 100
         val totalFrames = ((FIRST_TICK_MS + (TICK_COUNT - 1) * PERIOD_MS + tailMs) *
             sampleRate / 1000)
         val tickFrames = TICK_MS * sampleRate / 1000
@@ -640,7 +642,7 @@ private const val BLUNDER_FLOOR_NS = 120_000_000.0
  * 4. the final value is the median of what remains — the median, not the mean, so a single
  *    mistimed tap can no longer drag the result (the mean moved by ~30 ms on one 300 ms slip).
  *
- * @param tapsNs tap times in the boot clock (elapsedRealtimeNanos)
+ * @param tapsNs tap times in the same uptime clock as tickWallsNs
  * @param tickWallsNs interpolated wall time each tick's frame crossed the presented line;
  *   null for ticks that never crossed
  */
@@ -689,6 +691,16 @@ fun analyzeCalibration(
 
     val offsetNs = medianDouble(kept)
     val sigmaNs = 1.4826 * medianDouble(kept.map { abs(it - offsetNs) })
+    val maxOffsetNs = CalibrationStats.MAX_OFFSET_MS * 1_000_000L
+    if (abs(offsetNs) > maxOffsetNs) return null
+
+    // If the taps wrapped onto the next tick, the last tap sits one whole period past
+    // the apparent phase. Its presence makes the in-range interpretation ambiguous.
+    val lastTickNs = tickWallsNs.lastOrNull()
+    if (lastTickNs != null) {
+        val wrappedTapNs = lastTickNs + RhythmCalibrationTrack.PERIOD_MS * 1_000_000L + offsetNs
+        if (tapsNs.any { abs(it - wrappedTapNs) <= rejectLimit.coerceAtMost(250_000_000.0) }) return null
+    }
 
     return CalibrationStats(
         offsetMs = offsetNs / 1_000_000.0,
