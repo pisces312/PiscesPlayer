@@ -4,6 +4,13 @@ PiscesPlayer — Android 音乐播放器（100% Kotlin，Jetpack Compose + Mater
 本仓库是 `PixelPlayerHQ/PixelPlayerOSS` 的**独立维护分支**：`pisces312/PiscesPlayer`（上游链接见 `README.md` 与 `PROVENANCE.md`）。Gradle 模块：`:app`、`:baselineprofile`。
 包名 `com.pisces312.piscesplayer`，许可证 **GPL-3.0-or-later**。
 
+## 开工速查
+
+- 确认当前分支和平台；手机只在 `/root/PiscesPlayer` 改代码。`main` 是发版起点，合并推送不等于打 tag 或发布。
+- 代码改动默认验证 `release`；Windows 交付用 `build-release.bat`。最后一次 Gradle 任务结束后（即使失败）执行 `gradlew --stop`。
+- 不自动装包做冒烟；界面由用户在真机验收。应用文案只维护中英双语；构建和自动化脚本用 ASCII 英文。
+- 新页面显式传入共享 `PlayerViewModel`，不要在路由作用域创建第二个实例。
+
 ## 开发环境与路径引用（两套，2026-11-23 起）
 
 本项目在 **PC（Windows）** 与 **手机（DSH Go · proot Ubuntu 24.04 aarch64）** 两套环境开发，
@@ -36,7 +43,7 @@ PiscesPlayer — Android 音乐播放器（100% Kotlin，Jetpack Compose + Mater
 
 ### 构建命令差异
 
-- **PC**：`.\gradlew.bat :app:assembleRelease`（发版走 `build-release.bat`，见「签名与发布」）。
+- **PC**：`.\build-release.bat`（正式签名及验签）；裸跑 `assembleRelease` 仅用于本地验证，可能生成未签名 APK。
 - **手机**：`source ~/.bashrc && ./gradlew :app:assembleRelease` —— DSH 对话里执行命令的是**非交互 shell，
   不读 `.bashrc`**，必须先 source（终端 App 里则已自动生效）。
 - daemon JVM 两套环境都钉 **JDK 25**（`gradle/gradle-daemon-jvm.properties`，故意不带 foojay 下载链接，
@@ -134,16 +141,17 @@ Codeup `my-projects`，远端 `git@codeup.aliyun.com:63f6dbf33c5c77b98fc5cfd1/my
 手机 `/storage/emulated/0/my-git-projects/workspace/design/piscesplayer/docs/`）
 `ai-thinking-persistence-plan.md` §7.6，已否决。
 
-## 常用命令（PowerShell = PC；手机用 `bash`，见「开发环境与路径引用 · 构建命令差异」）
+## 构建和验证
 
 ```powershell
-.\build-release.bat                             # 正式版构建（推荐，见「签名与发布」）：签名变量缺失时快速失败并提示，构建后自动 apksigner 验签
-.\gradlew.bat :app:assembleRelease              # 裸构建：无签名环境变量时静默产出未签名 APK（不报错！）
-.\gradlew.bat :app:assembleDebug                # 仅按需：release 复现不了 / 难定位时
-.\gradlew.bat :app:testDebugUnitTest            # 单元测试（JUnit 5，JVM）
-.\gradlew.bat :app:lintDebug                    # Lint（release 构建不做）
-.\gradlew.bat :app:connectedDebugAndroidTest -Ppixelplayer.enableDebugMinify=false    # instrumented 测试（需连真机 / 模拟器；必须关 debug minify）
+.\build-release.bat
+.\gradlew.bat :app:testDebugUnitTest
+.\gradlew.bat :app:lintDebug
+.\gradlew.bat :app:connectedDebugAndroidTest '-Ppixelplayer.enableDebugMinify=false'
+.\gradlew.bat --stop
 ```
+
+手机使用 `./gradlew`，先 `source ~/.bashrc`。PowerShell 调用 `.bat` 时给带点号的 `-P...` 参数加引号，避免被拆成 Gradle 任务。只跑指定机上测试可加 `'-Pandroid.testInstrumentationRunnerArguments.class=全限定类名'`（多类用逗号分隔）。
 
 - **debug / release 可共存**：`debug` 带 `applicationIdSuffix = ".debug"` + `versionNameSuffix = "-debug"`，应用名 `PiscesPlayer [D]`（`app/src/debug/res/values/strings.xml`），
   图标走 `app/src/debug/res` 的「琥珀橙渐变 + 玫红主体」覆盖（`ic_launcher_background` / `ic_launcher_foreground` / legacy 方、圆图标四层）：
@@ -152,156 +160,19 @@ Codeup `my-projects`，远端 `git@codeup.aliyun.com:63f6dbf33c5c77b98fc5cfd1/my
   `mipmap-anydpi-v26` 的 XML 在 debug 源集覆盖一份、故意去掉 `monochrome`，否则 Android 13+ 主题图标会把颜色差异抹平。
   改了 main 图标后重跑根目录 `gen_debug_icons.py`（Pillow + numpy + scipy，默认 `amber` / `--subject-hue 325`，可用 `--colorway` 换配色）；
   脚本自带断言：白鱼像素零变化、圆内色差 ≥ 80。
-- **默认构建 `release`；`debug` 只在按需排查时构建**：2026-11-19 起 `debug` 也跑 R8，
-  但是**只裁剪、不混淆、不优化**（`app/proguard-debug.pro` 的 `-dontobfuscate -dontoptimize`，
-  keep 规则与 release 同一份 `proguard-rules.pro`）：类名 / 方法名 / 行号在栈帧里原样保留，
-  logcat 不需要 retrace；`-dontoptimize` 同时保证不内联、不合并类（否则名字对了栈也会缺帧），
-  且 `proguard-rules.pro` 里的 `-assumenosideeffects` 不生效，debug 保留 Timber/Log 日志。
-  开关：`-Ppixelplayer.enableDebugMinify=false` 回到完全未 minify 的历史形态
-  （instrumented 测试必须用它，见下条；怀疑 bug 是 R8 裁剪本身引起时也用它）。
-  体积实测（arm64-v8a、0.4.1、同一份代码）：**release 37.5 MB / debug 无 R8 152.1 MB /
-  debug 带 R8 69.2 MB**（差别几乎全在 dex：14.5 MB / 128.0 MB / 45.0 MB）。
-  历史教训（为什么曾经禁止给 debug 开 R8）：instrumented test 的 test APK 是独立程序，按**原名**调用
-  app APK 里的类与成员，而 R8 裁剪会删掉 app 自己不调用的成员（Kotlin facade、`RoomDatabase.close()`、
-  闲置 DAO 方法），逐个 keep 是无底洞 —— 所以机上测试一律走 `enableDebugMinify=false`。
-- **ABI 只构建 `arm64-v8a`**（`pixelplayer.enableAbiSplits` 默认 true）；关掉该 property 时文件名中的 abi 段为 `universal`。
-- **模拟器可直接安装运行 `arm64-v8a` 产物（已实测确认 2026-09-14，2026-11-01 再次确认）**：
-  本机 AVD `pixel6` 是 **x86_64** 系统镜像（`system-images\android-34\google_apis\x86_64`），
-  但 API 30+ 的 Google x86_64 镜像自带 **ARM 二进制翻译**，`adb install` 默认构建的
-  `piscesplayer-arm64-v8a-*.apk` 直接就能跑。
-  - **不要**为了"让模拟器装得上"去构建 universal —— `-Ppixelplayer.enableAbiSplits=false`
-    会覆盖并清掉同目录的 arm64 产物；
-  - **别把"翻译慢"误判成"不支持"**：首帧与冷启动明显慢于真机，`am start` 后请
-    `sleep` 若干秒再截图；若 logcat 里出现 `arm64` 翻译层加载或首帧延迟，那是性能问题，
-    不是安装失败。
-  - **但界面改动的目视验收由用户自己真机做**（2026-11-01 定）：模拟器只用于"跑起来看一眼
-    有没有崩"，不要花时间在 AVD 上抠布局 / 逐页截图；构建出 release APK 交给用户即可。
-  - **构建成功后不要自动做冒烟测试**（2026-11-16 定）：`assembleRelease` / `assembleDebug`
-    跑完、产物路径确认即可交付，**不必**每次都 `adb install` + `am start` + 截图 + 查 logcat。
-    冒烟只在两种情况下做：① 用户明确要求；② 本次改动直接动启动链路（DB 迁移/初始化、
-    Application/Activity 依赖注入、崩溃修复）且用户提出要复现或确认。其余情况把 APK 交给用户，
-    由用户在真机上验。
-  - 真机/模拟器验证统一用 `.\gradlew.bat :app:assembleRelease`（debug 与 release 的 applicationId 不同，可共存）。
-- **instrumented 测试**：`.\gradlew.bat :app:connectedDebugAndroidTest -Ppixelplayer.enableDebugMinify=false`，
-  跑在 `debug` 变体上（`testBuildType` 保持默认）。**必须带 `enableDebugMinify=false`**：
-  debug 默认跑 R8 裁剪，test APK 按原名调用的成员可能已被删掉（见上条历史教训）。
-  只跑某几个类：追加 `-Pandroid.testInstrumentationRunnerArguments.class=全限定类名,逗号分隔`。
-  唯一跑不了的：`SyncWorkerTest` 需要 MockK inline（JVMTI agent），ART 拒绝从 app cache 加载，
-  属既有测试设计问题，与构建配置无关。
-- **APK 命名**：`piscesplayer-<abi>-<APP_VERSION_NAME>-<buildtype>.apk`（`androidComponents.onVariants` 设置 `outputFileName`），
-  例 `piscesplayer-arm64-v8a-1.0.0-debug.apk`。改命名规则改 `app/build.gradle.kts`。
-- 签名**只读 `KEY_*` 环境变量**（或 `pixelplayer.disableReleaseSigning=true` 跳过）；
-  仓库里没有、也不该有任何 keystore 文件。详见下方「签名与发布」。
-- `GRADLE_USER_HOME=D:\dev\.gradle`（手机为默认 `~/.gradle`）；wrapper 的 Gradle 发行版走腾讯云镜像。
+- **默认构建 `release`，仅按需构建 `debug` 排查**。debug 的 R8 只裁剪、不混淆、不优化，保留栈符号和日志（`app/proguard-debug.pro`）；release 崩溃用**对应那次构建**的 `app/build/outputs/mapping/release/mapping.txt` 还原，同版本号不代表映射相同。
+- **机上测试**用 debug（保持默认 `testBuildType`）并加 `'-Ppixelplayer.enableDebugMinify=false'`：否则 R8 可能裁剪独立测试 APK 直接调用的成员。`SyncWorkerTest` 另有已知的 MockK inline/JVMTI 加载问题，不是构建配置问题。只编译机上测试，不等于跑过手势。
+- **本地默认 ABI 为 `arm64-v8a`**。APK 命名为 `piscesplayer-<abi>-<APP_VERSION_NAME>-<buildtype>.apk`，由 `app/build.gradle.kts` 设置；关闭 `pixelplayer.enableAbiSplits` 生成 `universal`，会覆盖同目录的 arm64 产物。
+- **不自动做冒烟测试**：除非用户要求，或改动涉及启动链路/崩溃且用户要求复现或确认。手工验证使用签名 release；`pixel6` 的 Google x86_64 镜像可翻译 arm64，无须改打 universal，冷启动会更慢。模拟器只做冒烟，目视验收由用户真机完成。
 
 ## 签名与发布（自用 fork）
 
-**凭据只存在于环境变量**，严禁写入仓库内任何文件（含 `docs/`、release notes、memory）：
-
-| 环境变量 | 用途 |
-|---|---|
-| `KEY_STORE` | keystore 文件名（备查） |
-| `KEY_STORE_LOCATION` | keystore 绝对路径（PC 为 Windows 路径，手机为 Linux 路径） |
-| `KEY_STORE_PASSWORD` | keystore 口令 |
-| `KEY_ALIAS` | 密钥别名（`pisces312`） |
-| `KEY_PASSWORD` | 密钥口令 |
-
-`app/build.gradle.kts` 的签名块**只读上表的环境变量**（走 `providers.environmentVariable(...)`，
-是声明过的配置缓存输入），**没有任何文件读取路径** —— `KEY_STORE_LOCATION` 未设置时
-`hasReleaseSigningConfig` 为 false，产物是未签名 APK 而不是构建失败。因此本机发版
-**根本不涉及落盘口令**，环境变量在就能直接构建：
-
-```bash
-./gradlew :app:assembleRelease
-```
-
-配置缓存是开启的（`gradle.properties` 的 `org.gradle.configuration-cache=true`）。环境变量路径
-已正确声明，**不需要 `--no-configuration-cache`** —— 2026-09-18 之前之所以要加这个 flag，
-是为了绕开 `keystore.properties`（`Properties().load(File)`）这个未声明输入，该读取路径已删除。
-
-**`keystore.properties` 和 `.jks` 都不该出现在仓库里**：`.gitignore` 已覆盖，实际也不存在。
-看到它们说明环境变量没生效，别当成"缺签名文件"去补。
-
-### debug 签名全平台统一（2026-11-26 起）
-
-PC 与手机的 `~/.android/debug.keystore` 用**同一把** debug key（alias `androiddebugkey`、
-口令 `android`，即 PC 原生 debug key），debug 包可跨机器互相覆盖安装、不再报
-`INSTALL_FAILED_UPDATE_INCOMPATIBLE`。备份在私有仓库 workspace `keys/engine/debug.keystore`
-（换机 / 重置后放回手机 `/root/.android/debug.keystore`）；2026-11-26 前的旧引擎 key 留档
-`keys/engine/debug-cde0-legacy.keystore`，它签名的存量 debug 包换 key 后只能卸载重装。
-**不需要任何构建配置改动** —— AGP 默认 debug 签名就读 `~/.android/debug.keystore`。
-
-### 正式版必须签名：`build-release.bat`（2026-11-17 起）
-
-凡是交付 / 安装给他人的 release APK **必须带 `CN=pisces312` 签名**。签名变量缺失时
-`assembleRelease` **静默产出未签名 APK（构建照常成功、无任何报错）**，所以裸跑
-`gradlew :app:assembleRelease` 有踩坑风险——发版/交付构建**一律走根目录 `build-release.bat`**
-（封装 `build-release.ps1`）：
-
-- 进程环境里缺 `KEY_*` 时**自动从注册表 `HKCU:\Environment` 读取**（长驻会话继承不到新变量的对策）；
-- 注册表里也没有 → 打印缺少的变量名 + 设置指引，**直接退出、不开始构建**（省几分钟白跑）；
-- 构建成功后自动 `apksigner verify --print-certs -v` 验签（`Verifies` + `v2 scheme: true` +
-  `CN=pisces312`），未签名则报错退出。
-- 注意：`build-release.ps1` 现为**纯英文（ASCII）**，不再要求 UTF-8 with BOM——旧版中文输出依赖
-  BOM 才能让 Windows PowerShell 5.1 正确解码；纯英文从根上免掉了这一类编码问题。
-
-### 环境变量在哪、会话为什么可能拿不到（2026-11-14 补）
-
-`KEY_*` 是**Windows 用户级环境变量**，**权威来源是注册表 `HKCU:\Environment`**（用户自己维护，
-机器上已配齐；keystore 在仓库外的本机路径，具体位置不入库）。
-
-**手机侧的对应物是 `/root/.secrets.env`**（`chmod 600`，由 `~/.bashrc` 自动 source；Linux 用户级、
-所有项目共享；在 `/root` 下、任何 git 仓库之外，不会被提交）。两个注意点：① DSH 对话里执行命令的
-是非交互 shell、不读 `.bashrc`，构建命令统一写 `source ~/.bashrc && ./gradlew ...`；② 口令只写进
-`/root/.secrets.env`，**不写进本文件或任何入库文件**。
-新启动的进程能继承，但**早于变量设置而启动的进程继承的是旧环境**——长驻会话（包括 DSH/IDE）里
-`$env:KEY_STORE_LOCATION` 可能是空的，此时构建**静默产出未签名 APK**（构建成功、无报错）。
-
-约定：
-
-1. 发版/交付构建前先检查 `$env:KEY_STORE_LOCATION`。**推荐直接跑 `build-release.bat`，
-   它会自动完成下述同步**；必须裸跑 `gradlew` 时，为空则**从注册表 `HKCU:\Environment`
-   读取并同步**再构建（DSH 里**每次 pwsh 调用都是新进程**，上一句
-   `$env:X = ...` 赋值在下一条命令里不生效，所以要把同步和 `gradlew` 调用**写在同一条命令里**）：
-
-   ```powershell
-   foreach ($v in 'KEY_STORE','KEY_STORE_LOCATION','KEY_STORE_PASSWORD','KEY_ALIAS','KEY_PASSWORD') {
-       Set-Item -Path "env:$v" -Value ([Environment]::GetEnvironmentVariable($v, 'User'))
-   }
-   .\gradlew.bat :app:assembleRelease
-   ```
-
-   注意 `$env:$v` 不是合法语法，批量赋值用 `Set-Item -Path "env:$v"`；
-   只检查存在性，**不要把口令值打印到输出里**。
-2. 交付前必须跑 `apksigner verify`（命令见上节「构建成功 ≠ 已签名」），确认
-   `Verifies` + `v2 scheme: true` + `CN=pisces312`；缺签名变量时的产物
-   报 `DOES NOT VERIFY` + `Missing META-INF/MANIFEST.MF`，这不是构建故障，是签名块没启用。
-3. 日常调试构建不签也罢；凡是给用户安装的 APK 都必须签名。
-
-### CI：无（2026-11-11 起，上游 workflow 全部删除）
-
-`.github/workflows/` 已清空：`alpha-release.yml` 早前删除，`claude.yml` 与
-`nightly-apk.yml` / `pr-build.yml` / `gitlab-mirror.yml` 于 2026-11-11 删除。
-它们沿用上游、从未在本仓库跑过（`actions/runs` → `total_count=0`），且没有一处能跑绿：
-blacksmith runner 不存在、产物名不匹配、签名走已删除的 `keystore.properties` 路径、
-nightly 缺 secret 时退化成随机一次性钥匙。detach 后"fork 默认禁 schedule"的保护也不复存在，
-留着 nightly 的 cron 是定时红灯。
-
-**本仓库只有本地发版一条路**：签名机制的真相只有 `app/build.gradle.kts` + `KEY_*` 环境变量一处。
-将来若要 CI，新写 `ubuntu-latest` 的 lint+单测入口（不签名、不发布），不要恢复上游壳；
-合并上游时若上游改动这些 workflow，冲突解法 = 保持删除。
-
-两个坑：
-
-- **构建成功 ≠ 已签名**，唯一可信判据是
-  `apksigner verify --print-certs -v <apk>` → `Verifies` + `v2 scheme: true` + `CN=pisces312`
-  （只有 v2、没有 v1 是正常的）；`aapt2 dump badging` 核对 `versionName` / `versionCode` / `native-code`。
-- 本机 build-tools：PC `D:/dev/android_sdk/build-tools/37.0.0/`、手机 `/root/android-sdk/build-tools/37.0.0/`。
-
-发版链路：`main` → 版本号提交 → `tag v<版本名>` → `assembleRelease` → `gh release create`。
-版本号使用纯语义化 `X.Y.Z`（不再带 `-pisces.N` 后缀），版本码沿用 `主版本 * 100000 + 序号`。
-
-> 上游 workflow 已全部删除（见上节），本地发布**不需要**在 message 里写 `[skip ci]`。
+- **签名只读 `KEY_*` 环境变量**：`KEY_STORE_LOCATION`（仓库外 keystore 的绝对路径）、`KEY_STORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`；`KEY_STORE` 是脚本用的文件名。不要提交 keystore 或 `keystore.properties`，不要打印口令。变量已声明为配置缓存输入，无须关闭配置缓存。
+- **Windows 交付用 `build-release.bat`**：进程缺变量时从 `HKCU:\Environment` 补齐，仍缺则在构建前退出；成功后自动验签。手机先 `source ~/.bashrc`。长驻终端未必继承新变量；手动注入变量与 Gradle 调用必须放在同一个进程中。裸跑 `assembleRelease` 可能静默产出未签名 APK。
+- **交付前验签**：`apksigner verify --print-certs -v <apk>` 必须显示 `Verifies`、v2 为 `true`、`CN=pisces312`（v1 为 `false` 正常）；用 `aapt2 dump badging` 核对包名、版本号、版本码及 ABI。工具在两端 Android SDK 的 `build-tools/37.0.0/` 下。
+- **debug 签名两端统一**：AGP 默认读取 `~/.android/debug.keystore`；使用私有仓库 `keys/engine/debug.keystore` 的同一把 debug key，才能跨机覆盖安装。旧引擎 key 留档于 `keys/engine/debug-cde0-legacy.keystore`；旧签名包换 key 时要卸载重装。不改构建配置。
+- **发布是单独操作**：`main` → 更新版本和 fork 的 changelog → tag `v<X.Y.Z>` → 签名构建和验签 → `gh release create`。版本名不加 `-pisces.N`；版本码沿用项目现有序列。
+- **无 CI**：合并上游时保持 workflows 删除。日后若新增 CI，只建 lint / 单测入口，不负责签名或发布；本地发布不用加 `[skip ci]`。
 
 ## 新增一个设置开关（必读，缺一不可）
 
@@ -345,6 +216,8 @@ OSS 有**设置搜索**，开关不注册就搜不到：
 
 ## 关键架构速查
 
+- **节拍器**：进页只收起/隐藏底部播放器；开始打拍前由 `MetronomeService` 暂停音乐。`DualPlayerEngine.pauseForMetronome()` 要暂停两路并取消进行中的交叉淡化；迟到的切歌请求不能重新启动播放，停拍也不自动续播。两个标签使用稳定 key，各自排序；拖动先更新本地顺序，松手才持久化。
+- **节拍器拖动崩溃防回归**：`ReorderableItem` 中保留非点击版 Material 3 `Card` + Foundation `Modifier.clickable`；删除按钮也用 Foundation 点击。当前 Material 3 的可点击 `Card` / `IconButton` 会加 `ChildSemanticsNode`，拖动重排时可能触发 `visitAncestors called on an unattached node`。参考 `TempoCardsTest`；设备上重点确认横向/纵向重排、松手后保存顺序及点击不误触。
 - **听歌统计的唯一驱动方是 `MusicService`，不是 `PlayerViewModel`**（后者只有注入/暴露/`initialize`/`onCleared` 四处引用）：
   `MusicService` 给 `engine.masterPlayer` 挂 listener → `syncLocalListeningStatsFromPlayer` → `ListeningStatsTracker`
   → `finalizeCurrentSession` → JSON + Room engagement → 最近播放 UI 与 AI 选歌。**要过滤某类播放，只改这一处即四处同时生效。**
@@ -372,4 +245,3 @@ OSS 有**设置搜索**，开关不注册就搜不到：
   新功能字符串同时加中文（`values-zh-rCN/`）与英文（`values/`）两种语言，不手写其他语言；
   上游的其他语言译文（`values-ar` 等 10 个目录）已删除 —— 它们只覆盖 ~63% 字符串，
   会造成本 fork 新界面半中半英的混杂观感。合并上游时若这些目录被带回来，保持删除。
-- 改动后至少跑 `assembleRelease`（默认构建）；UI 类改动装真机验证（**验收范围见「目标设备与屏幕尺寸」**，小屏被裁不算缺陷）。需要逐行调试时才额外构建 `debug`。
