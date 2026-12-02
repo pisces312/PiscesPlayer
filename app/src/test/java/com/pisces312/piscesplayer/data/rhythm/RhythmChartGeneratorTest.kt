@@ -140,6 +140,15 @@ class RhythmChartGeneratorTest {
     }
 
     @Test
+    fun manualBpmFixesTheTrackedGridEvenWhenTheAudioTempoIsNearby() {
+        val chart = generate(
+            RhythmChartGenParams(analysis = RhythmAnalysisParams(bpmOverride = 116.0)),
+        ).chart
+
+        assertEquals(listOf(60_000.0 / 116.0), chart.timing.map { it.beatMs })
+    }
+
+    @Test
     fun extraOffsetShiftsEveryNote() {
         val plain = generate(RhythmChartGenParams(difficulty = DspDifficulty.EASY)).chart
         val shifted = generate(

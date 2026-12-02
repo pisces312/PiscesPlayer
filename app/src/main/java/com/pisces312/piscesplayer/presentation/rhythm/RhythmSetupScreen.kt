@@ -394,11 +394,13 @@ fun RhythmSetupScreen(
                 )
                 showDeriveSheet = false
                 reload()
-                if (created.isNotEmpty()) {
-                    playerViewModel.sendToast(
-                        context.getString(R.string.rhythm_derive_done, created.size),
-                    )
-                }
+                playerViewModel.sendToast(
+                    if (created.isEmpty()) {
+                        context.getString(R.string.rhythm_derive_no_notes)
+                    } else {
+                        context.getString(R.string.rhythm_derive_done, created.size)
+                    },
+                )
             } catch (e: Exception) {
                 generationError = e.message ?: e.javaClass.simpleName
             } finally {

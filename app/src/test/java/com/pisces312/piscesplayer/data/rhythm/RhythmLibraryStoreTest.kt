@@ -143,6 +143,20 @@ class RhythmLibraryStoreTest {
     }
 
     @Test
+    fun identicalDerivedChartRefreshesItsMasterRevisionAndKeepsScore() {
+        val store = RhythmLibraryStore(root())
+        val chart = dspChart("DSP Hard · 19:01")
+        val first = store.importChart("song-a", chart, parentChartId = "raw", masterGeneratedAtMs = 100)
+        store.recordScore(first.chartId, 777)
+
+        val second = store.importChart("song-a", chart, parentChartId = "raw", masterGeneratedAtMs = 200)
+
+        assertEquals(first.chartId, second.chartId)
+        assertEquals(200L, second.masterGeneratedAtMs)
+        assertEquals(777, second.bestScore)
+    }
+
+    @Test
     fun importChartKeepsEveryGeneration() {
         val store = RhythmLibraryStore(root())
 

@@ -63,6 +63,48 @@ class RhythmChartDeriverOnsetNativeTest {
     }
 
     @Test
+    fun melodyAndPercussionShareTheWholeChartBudget() {
+        val master = RhythmChart(
+            source = RhythmChart.SOURCE_DSP,
+            difficultyName = "DSP Raw",
+            notes = listOf(
+                RhythmNote(id = 0, timeMs = 1_000, lane = 1, strength = 1f, band = 2),
+                RhythmNote(id = 1, timeMs = 1_030, lane = 3, strength = 0.8f, band = 7),
+            ),
+            durationMs = 5_000,
+        )
+        val result = RhythmChartDeriver.deriveOnsetNative(
+            master,
+            DspDifficultySpec.HARD,
+            maxChord = 1,
+            profile = DspDeriveProfile(maxNotesPerSecond = 2.0, minGapMs = 300.0, maxNotes = 1),
+            selection = OnsetSelection.MELODY_FIRST,
+        )
+
+        assertEquals(listOf(1_000), result.notes.map { it.timeMs })
+    }
+
+    @Test
+    fun melodyKeepsPriorityWhenAPercussionOnsetWouldBreakTheGap() {
+        val master = RhythmChart(
+            source = RhythmChart.SOURCE_DSP,
+            difficultyName = "DSP Raw",
+            notes = listOf(
+                RhythmNote(id = 0, timeMs = 1_000, lane = 3, strength = 1f, band = 7),
+                RhythmNote(id = 1, timeMs = 1_030, lane = 1, strength = 0.5f, band = 2),
+                RhythmNote(id = 2, timeMs = 1_500, lane = 3, strength = 1f, band = 7),
+            ),
+            durationMs = 5_000,
+        )
+
+        val result = RhythmChartDeriver.deriveOnsetNative(
+            master, DspDifficultySpec.HARD, selection = OnsetSelection.MELODY_FIRST,
+        )
+
+        assertEquals(listOf(1_030, 1_500), result.notes.map { it.timeMs })
+    }
+
+    @Test
     fun minGapSeparatesSuccessiveHits() {
         // A hit every 20 ms: without the gap constraint this is 50 notes/s.
         val chart = master((0 until 200).map { it * 20 })

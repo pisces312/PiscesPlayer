@@ -324,6 +324,100 @@ class RhythmRepositoryDeriveTest {
         assertEquals(4, counts.getValue(DspDifficultySpec.HARD to RhythmDeriveMode.GRID))
     }
 
+    @Test
+    fun emptyBeatFirstDoesNotAbortGridInTheSameBatch() = runBlocking {
+        val source = master(listOf(1_000, 1_500)).let { chart ->
+            chart.copy(notes = chart.notes.map { it.copy(band = 7) })
+        }
+        val difficulty = DspDifficultySpec.HARD
+        val modes = setOf(RhythmDeriveMode.GRID, RhythmDeriveMode.BEAT_FIRST)
+        val counts = preview(source, modes, difficulties = listOf(difficulty))
+        assertEquals(mapOf((difficulty to RhythmDeriveMode.GRID) to 2, (difficulty to RhythmDeriveMode.BEAT_FIRST) to 0), counts)
+
+        val created = repository.deriveCharts(
+            songId = SONG,
+            master = source,
+            masterMeta = metaOf(source),
+            difficulties = listOf(difficulty),
+            modes = modes,
+            laneStrategy = LaneStrategy.BAND_ORDER,
+            displayNames = emptyMap(),
+        )
+        assertEquals(listOf(2), created.map { it.noteCount })
+    }
+
+    @Test
+    fun slowHardUsesOnlySupportedHalfBeats() = runBlocking {
+        val timing = listOf(RhythmTimingPoint(0, 1_000.0))
+        val source = master(
+            times = listOf(1_000, 1_510, 2_000, 2_495, 3_000),
+            rms = listOf(1f, 1f, 1f, 0.01f, 1f),
+            timing = timing,
+            variants = listOf(RhythmTimingVariant(RhythmTimingVariantKey.TRACKED, timing)),
+        )
+        val created = repository.deriveCharts(
+            songId = SONG,
+            master = source,
+            masterMeta = metaOf(source),
+            difficulties = DspDifficultySpec.BUILT_IN,
+            modes = setOf(RhythmDeriveMode.GRID),
+            laneStrategy = LaneStrategy.BAND_ORDER,
+            displayNames = emptyMap(),
+        )
+        val hard = created.first { it.difficultyKey == "hard" }
+        val easy = created.first { it.difficultyKey == "easy" }
+        assertEquals(listOf(1_000, 1_500, 2_000, 3_000), repository.loadChart(hard.chartId)!!.notes.map { it.timeMs })
+        assertEquals(listOf(2_000, 4_000), repository.loadChart(easy.chartId)!!.notes.map { it.timeMs })
+    }
+
+    @Test
+    fun hardLimitsHalfBeatAdditionsInAnySlidingSecond() {
+        val timing = listOf(RhythmTimingPoint(0, 600.0))
+        val source = master(times = (1_200..3_600 step 300).toList(), timing = timing)
+        val times = RhythmChartDeriver.derive(source, DspDifficultySpec.HARD).notes.map { it.timeMs }
+
+        assertTrue(times.containsAll(listOf(1_200, 1_800, 2_400, 3_000, 3_600)))
+        assertTrue(times.size > 5)
+        assertTrue(times.windowed(4).all { it.last() - it.first() >= 1_000 })
+    }
+
+    @Test
+    fun hardKeepsWholeBeatsAtNormalTempoEvenWithHalfBeatOnsets() {
+        val source = master(times = listOf(1_000, 1_250, 1_500, 1_750, 2_000))
+
+        val times = RhythmChartDeriver.derive(source, DspDifficultySpec.HARD).notes.map { it.timeMs }
+
+        assertEquals(listOf(1_000, 1_500, 2_000), times)
+    }
+
+    @Test
+    fun hardKeepsTheWholeBeatWhenItsOnlyCandidateAlsoFitsAHalfBeat() {
+        val source = master(
+            times = listOf(1_000, 1_510, 3_000),
+            timing = listOf(RhythmTimingPoint(0, 1_000.0)),
+        )
+
+        val times = RhythmChartDeriver.derive(source, DspDifficultySpec.HARD).notes.map { it.timeMs }
+
+        assertEquals(listOf(1_000, 2_000, 3_000), times)
+    }
+
+    @Test
+    fun easyCarriesItsTwoBeatPhaseAcrossTrackedAnchors() {
+        val source = master(
+            times = listOf(1_000, 1_500),
+            timing = listOf(RhythmTimingPoint(0, 500.0), RhythmTimingPoint(1_500, 500.0)),
+        )
+
+        val grid = RhythmChartDeriver.derive(source, DspDifficultySpec.EASY)
+        val beatFirst = RhythmChartDeriver.deriveBeatFirst(
+            source, DspDifficultySpec.EASY, params = RhythmBeatFirstParams(drumGate = BeatDrumGate.OFF),
+        )
+
+        assertEquals(listOf(1_000, 2_000), grid.notes.map { it.timeMs })
+        assertEquals(listOf(1_000, 2_000), beatFirst.notes.map { it.timeMs })
+    }
+
     private suspend fun deriveSingle(
         master: RhythmChart,
         options: RhythmDeriveOptions,

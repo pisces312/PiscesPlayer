@@ -7,8 +7,12 @@ package com.pisces312.piscesplayer.data.rhythm
 
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.min
+
+internal class EmptyRhythmDerivation : Exception("No playable notes in this derivation")
 
 /**
  * Turns the per-song master chart into one difficulty. Two derivation paths live here:
@@ -84,25 +88,76 @@ internal object RhythmChartDeriver {
         require(points.all { it.beatMs > 0.0 }) {
             "invalid beat length ${points.firstOrNull { it.beatMs <= 0.0 }?.beatMs}"
         }
-        val chord = maxChord.coerceIn(1, MAX_CHORD_NOTES)
+        val easyGrid = difficulty == DspDifficultySpec.EASY
+        val adaptiveHard = difficulty == DspDifficultySpec.HARD
+        val chord = if (easyGrid) 1 else maxChord.coerceIn(1, MAX_CHORD_NOTES)
 
-        // One bucket per snapped millisecond. The strongest note wins the cell; the extras only
-        // survive when chord notes are allowed, so with maxChord = 1 this is byte-for-byte the
-        // old behaviour. With a piecewise grid the boundary beat is shared by two segments, and
-        // keying by the snapped time merges those cells instead of emitting the beat twice.
+        // Key by snapped millisecond so adjacent timing segments share their boundary cell.
         val cells = HashMap<Int, MutableList<RhythmNote>>(master.notes.size)
+        val halfBeats = HashMap<Int, MutableList<RhythmNote>>()
+        val sparseSlots = sparseBeatSlots(points, difficulty, master.durationMs)
         for (note in master.notes) {
-            val cell = snapTime(note.timeMs, points, difficulty.gridDiv, difficulty.slotBeats)
+            val index = timingIndexAt(note.timeMs, points)
+            val cell = if (sparseSlots == null) {
+                snapInSegment(note.timeMs, points, index, difficulty.gridDiv, difficulty.slotBeats)
+            } else {
+                nearestSlot(note.timeMs, sparseSlots)
+            }
             cells.getOrPut(cell) { ArrayList(2) } += note
+            if (adaptiveHard && points[index].beatMs > 500.0) {
+                val half = snapInSegment(note.timeMs, points, index, gridDiv = 2, slotBeats = 1)
+                if (half != cell && half in 0..master.durationMs &&
+                    abs(note.timeMs - half) <= min(CHORD_WINDOW_MS, points[index].beatMs * 0.12)
+                ) {
+                    halfBeats.getOrPut(half) { ArrayList(2) } += note
+                }
+            }
         }
 
         // The quiet-cell gate compares against the median cell's own level, so a song that has
         // gone quiet keeps its slots empty while loud material is untouched.
         val cellRms = cells.values
-            .map { list -> list.sortedWith(CANDIDATE_ORDER).first().rms }
+            .map { list -> list.minWith(CANDIDATE_ORDER).rms }
             .filter { it > 0f }
             .sorted()
         val quietRmsGate = cellRms.getOrNull(cellRms.size / 2)?.times(QUIET_CELL_RMS_FRACTION)
+
+        if (halfBeats.isNotEmpty()) {
+            // Reserve a candidate for every audible whole beat before allocating extra hits.
+            val beatNotes = cells.mapNotNull { (time, notes) ->
+                if (time !in 0..master.durationMs) return@mapNotNull null
+                notes.filter { isAudible(it, quietRmsGate) }
+                    .minWithOrNull(compareBy<RhythmNote> { abs(it.timeMs - time) }.then(CANDIDATE_ORDER))
+                    ?.let { time to it }
+            }.toMap()
+            val reserved = beatNotes.values.toHashSet()
+            val eligible = halfBeats.entries.mapNotNull { (time, candidates) ->
+                if (time in beatNotes) return@mapNotNull null
+                val index = timingIndexAt(time, points)
+                val beat = points[index].beatMs
+                val before = snapTime(time - (beat / 4).toInt(), points, 1)
+                val after = snapTime(time + (beat / 4).toInt(), points, 1)
+                val beatStrength = maxOf(
+                    beatNotes[before]?.strength ?: 0f,
+                    beatNotes[after]?.strength ?: 0f,
+                )
+                val audible = candidates.filter { it !in reserved && isAudible(it, quietRmsGate) }
+                val strongest = audible.maxOfOrNull { it.strength } ?: return@mapNotNull null
+                if (strongest < beatStrength * 0.30f) return@mapNotNull null
+                time to audible
+            }.sortedWith(compareByDescending<Pair<Int, List<RhythmNote>>> { (_, candidates) ->
+                candidates.maxOf { it.strength }
+            }.thenBy { it.first })
+            val chosen = RhythmDeriveFilters.selectWithinDensity(
+                eligible, limit = 3.0, reservedTimes = beatNotes.keys,
+            ) { it.first }
+            for ((time, candidates) in chosen) {
+                for (candidate in candidates) {
+                    cells.getValue(snapTime(candidate.timeMs, points, gridDiv = 1)).remove(candidate)
+                }
+                cells[time] = candidates.toMutableList()
+            }
+        }
 
         val notes = ArrayList<RhythmNote>(master.notes.size)
         var lastLane = -1
@@ -112,9 +167,14 @@ internal object RhythmChartDeriver {
             if (timeMs < 0 || timeMs > master.durationMs) continue
 
             // Strongest first, ties to the earlier onset: that is the generator's tie-break.
-            val candidates = cells.getValue(timeMs).sortedWith(CANDIDATE_ORDER)
-            val primary = candidates.first()
-            if (quietRmsGate != null && primary.rms > 0f && primary.rms < quietRmsGate) continue
+            val bucket = cells.getValue(timeMs)
+            val candidates = if (easyGrid || adaptiveHard) {
+                bucket.filter { isAudible(it, quietRmsGate) }
+            } else {
+                bucket
+            }.sortedWith(CANDIDATE_ORDER)
+            val primary = candidates.firstOrNull() ?: continue
+            if (!isAudible(primary, quietRmsGate)) continue
             val primaryLane = avoidRepeatedLane(laneOf(primary, laneStrategy), lastLane, primary.band)
             notes += RhythmNote(
                 id = notes.size,
@@ -154,12 +214,57 @@ internal object RhythmChartDeriver {
             }
         }
 
+        if (notes.isEmpty()) throw EmptyRhythmDerivation()
         return master.copy(
             difficultyName = difficulty.label,
             timing = if (timing.isEmpty()) master.timing else points,
             notes = notes,
         )
     }
+
+    // Multi-beat slots carry their phase through the timing anchors, which can be an odd
+    // number of beats apart. Include the nearest slots outside the song for endpoint snapping.
+    private fun sparseBeatSlots(
+        points: List<RhythmTimingPoint>,
+        difficulty: DspDifficultySpec,
+        durationMs: Int,
+    ): List<Int>? {
+        val span = difficulty.slotBeats
+        if (span == 1 || difficulty.gridDiv != 1 || points.size == 1) return null
+        return buildList {
+            val first = points.first()
+            val slotMs = first.beatMs * span
+            for (slot in floor(-first.timeMs / slotMs).toInt() until 0) {
+                add(Math.round(first.timeMs + slot * slotMs).toInt())
+            }
+            var phase = 0
+            for ((index, point) in points.withIndex()) {
+                val next = points.getOrNull(index + 1)
+                val beatCount = if (next == null) {
+                    ceil((durationMs - point.timeMs).coerceAtLeast(0) / point.beatMs).toInt() + span
+                } else {
+                    Math.round((next.timeMs - point.timeMs) / point.beatMs).toInt().coerceAtLeast(1)
+                }
+                for (beat in (span - phase) % span until beatCount step span) {
+                    val time = Math.round(point.timeMs + beat * point.beatMs).toInt()
+                    if (next == null || time < next.timeMs) add(time)
+                }
+                phase = (phase + beatCount) % span
+            }
+        }
+    }
+
+    private fun nearestSlot(timeMs: Int, slots: List<Int>): Int {
+        val found = slots.binarySearch(timeMs)
+        if (found >= 0) return slots[found]
+        val next = -found - 1
+        val before = slots.getOrNull(next - 1) ?: return slots.first()
+        val after = slots.getOrNull(next) ?: return slots.last()
+        return if (timeMs - before < after - timeMs) before else after
+    }
+
+    private fun isAudible(note: RhythmNote, quietRmsGate: Double?): Boolean =
+        quietRmsGate == null || note.rms == 0f || note.rms >= quietRmsGate
 
     /**
      * Snap [timeMs] to the local grid of the timing segment that contains it. Anchors are beat
@@ -178,9 +283,25 @@ internal object RhythmChartDeriver {
         points: List<RhythmTimingPoint>,
         gridDiv: Int,
         slotBeats: Int = 1,
+    ): Int = snapInSegment(timeMs, points, timingIndexAt(timeMs, points), gridDiv, slotBeats)
+
+    private fun timingIndexAt(timeMs: Int, points: List<RhythmTimingPoint>): Int {
+        var low = 0
+        var high = points.lastIndex
+        while (low < high) {
+            val middle = (low + high + 1) / 2
+            if (points[middle].timeMs <= timeMs) low = middle else high = middle - 1
+        }
+        return low
+    }
+
+    private fun snapInSegment(
+        timeMs: Int,
+        points: List<RhythmTimingPoint>,
+        index: Int,
+        gridDiv: Int,
+        slotBeats: Int,
     ): Int {
-        var index = 0
-        while (index + 1 < points.size && points[index + 1].timeMs <= timeMs) index++
         val point = points[index]
         val grid = point.beatMs * slotBeats / gridDiv
         val cell = Math.round((timeMs - point.timeMs) / grid).toInt()
@@ -220,7 +341,9 @@ internal object RhythmChartDeriver {
         timing: List<RhythmTimingPoint> = master.timing,
     ): RhythmChart {
         require(master.notes.isNotEmpty()) { "master chart has no notes" }
-        val chord = maxChord.coerceIn(1, MAX_CHORD_NOTES)
+        val chord = maxChord.coerceIn(
+            1, minOf(MAX_CHORD_NOTES, profile.maxNotesPerSecond.toInt().coerceAtLeast(1), profile.maxNotes ?: MAX_CHORD_NOTES),
+        )
         val gridTiming = timing.ifEmpty { listOf(RhythmTimingPoint(0, DEFAULT_BEAT_MS)) }
 
         val selected = when (selection) {
@@ -233,20 +356,16 @@ internal object RhythmChartDeriver {
                 val melody = master.notes.filter { it.band in MELODY_BANDS }
                 val perc = master.notes.filterNot { it.band in MELODY_BANDS }
                 val melodyGroups = selectGroups(
-                    groupOnsets(melody, laneStrategy, chord, gridTiming),
-                    profile.copy(maxNotesPerSecond = profile.melodySlots.toDouble()),
+                    groupOnsets(melody, laneStrategy, chord.coerceAtMost(profile.melodySlots), gridTiming),
+                    profile.copy(maxNotesPerSecond = min(profile.maxNotesPerSecond, profile.melodySlots.toDouble())),
                 )
-                val percGroups = selectGroups(
-                    groupOnsets(perc, laneStrategy, chord, gridTiming),
-                    profile.copy(maxNotesPerSecond = profile.percSlots.toDouble()),
-                )
-                (melodyGroups + percGroups).sortedBy { it.startMs }
+                val percGroups = groupOnsets(perc, laneStrategy, chord.coerceAtMost(profile.percSlots), gridTiming)
+                fillWithPercussion(melodyGroups, percGroups, profile)
             }
         }
-        return master.copy(
-            difficultyName = difficulty.label,
-            notes = emitNotes(selected, laneStrategy),
-        )
+        val notes = emitNotes(selected, laneStrategy)
+        if (notes.isEmpty()) throw EmptyRhythmDerivation()
+        return master.copy(difficultyName = difficulty.label, notes = notes)
     }
 
     /** Built-in ladder convenience: identical to passing [DspDifficulty.spec]. */
@@ -274,8 +393,7 @@ internal object RhythmChartDeriver {
     /**
      * BEAT_FIRST derivation: the beat grid is the skeleton, and each beat cell earns its note.
      *
-     * Line-for-line port of the PC lab's `pps_derive.derive_beat_first` (the v2-v4 arms of the
-     * hand-tap config fit), so a phone chart can be diffed against `scripts/pps_matrix.py`:
+     * Based on the PC lab beat-first derivation from the hand-tap fit.
      *
      * 1. Snap every onset onto the grid cells ([snapTime], [difficulty] gridDiv) and rank the
      *    cell's onsets by drum score (strength x band weight; low bands count more).
@@ -283,8 +401,8 @@ internal object RhythmChartDeriver {
      *    and the rest test (its drum score is not below `restThreshold` x the local p90 score).
      * 3. Chord extras come from the same cell: at least 20% of the primary's strength, within
      *    [CHORD_WINDOW_MS], in a free lane. Weak candidates are skipped, not cut off.
-     * 4. [RhythmBeatFirstParams.densityCap] then drops the weakest cells until no centred 1 s
-     *    window holds more than the cap. Emitted times are the snapped cell times, and the
+     * 4. [RhythmBeatFirstParams.densityCap] admits the strongest cells within a sliding 1 s
+     *    hit budget. Emitted times are the snapped cell times, and the
      *    [RhythmNote.lowRatio] evidence rides along to the chart.
      */
     fun deriveBeatFirst(
@@ -304,8 +422,13 @@ internal object RhythmChartDeriver {
         }
 
         val cells = HashMap<Int, MutableList<RhythmNote>>(master.notes.size)
+        val sparseSlots = sparseBeatSlots(points, difficulty, master.durationMs)
         for (note in master.notes) {
-            val cell = snapTime(note.timeMs, points, difficulty.gridDiv, difficulty.slotBeats)
+            val cell = if (sparseSlots == null) {
+                snapTime(note.timeMs, points, difficulty.gridDiv, difficulty.slotBeats)
+            } else {
+                nearestSlot(note.timeMs, sparseSlots)
+            }
             cells.getOrPut(cell) { ArrayList(2) } += note
         }
 
@@ -347,11 +470,15 @@ internal object RhythmChartDeriver {
         var lastLane = -1
         for (cell in capped) {
             val primary = cell.members.first()
-            val primaryLane = avoidRepeatedLane(
-                laneOf(primary, laneStrategy),
-                lastLane,
-                primary.band,
-            )
+            val originalLane = laneOf(primary, laneStrategy)
+            val preferredLane = avoidRepeatedLane(originalLane, lastLane, primary.band)
+            val extraLanes = cell.members.drop(1).map { laneOf(it, laneStrategy) }
+            val primaryLane = if (preferredLane !in extraLanes) {
+                preferredLane
+            } else {
+                (0 until LaneStrategy.LANE_COUNT).firstOrNull { it != lastLane && it !in extraLanes }
+                    ?: originalLane
+            }
             lastLane = primaryLane
             notes += RhythmNote(
                 id = notes.size,
@@ -374,6 +501,7 @@ internal object RhythmChartDeriver {
             }
         }
 
+        if (notes.isEmpty()) throw EmptyRhythmDerivation()
         return master.copy(
             difficultyName = difficulty.label,
             timing = if (timing.isEmpty()) master.timing else points,
@@ -438,21 +566,11 @@ internal object RhythmChartDeriver {
     /** Whole-cell removal, weakest first: no centred 1 s window may hold more than [cap] hits. */
     private fun applyBeatDensityCap(cells: List<BeatCell>, cap: Double?): List<BeatCell> {
         if (cap == null || cells.size <= 1) return cells
-        val kept = ArrayList<BeatCell>(cells.size)
-        val keptTimes = ArrayList<Int>(cells.size)
         val strongestFirst = cells.sortedWith(
             compareByDescending<BeatCell> { it.score }.thenBy { it.timeMs },
         )
-        for (cell in strongestFirst) {
-            var neighbours = 0
-            for (keptTime in keptTimes) {
-                if (abs(keptTime - cell.timeMs) <= RhythmDeriveFilters.DENSITY_WINDOW_MS) neighbours++
-            }
-            if (neighbours >= cap) continue
-            kept += cell
-            keptTimes += cell.timeMs
-        }
-        return kept.sortedBy { it.timeMs }
+        return RhythmDeriveFilters.selectWithinDensity(strongestFirst, cap) { it.timeMs }
+            .sortedBy { it.timeMs }
     }
 
     /**
@@ -535,6 +653,48 @@ internal object RhythmChartDeriver {
         return enforceDensity(minGapSelection(groups, profile.minGapMs), profile)
     }
 
+    // Place the melody first, then let percussion use the remaining budget on the final chart.
+    private fun fillWithPercussion(
+        melody: List<OnsetGroup>,
+        percussion: List<OnsetGroup>,
+        profile: DspDeriveProfile,
+    ): List<OnsetGroup> {
+        val result = melody.toMutableList()
+        val melodySet = melody.toHashSet()
+        val perWindow = profile.maxNotesPerSecond.toInt().coerceAtLeast(1)
+        val maxNotes = profile.maxNotes ?: Int.MAX_VALUE
+        var count = result.sumOf { it.notes.size }
+        for (group in percussion.sortedWith(compareByDescending<OnsetGroup> { it.score }.thenBy { it.startMs })) {
+            if (group.notes.size > maxNotes - count) continue
+            val found = result.binarySearchBy(group.startMs) { it.startMs }
+            val index = if (found < 0) -found - 1 else found
+            val before = result.getOrNull(index - 1)
+            val after = result.getOrNull(index)
+            if (before != null && group.startMs - before.endMs < profile.minGapMs) continue
+            if (after != null && after.startMs - group.endMs < profile.minGapMs) continue
+
+            // Only accepted hits within a second of the new group can share its window.
+            var first = index
+            while (first > 0 && result[first - 1].endMs > group.startMs - NPS_WINDOW_MS) first--
+            val nearby = arrayListOf(group)
+            for (i in first until result.size) {
+                if (result[i].startMs >= group.endMs + NPS_WINDOW_MS) break
+                nearby += result[i]
+            }
+            if (exceedsDensity(nearby, perWindow) ||
+                exceedsDensity(nearby.filterNot { it in melodySet }, profile.percSlots)
+            ) continue
+            result.add(index, group)
+            count += group.notes.size
+        }
+        return result
+    }
+
+    private fun exceedsDensity(groups: List<OnsetGroup>, budget: Int): Boolean {
+        val times = groups.flatMap { group -> group.notes.map { it.timeMs } }.sorted()
+        return (budget until times.size).any { times[it] - times[it - budget] < NPS_WINDOW_MS }
+    }
+
     /**
      * Weighted interval scheduling: the highest-scoring subset whose hits are separated by at
      * least [minGapMs], measured end-to-start. Equal scores prefer more notes, then the later
@@ -584,8 +744,8 @@ internal object RhythmChartDeriver {
     }
 
     /**
-     * Number of leading hits that ended at least [minGapMs] before [limit], capped at
-     * [upperBound]. Hit ranges never overlap, so their end times are sorted too.
+     * Number of leading hits ending at or before [limit], capped at [upperBound].
+     * The input is ordered by hit end time.
      */
     private fun eligibleBefore(groups: List<OnsetGroup>, limit: Double, upperBound: Int): Int {
         var low = 0

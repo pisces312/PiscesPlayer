@@ -6,6 +6,7 @@
 package com.pisces312.piscesplayer.data.rhythm
 
 import java.util.Arrays
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -147,6 +148,7 @@ internal object RhythmChartGenerator {
         var onsetCount = 0
 
         for (frame in 0 until frameCount) {
+            if (isCancelled()) throw CancellationException("Chart generation cancelled")
             val localLow = max(0, frame - localRadius)
             val localHigh = min(frameCount - 1, frame + localRadius)
             var localMax = Float.NEGATIVE_INFINITY
@@ -253,7 +255,7 @@ internal object RhythmChartGenerator {
         )
         // The peak list is the phase evidence for the grid's beat-vs-offbeat arbitration.
         val evidenceTimesMs = DoubleArray(onsetCount) { frameToMs(onsetFrames[it], sampleRate) }
-        val timing = RhythmBeatTracker.estimateTiming(
+        val trackedTiming = RhythmBeatTracker.estimateTiming(
             pcmMono = pcmMono,
             sampleRate = sampleRate,
             chartBpm = usedBpm,
@@ -264,6 +266,12 @@ internal object RhythmChartGenerator {
             onProgress = { onProgress(0.93f + 0.03f * it) },
             isCancelled = isCancelled,
         ).timing
+        val timing = if (params.bpmOverride != null && params.bpmOverride > 0.0) {
+            listOf(RhythmTimingPoint(trackedTiming.first().timeMs, beatMs))
+        } else {
+            trackedTiming
+        }
+        if (isCancelled()) throw CancellationException("Chart generation cancelled")
 
         // --- 7. loudness evidence for derivation ---
         // The master keeps every onset; loudness / density filtering moved to derivation

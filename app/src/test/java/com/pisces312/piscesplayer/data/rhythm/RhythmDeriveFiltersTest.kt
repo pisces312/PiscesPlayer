@@ -28,7 +28,7 @@ class RhythmDeriveFiltersTest {
     }
 
     @Test
-    fun densityKeepsTheStrongestFirstInsideCentredWindows() {
+    fun densityKeepsTheStrongestInEverySlidingSecond() {
         val notes = listOf(
             note(0, 1_000, strength = 0.9f, rms = 0f),
             note(1, 1_100, strength = 0.5f, rms = 0f),
@@ -37,10 +37,7 @@ class RhythmDeriveFiltersTest {
 
         val kept = RhythmDeriveFilters.applyDensityCap(notes, limit = 1.0)
 
-        // 1000 wins its window; 1600 is exactly 500 ms away, so it wins the next one; 1100 then
-        // has two kept neighbours and is dropped. A sliding-window implementation would keep
-        // 1600 out instead, which is why this exact set is pinned.
-        assertEquals(listOf(1_000, 1_600), kept.map { it.timeMs })
+        assertEquals(listOf(1_000), kept.map { it.timeMs })
     }
 
     @Test

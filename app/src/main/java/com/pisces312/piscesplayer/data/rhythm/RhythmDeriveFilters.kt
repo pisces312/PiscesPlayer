@@ -5,8 +5,6 @@
  */
 package com.pisces312.piscesplayer.data.rhythm
 
-import kotlin.math.abs
-
 /**
  * Note filters that used to run between analysis and [RhythmChartGenerator.renderMaster].
  *
@@ -16,8 +14,7 @@ import kotlin.math.abs
  */
 internal object RhythmDeriveFilters {
 
-    /** Window of the density cap: a centred 1 s window, exactly as the generator measured it. */
-    internal const val DENSITY_WINDOW_MS = 500.0
+    private const val DENSITY_WINDOW_MS = 1_000
 
     /** Apply both filters in the historical order. `null` means the filter is off. */
     fun apply(
@@ -41,27 +38,35 @@ internal object RhythmDeriveFilters {
     fun applyLoudness(notes: List<RhythmNote>, threshold: Float): List<RhythmNote> =
         notes.filter { it.rms == 0f || it.rms >= threshold }
 
-    /**
-     * Cap the notes inside any centred 1 s window.
-     *
-     * Strongest first; a note is dropped once [limit] already-kept notes sit within
-     * [DENSITY_WINDOW_MS] of it. This is deliberately not "slide a window and keep the strongest":
-     * that changes the kept set, and the goal is to reproduce the generation-time filter exactly.
-     */
+    /** Keep stronger onsets first while respecting every half-open one-second window. */
     fun applyDensityCap(notes: List<RhythmNote>, limit: Double): List<RhythmNote> {
-        if (notes.size <= 1) return notes
-        val kept = BooleanArray(notes.size)
-        val keptTimes = ArrayList<Int>()
-        for (index in notes.indices.sortedByDescending { notes[it].strength }) {
-            val timeMs = notes[index].timeMs
-            var neighbours = 0
-            for (keptTime in keptTimes) {
-                if (abs(keptTime - timeMs) <= DENSITY_WINDOW_MS) neighbours++
+        val ranked = notes.indices.sortedByDescending { notes[it].strength }
+        val kept = selectWithinDensity(ranked, limit) { notes[it].timeMs }.toHashSet()
+        return notes.filterIndexed { index, _ -> index in kept }
+    }
+
+    /** Given items in priority order, admit each one only if all windows containing it still fit. */
+    fun <T> selectWithinDensity(
+        items: List<T>,
+        limit: Double,
+        reservedTimes: Collection<Int> = emptyList(),
+        timeMs: (T) -> Int,
+    ): List<T> {
+        val budget = limit.toInt().coerceAtLeast(1)
+        if (items.size + reservedTimes.size <= budget) return items
+        val times = ArrayList(reservedTimes.sorted())
+        return items.filter { item ->
+            val time = timeMs(item)
+            val found = times.binarySearch(time)
+            val index = if (found < 0) -found - 1 else found
+            times.add(index, time)
+            val first = (index - budget).coerceAtLeast(0)
+            val last = index.coerceAtMost(times.lastIndex - budget)
+            val tooDense = (first..last).any { start ->
+                times[start + budget] - times[start] < DENSITY_WINDOW_MS
             }
-            if (neighbours >= limit) continue
-            kept[index] = true
-            keptTimes += timeMs
+            if (tooDense) times.removeAt(index)
+            !tooDense
         }
-        return notes.filterIndexed { index, _ -> kept[index] }
     }
 }

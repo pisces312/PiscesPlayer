@@ -116,12 +116,14 @@ data class RhythmPcmAudio(
      * down here; otherwise the interleaved data plays at the wrong speed.
      */
     /** Mono floats in [-1, 1] for spectrum analysis; matches `ffmpeg -ac 1` downmixing. */
-    fun toMonoFloat(): FloatArray {
+    fun toMonoFloat(checkCancellation: () -> Unit = {}): FloatArray {
+        checkCancellation()
         val frameCount = frames.toInt()
         val output = FloatArray(frameCount)
         val scale = 1f / (channels * 32768f)
         var source = 0
         for (frame in 0 until frameCount) {
+            if (frame % 16_384 == 0) checkCancellation()
             var sum = 0
             for (channel in 0 until channels) {
                 val low = bytes[source].toInt() and 0xFF
@@ -134,13 +136,14 @@ data class RhythmPcmAudio(
         return output
     }
 
-    fun downmixToStereo(): RhythmPcmAudio {
+    fun downmixToStereo(checkCancellation: () -> Unit = {}): RhythmPcmAudio {
         if (channels <= 2) return this
         val frameCount = frames.toInt()
         val out = ByteArray(frameCount * 4)
         var src = 0
         var dst = 0
-        repeat(frameCount) {
+        repeat(frameCount) { frame ->
+            if (frame % 16_384 == 0) checkCancellation()
             out[dst] = bytes[src]
             out[dst + 1] = bytes[src + 1]
             out[dst + 2] = bytes[src + 2]
@@ -172,7 +175,13 @@ object RhythmPcmDecoder {
      * built-in classical library) branch into [RhythmMidiPcmRenderer], which renders the
      * file through the same Media3/Sonivox engine the main player uses.
      */
-    fun decode(context: Context, uri: Uri, mimeType: String? = null): RhythmPcmAudio {
+    fun decode(
+        context: Context,
+        uri: Uri,
+        mimeType: String? = null,
+        checkCancellation: () -> Unit = {},
+    ): RhythmPcmAudio {
+        checkCancellation()
         if (isMidi(uri, mimeType)) return decodeMidi(context, uri)
         val extractor = MediaExtractor()
         try {
@@ -199,7 +208,7 @@ object RhythmPcmDecoder {
             val decoder = MediaCodec.createDecoderByType(mime)
             decoder.configure(audioFormat, null, null, 0)
             decoder.start()
-            return drain(decoder, extractor)
+            return drain(decoder, extractor, checkCancellation)
         } finally {
             extractor.release()
         }
@@ -280,7 +289,11 @@ object RhythmPcmDecoder {
         } ?: throw DecodeException("Unable to read the MIDI file")
     }
 
-    private fun drain(decoder: MediaCodec, extractor: MediaExtractor): RhythmPcmAudio {
+    private fun drain(
+        decoder: MediaCodec,
+        extractor: MediaExtractor,
+        checkCancellation: () -> Unit,
+    ): RhythmPcmAudio {
         val out = ByteArrayOutputStream()
         val info = MediaCodec.BufferInfo()
         var inputDone = false
@@ -289,6 +302,7 @@ object RhythmPcmDecoder {
         var channels = 2
         try {
             while (!outputDone) {
+                checkCancellation()
                 if (!inputDone) {
                     val inIndex = decoder.dequeueInputBuffer(10_000)
                     if (inIndex >= 0) {
@@ -329,6 +343,6 @@ object RhythmPcmDecoder {
         }
         val bytes = out.toByteArray()
         if (bytes.isEmpty()) throw DecodeException("Audio decode produced no data")
-        return RhythmPcmAudio(bytes, sampleRate, channels).downmixToStereo()
+        return RhythmPcmAudio(bytes, sampleRate, channels).downmixToStereo(checkCancellation)
     }
 }

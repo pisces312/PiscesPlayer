@@ -11,12 +11,8 @@ import org.junit.Test
 /**
  * BEAT_FIRST derivation pinned against the PC lab's `pps_derive.derive_beat_first`.
  *
- * The expected lists below are the verbatim output of the PC implementation over this exact
- * master (six knob combinations), generated with `D:\Temp\beat_first_golden.py`. The phone chart
- * must diff clean against `scripts/pps_matrix.py` output, so this is a parity contract, not a
- * plausibility check — including the quirks: a chord extra keeps its own lane even when the
- * lane-avoidance moved the primary, and a note with unknown lowRatio (0) falls back to the band
- * gate under the share gate.
+ * The expected lists use the PC fixture with the primary remapped to a free lane
+ * when its preferred lane is occupied by a chord extra.
  */
 class RhythmChartDeriverBeatFirstTest {
 
@@ -56,6 +52,13 @@ class RhythmChartDeriverBeatFirstTest {
         ).notes.map { "${it.timeMs},${it.lane},${it.strength},${it.band},${it.lowRatio}" }
 
     @Test
+    fun remappingPrimaryCannotCollideWithAChordExtra() {
+        val notes = derive(RhythmBeatFirstParams(drumGate = BeatDrumGate.OFF))
+        val cells = notes.map { it.split(',').take(2) }
+        assertEquals(cells.size, cells.distinct().size)
+    }
+
+    @Test
     fun gateOffKeepsEveryCell() {
         assertEquals(
             listOf(
@@ -66,7 +69,7 @@ class RhythmChartDeriverBeatFirstTest {
                 "2500,0,0.15,1,0.9",
                 "3000,1,1.0,0,0.8",
                 "3500,0,1.0,0,0.8",
-                "4000,1,0.9,0,0.8",
+                "4000,2,0.9,0,0.8",
                 "4000,1,0.5,3,0.8",
                 "5000,0,1.0,0,0.8",
                 "5500,1,0.8,0,0.8",
@@ -88,7 +91,7 @@ class RhythmChartDeriverBeatFirstTest {
                 "2500,0,0.15,1,0.9",
                 "3000,1,1.0,0,0.8",
                 "3500,0,1.0,0,0.8",
-                "4000,1,0.9,0,0.8",
+                "4000,2,0.9,0,0.8",
                 "4000,1,0.5,3,0.8",
                 "5000,0,1.0,0,0.8",
                 "5500,1,0.8,0,0.8",
@@ -109,7 +112,7 @@ class RhythmChartDeriverBeatFirstTest {
                 "2500,0,0.15,1,0.9",
                 "3000,1,1.0,0,0.8",
                 "3500,0,1.0,0,0.8",
-                "4000,1,0.9,0,0.8",
+                "4000,2,0.9,0,0.8",
                 "4000,1,0.5,3,0.8",
                 "5000,0,1.0,0,0.8",
                 "5500,1,0.8,0,0.8",
@@ -149,7 +152,7 @@ class RhythmChartDeriverBeatFirstTest {
                 "1000,0,1.0,0,0.8",
                 "2000,3,0.5,7,0.05",
                 "3000,0,1.0,0,0.8",
-                "4000,1,0.9,0,0.8",
+                "4000,2,0.9,0,0.8",
                 "4000,1,0.5,3,0.8",
                 "5000,0,1.0,0,0.8",
                 "6000,1,0.6,0,0.8",

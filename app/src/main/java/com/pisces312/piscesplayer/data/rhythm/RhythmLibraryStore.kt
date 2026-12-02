@@ -58,8 +58,8 @@ internal class RhythmLibraryStore(private val rootDir: File) {
      *
      * Unlike [importText] the id is derived from the serialized chart, so re-deriving with
      * different parameters yields a new chart while an identical run stays idempotent. Derived
-     * charts carry a second-precision timestamp in their name, so repeated derivations always
-     * produce distinct entries — several charts for the same song are kept on purpose.
+     * charts carry a timestamp in their name, so distinct results can coexist for one song.
+     * An identical result refreshes its master revision while preserving the score.
      */
     fun importChart(
         songId: String,
@@ -192,8 +192,12 @@ internal class RhythmLibraryStore(private val rootDir: File) {
                 masterGeneratedAtMs = masterGeneratedAtMs,
             )
         } else {
-            // Re-import: keep best score, refresh the song binding.
-            existing.songId = songId
+            // Re-import: keep best score, refresh the song binding and any supplied revision.
+            songCharts[songCharts.indexOf(existing)] = existing.copy(
+                songId = songId,
+                parentChartId = parentChartId ?: existing.parentChartId,
+                masterGeneratedAtMs = masterGeneratedAtMs ?: existing.masterGeneratedAtMs,
+            )
         }
         writeLibrary(library)
         return songCharts.first { it.chartId == chartId }

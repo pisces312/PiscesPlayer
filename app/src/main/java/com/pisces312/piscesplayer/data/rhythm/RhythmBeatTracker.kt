@@ -108,7 +108,7 @@ internal object RhythmBeatTracker {
             onProgress = onProgress,
             isCancelled = isCancelled,
         )
-        val tracked = beatTrack(novelty.values, novelty.fps, chartBpm / 2.0, novelty::frameToMs)
+        val tracked = beatTrack(novelty.values, novelty.fps, chartBpm / 2.0, novelty::frameToMs, isCancelled)
         val kept = trimSilentTail(tracked, pcmMono, sampleRate)
         val nominalBeatMs = 60_000.0 / chartBpm
 
@@ -142,6 +142,7 @@ internal object RhythmBeatTracker {
         fps: Double,
         startBpm: Double,
         frameToMs: (Double) -> Double,
+        isCancelled: () -> Boolean,
     ): DoubleArray {
         val frameCount = novn.size
         var mean = 0.0
@@ -162,6 +163,7 @@ internal object RhythmBeatTracker {
         val cumulative = local.copyOf()
         val backlink = IntArray(frameCount) { -1 }
         for (frame in tauMin until frameCount) {
+            if (isCancelled()) throw kotlin.coroutines.cancellation.CancellationException("Chart generation cancelled")
             val low = max(0, frame - tauMax)
             val high = frame - tauMin
             var bestScore = 0.0

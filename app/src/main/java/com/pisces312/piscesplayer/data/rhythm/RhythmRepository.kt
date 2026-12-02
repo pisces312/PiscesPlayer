@@ -13,6 +13,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
 /** The freshly written master chart plus what the analysis found, for the result dialog. */
@@ -170,14 +172,15 @@ class RhythmRepository @Inject constructor(
         onProgress: (Float) -> Unit = {},
     ): MasterGenerationResult = withContext(Dispatchers.Default) {
         val decoded = withContext(Dispatchers.IO) {
-            val pcm = RhythmPcmDecoder.decode(context, uri)
+            val pcm = RhythmPcmDecoder.decode(context, uri, checkCancellation = { ensureActive() })
+            ensureActive()
             val durationMs = pcm.durationMs.roundToInt()
             if (durationMs > MAX_ANALYSIS_DURATION_MS) {
                 throw RhythmGenerationException(
                     "Songs longer than ${MAX_ANALYSIS_DURATION_MS / 60_000} minutes are not supported",
                 )
             }
-            DecodedAudio(pcm.toMonoFloat(), pcm.sampleRate, durationMs)
+            DecodedAudio(pcm.toMonoFloat { ensureActive() }, pcm.sampleRate, durationMs)
         }
 
         val analysis = RhythmChartGenerator.analyze(
@@ -186,11 +189,16 @@ class RhythmRepository @Inject constructor(
             durationMs = decoded.durationMs,
             params = params,
             onProgress = onProgress,
+            isCancelled = { !isActive },
         )
+        ensureActive()
         val chart = RhythmChartGenerator.renderMaster(analysis, laneStrategy)
         onProgress(1f)
 
-        val meta = withContext(Dispatchers.IO) { store().saveMaster(songId, chart) }
+        val meta = withContext(Dispatchers.IO) {
+            ensureActive()
+            store().saveMaster(songId, chart)
+        }
         MasterGenerationResult(
             meta = meta,
             chart = chart,
@@ -224,38 +232,38 @@ class RhythmRepository @Inject constructor(
     ): List<RhythmChartMeta> {
         val jobs = deriveJobs(difficulties, modes)
         if (jobs.isEmpty()) return emptyList()
-        val notes = filteredNotes(master, options)
-        if (notes.isEmpty()) return emptyList()
-        val source = master.copy(notes = notes)
-        val timing = selectedTiming(master)
-        val gridTiming = gridTimingFor(master, modes, timing)
         val charts = withContext(Dispatchers.Default) {
-            jobs.map { (difficulty, mode) ->
-                deriveOne(source, difficulty, mode, laneStrategy, maxChord, gridTiming, timing, onsetSelection, options)
-                    // The chart keeps every note; hiding the song's opening is the per-chart
-                    // `RhythmChartSettings.leadInMs` play filter (default 0).
-                    .copy(
-                        difficultyName = displayNames[difficulty to mode]
-                            ?: "${difficulty.label} ${mode.name.lowercase()}",
-                        // Variants and cutoffs describe the master; a derived chart has one grid
-                        // and no filter data, and keeping them would fake a second derivation.
-                        timingVariants = emptyList(),
-                        rmsThresholds = emptyList(),
-                    )
+            val notes = filteredNotes(master, options)
+            if (notes.isEmpty()) return@withContext emptyList()
+            val source = master.copy(notes = notes)
+            val timing = selectedTiming(master)
+            val gridTiming = gridTimingFor(master, modes, timing)
+            jobs.mapNotNull { job ->
+                ensureActive()
+                val (difficulty, mode) = job
+                val chart = deriveOne(
+                    source, difficulty, mode, laneStrategy, maxChord, gridTiming, timing, onsetSelection, options,
+                ) ?: return@mapNotNull null
+                job to chart.copy(
+                    difficultyName = displayNames[job] ?: "${difficulty.label} ${mode.name.lowercase()}",
+                    timingVariants = emptyList(),
+                    rmsThresholds = emptyList(),
+                )
             }
         }
         return withContext(Dispatchers.IO) {
             val library = store()
             val now = System.currentTimeMillis()
-            charts.mapIndexed { index, chart ->
+            charts.mapIndexed { index, (job, chart) ->
+                ensureActive()
                 library.importChart(
                     songId = songId,
                     chart = chart,
                     // Stagger by a millisecond so a batch keeps a stable display order without
                     // relying on the filesystem clock.
                     nowMs = now + index,
-                    difficultyKey = jobs[index].first.key,
-                    difficultyGridDiv = jobs[index].first.gridDiv,
+                    difficultyKey = job.first.key,
+                    difficultyGridDiv = job.first.gridDiv,
                     parentChartId = masterMeta.chartId,
                     masterGeneratedAtMs = masterMeta.importedAtMs,
                 )
@@ -279,15 +287,15 @@ class RhythmRepository @Inject constructor(
         val jobs = deriveJobs(difficulties, modes)
         if (jobs.isEmpty()) return@withContext emptyMap()
         val notes = filteredNotes(master, options)
-        if (notes.isEmpty()) return@withContext emptyMap()
+        if (notes.isEmpty()) return@withContext jobs.associateWith { 0 }
         val source = master.copy(notes = notes)
         val timing = selectedTiming(master)
         val gridTiming = gridTimingFor(master, modes, timing)
-        jobs.map { (difficulty, mode) ->
-            (difficulty to mode) to
-                deriveOne(source, difficulty, mode, laneStrategy, maxChord, gridTiming, timing, onsetSelection, options)
-                    .noteCount()
-        }.toMap()
+        jobs.associateWith { (difficulty, mode) ->
+            ensureActive()
+            deriveOne(source, difficulty, mode, laneStrategy, maxChord, gridTiming, timing, onsetSelection, options)
+                ?.noteCount() ?: 0
+        }
     }
 
     /**
@@ -348,32 +356,36 @@ class RhythmRepository @Inject constructor(
         timing: List<RhythmTimingPoint>,
         onsetSelection: OnsetSelection,
         options: RhythmDeriveOptions,
-    ): RhythmChart = when (mode) {
-        RhythmDeriveMode.GRID -> RhythmChartDeriver.derive(
-            master = master,
-            difficulty = difficulty,
-            laneStrategy = laneStrategy,
-            maxChord = maxChord,
-            timing = gridTiming,
-        )
-        RhythmDeriveMode.ONSET -> RhythmChartDeriver.deriveOnsetNative(
-            master = master,
-            difficulty = difficulty,
-            laneStrategy = laneStrategy,
-            maxChord = maxChord,
-            selection = onsetSelection,
-            timing = timing,
-        )
-        // The beat-grid skeleton with a gate per beat: the v2-v4 configurations of the hand-tap
-        // config fit. Same timing source as ONSET (the tracked variant).
-        RhythmDeriveMode.BEAT_FIRST -> RhythmChartDeriver.deriveBeatFirst(
-            master = master,
-            difficulty = difficulty,
-            laneStrategy = laneStrategy,
-            maxChord = maxChord,
-            timing = timing,
-            params = options.beatParams,
-        )
+    ): RhythmChart? = try {
+        when (mode) {
+            RhythmDeriveMode.GRID -> RhythmChartDeriver.derive(
+                master = master,
+                difficulty = difficulty,
+                laneStrategy = laneStrategy,
+                maxChord = maxChord,
+                timing = gridTiming,
+            )
+            RhythmDeriveMode.ONSET -> RhythmChartDeriver.deriveOnsetNative(
+                master = master,
+                difficulty = difficulty,
+                laneStrategy = laneStrategy,
+                maxChord = maxChord,
+                selection = onsetSelection,
+                timing = timing,
+            )
+            // The beat-grid skeleton with a gate per beat: the v2-v4 configurations of the hand-tap
+            // config fit. Same timing source as ONSET (the tracked variant).
+            RhythmDeriveMode.BEAT_FIRST -> RhythmChartDeriver.deriveBeatFirst(
+                master = master,
+                difficulty = difficulty,
+                laneStrategy = laneStrategy,
+                maxChord = maxChord,
+                timing = timing,
+                params = options.beatParams,
+            )
+        }
+    } catch (_: EmptyRhythmDerivation) {
+        null
     }
 
     /**
