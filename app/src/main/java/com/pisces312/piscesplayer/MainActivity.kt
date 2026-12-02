@@ -1069,10 +1069,14 @@ class MainActivity : ComponentActivity() {
                                 // 入梦 is its own mixer: starting it stops music, so a mini
                                 // player there would be a dead control.
                                 Screen.SleepSoundscape.route,
+                                Screen.Metronome.route,
                             )
                         }
                         val shouldHideMiniPlayer by remember(currentRoute) {
                             derivedStateOf { currentRoute in routesWithHiddenMiniPlayer }
+                        }
+                        LaunchedEffect(currentRoute) {
+                            if (currentRoute == Screen.Metronome.route) playerViewModel.collapsePlayerSheet()
                         }
 
                         val miniPlayerH = with(density) { MiniPlayerHeight.toPx() }

@@ -7,17 +7,20 @@
     <string name="metronome_start">Start</string>
     <string name="metronome_stop">Stop</string>
     <string name="metronome_playback_failed">Could not start or continue metronome playback.</string>
-    <string name="metronome_tap">Tap tempo</string>
-    <string name="metronome_save">Save tempo</string>
+    <string name="metronome_tap">Tap</string>
+    <string name="metronome_save">Save</string>
     <string name="metronome_library">Tempo library</string>
     <string name="metronome_presets">Common presets</string>
     <string name="metronome_saved">Saved · %1$d</string>
     <string name="metronome_saved_full">You can save up to 8 tempos. Remove one to add another.</string>
-    <string name="metronome_saved_empty">Set a BPM and tap Save tempo to add it here.</string>
-    <string name="metronome_glossary">All tempo terms</string>
-    <string name="metronome_hide_glossary">Hide tempo terms</string>
+    <string name="metronome_saved_empty">Set a BPM and tap Save to add it here.</string>
     <string name="metronome_bpm_value">%1$d BPM</string>
+    <string name="metronome_bpm_range">%1$d–%2$d BPM</string>
     <string name="metronome_remove">Remove %1$d BPM</string>
+    <string name="metronome_removed">Removed %1$d BPM</string>
+    <string name="metronome_undo">Undo</string>
+    <string name="metronome_move_earlier">Move earlier</string>
+    <string name="metronome_move_later">Move later</string>
     <string-array name="metronome_tempo_names" translatable="false">
         <item>Larghissimo</item>
         <item>Grave</item>

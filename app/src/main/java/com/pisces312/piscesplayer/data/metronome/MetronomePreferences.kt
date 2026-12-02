@@ -23,6 +23,7 @@ internal class MetronomePreferences @Inject constructor(
     }.distinctUntilChanged()
 
     val savedBpms: Flow<List<Int>> = dataStore.data.map(::readSaved).distinctUntilChanged()
+    val presetOrder: Flow<List<TempoPreset>> = dataStore.data.map(::readPresetOrder).distinctUntilChanged()
 
     suspend fun setLastBpm(bpm: Int) {
         require(bpm in VALID_BPM)
@@ -40,27 +41,85 @@ internal class MetronomePreferences @Inject constructor(
         return bpm in readSaved(updated)
     }
 
-    suspend fun removeBpm(bpm: Int) {
+    suspend fun removeBpm(bpm: Int): DeletedBpm? {
+        var deleted: DeletedBpm? = null
         dataStore.edit { prefs ->
             val saved = readSaved(prefs)
-            if (bpm in saved) prefs[SAVED_BPMS] = json.encodeToString(saved - bpm)
+            val index = saved.indexOf(bpm)
+            if (index >= 0) {
+                deleted = DeletedBpm(bpm, index, saved)
+                prefs[SAVED_BPMS] = json.encodeToString(saved - bpm)
+            }
         }
+        return deleted
+    }
+
+    suspend fun restoreBpm(deleted: DeletedBpm): Boolean {
+        val updated = dataStore.edit { prefs ->
+            val saved = readSaved(prefs)
+            if (deleted.bpm !in saved && saved.size < MAX_SAVED) {
+                val next = deleted.order.drop(deleted.index + 1).firstOrNull { it in saved }
+                val previous = deleted.order.take(deleted.index).lastOrNull { it in saved }
+                val index = when {
+                    next != null -> saved.indexOf(next)
+                    previous != null -> saved.indexOf(previous) + 1
+                    else -> deleted.index.coerceAtMost(saved.size)
+                }
+                prefs[SAVED_BPMS] = json.encodeToString(saved.toMutableList().apply { add(index, deleted.bpm) })
+            }
+        }
+        return deleted.bpm in readSaved(updated)
+    }
+
+    suspend fun reorderSaved(order: List<Int>): List<Int> {
+        val updated = dataStore.edit { prefs ->
+            val saved = readSaved(prefs)
+            // The drag's snapshot may predate an add, delete or undo. Never change membership here.
+            val reordered = completeOrder(order, saved)
+            if (reordered != saved) prefs[SAVED_BPMS] = json.encodeToString(reordered)
+        }
+        return readSaved(updated)
+    }
+
+    suspend fun reorderPresets(order: List<TempoPreset>): List<TempoPreset> {
+        val updated = dataStore.edit { prefs ->
+            val reordered = completeOrder(order, TempoPreset.defaultOrder)
+            if (reordered != readPresetOrder(prefs)) {
+                prefs[PRESET_ORDER] = json.encodeToString(reordered.map { it.name })
+            }
+        }
+        return readPresetOrder(updated)
     }
 
     private fun readSaved(prefs: Preferences): List<Int> {
         val encoded = prefs[SAVED_BPMS] ?: return emptyList()
-        val decoded = try {
-            json.decodeFromString<List<Int>>(encoded)
-        } catch (_: SerializationException) {
-            return emptyList()
-        }
+        val decoded = decodeList<Int>(encoded)
         return decoded.filter { it in VALID_BPM }.distinct().take(MAX_SAVED)
     }
+
+    private fun readPresetOrder(prefs: Preferences): List<TempoPreset> {
+        val encoded = prefs[PRESET_ORDER] ?: return TempoPreset.defaultOrder
+        val storedNames = decodeList<String>(encoded)
+        val order = storedNames.mapNotNull { name -> TempoPreset.entries.firstOrNull { it.name == name } }
+        return completeOrder(order, TempoPreset.defaultOrder)
+    }
+
+    private inline fun <reified T> decodeList(encoded: String): List<T> = try {
+        json.decodeFromString<List<T>>(encoded)
+    } catch (_: SerializationException) {
+        emptyList()
+    }
+
+    private fun <T> completeOrder(requested: List<T>, existing: List<T>): List<T> =
+        requested.filter { it in existing }.distinct() + existing.filterNot { it in requested }
+
+    data class DeletedBpm internal constructor(val bpm: Int, internal val index: Int, internal val order: List<Int>)
 
     private companion object {
         const val MAX_SAVED = 8
         val VALID_BPM = TempoPreset.MIN_BPM..TempoPreset.MAX_BPM
         val LAST_BPM = intPreferencesKey("metronome_last_bpm")
         val SAVED_BPMS = stringPreferencesKey("metronome_saved_bpms")
+        val PRESET_ORDER = stringPreferencesKey("metronome_preset_order")
     }
 }

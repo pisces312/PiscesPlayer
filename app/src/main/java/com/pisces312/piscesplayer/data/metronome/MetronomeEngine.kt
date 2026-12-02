@@ -9,9 +9,6 @@ import android.os.Process
 import java.util.concurrent.Executors
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -128,12 +125,7 @@ class MetronomeEngine @Inject constructor() {
     private fun stream(current: Session, track: AudioTrack, sampleRate: Int, chunkSize: Int) {
         val clock = MetronomeClock(sampleRate)
         val timestamp = AudioTimestamp()
-        val clickSize = sampleRate / 70
-        val click = ShortArray(clickSize) { i ->
-            val progress = i.toDouble() / clickSize
-            val envelope = (1 - cos(2 * PI * progress)) / 2
-            (sin(2 * PI * 1350 * i / sampleRate) * envelope * 13_000).toInt().toShort()
-        }
+        val click = MechanicalClick.render(sampleRate)
         val buffer = ShortArray(chunkSize)
         var frame = 0L
         var headEpoch = 0L

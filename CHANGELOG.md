@@ -5,6 +5,13 @@ PixelPlayerOSS; versions up to and including 0.4.3 were published under the upst
 
 ## [Unreleased]
 
+### Added
+- Music Learning: a metronome with tap tempo, a 20–300 BPM range, and a mechanical click.
+  Common presets prioritize practice tempos by default. Long-press to reorder either preset
+  or saved tempos; saved tempos can be removed with undo.
+- The metronome screen hides the mini-player without interrupting music. Starting the
+  metronome pauses music; stopping it does not resume music automatically.
+
 ## [1.0.8] - 2026-11-27
 
 ### Fixed

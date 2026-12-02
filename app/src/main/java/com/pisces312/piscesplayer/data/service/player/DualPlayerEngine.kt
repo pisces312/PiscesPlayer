@@ -616,6 +616,9 @@ class DualPlayerEngine @Inject constructor(
             isFocusLossPause = false
             if (playerA.playWhenReady) playerA.pause()
             playerB?.pause()
+            // An overlap can still be awaiting the next track. Cancel it before it
+            // can resume either player or advance the queue while music is paused.
+            if (transitionRunning) cancelNext()
         }
     }
 
@@ -1395,6 +1398,12 @@ class DualPlayerEngine @Inject constructor(
     }
 
     fun performTransition(settings: TransitionSettings) {
+        // A scheduled transition can arrive after an explicit pause, for example
+        // when the metronome has just taken focus near the end of a track.
+        if (!playerA.playWhenReady) {
+            cancelNext()
+            return
+        }
         transitionJob?.cancel()
         if (volumeBeforeTransition == null) volumeBeforeTransition = playerA.volume
         val transitionRunId = transitionRunTracker.start()

@@ -3,20 +3,25 @@ package com.pisces312.piscesplayer.presentation.metronome
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
@@ -32,10 +37,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,12 +58,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
@@ -62,6 +80,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -73,6 +92,8 @@ import com.pisces312.piscesplayer.presentation.viewmodel.PlayerViewModel
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyGridState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -83,23 +104,26 @@ internal fun MetronomeScreen(
 ) {
     val bpm by viewModel.bpm.collectAsStateWithLifecycle()
     val saved by viewModel.savedBpms.collectAsStateWithLifecycle(initialValue = emptyList())
+    val presets by viewModel.presetOrder.collectAsStateWithLifecycle(initialValue = TempoPreset.defaultOrder)
     val phase by viewModel.phase.collectAsStateWithLifecycle()
     val tick by viewModel.tick.collectAsStateWithLifecycle()
     val pager = rememberPagerState { 2 }
     val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
     val fullMessage = stringResource(R.string.metronome_saved_full)
     val failureMessage = stringResource(R.string.metronome_playback_failed)
+    val undoLabel = stringResource(R.string.metronome_undo)
+    val context = LocalContext.current
     LaunchedEffect(viewModel, failureMessage) {
         viewModel.failure.collect { playerViewModel.sendToast(failureMessage) }
     }
     var editBpm by rememberSaveable { mutableStateOf(false) }
-    var glossary by rememberSaveable { mutableStateOf(false) }
     val names = stringArrayResource(R.array.metronome_tempo_names)
     val meanings = stringArrayResource(R.array.metronome_tempo_meanings)
     val ranges = stringArrayResource(R.array.metronome_tempo_ranges)
     val value = bpm
 
-    Scaffold(topBar = {
+    Scaffold(snackbarHost = { SnackbarHost(snackbar) }, topBar = {
         TopAppBar(
             title = { Text(stringResource(R.string.music_learning_metronome_title)) },
             navigationIcon = { IconButton(onClick = onBack) {
@@ -110,7 +134,7 @@ internal fun MetronomeScreen(
         if (value == null) return@Scaffold
         val preset = TempoPreset.forBpm(value)
         Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
+            Modifier.fillMaxSize().padding(padding)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -125,26 +149,29 @@ internal fun MetronomeScreen(
                     TempoRuler(value, { viewModel.setBpm(it, persist = false) }, viewModel::persistBpm)
                     BeatIndicator(tick)
                     Text(
-                        preset?.let { "${names[it.glossaryIndex]} · ${meanings[it.glossaryIndex]}" }
+                        preset?.let { "${names[it.ordinal]} · ${meanings[it.ordinal]}" }
                             ?: stringResource(R.string.metronome_custom),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Button(onClick = viewModel::togglePlayback, modifier = Modifier.weight(1f)) {
-                    Text(stringResource(if (phase == MetronomeEngine.Phase.STOPPED) R.string.metronome_start else R.string.metronome_stop))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val buttonPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                Button(onClick = viewModel::togglePlayback, modifier = Modifier.weight(1f), contentPadding = buttonPadding) {
+                    Text(stringResource(if (phase == MetronomeEngine.Phase.STOPPED) R.string.metronome_start else R.string.metronome_stop), maxLines = 1)
                 }
-                FilledTonalButton(onClick = { viewModel.tap(System.nanoTime()) }, modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.metronome_tap))
+                FilledTonalButton(onClick = { viewModel.tap(System.nanoTime()) }, modifier = Modifier.weight(1f), contentPadding = buttonPadding) {
+                    Text(stringResource(R.string.metronome_tap), maxLines = 1)
                 }
                 FilledTonalButton(onClick = {
                     viewModel.saveBpm { accepted ->
                         if (!accepted) playerViewModel.sendToast(fullMessage)
                         scope.launch { pager.animateScrollToPage(1) }
                     }
-                }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.metronome_save)) }
+                }, modifier = Modifier.weight(1f), contentPadding = buttonPadding) {
+                    Text(stringResource(R.string.metronome_save), maxLines = 1)
+                }
             }
 
             Text(stringResource(R.string.metronome_library), style = MaterialTheme.typography.titleMedium)
@@ -154,49 +181,71 @@ internal fun MetronomeScreen(
                 Tab(selected = pager.currentPage == 1, onClick = { scope.launch { pager.animateScrollToPage(1) } },
                     text = { Text(stringResource(R.string.metronome_saved, saved.size)) })
             }
-            HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp),
+            HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth().weight(1f),
                 verticalAlignment = Alignment.Top) { page ->
                 if (page == 0) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        TempoPreset.common.chunked(2).forEach { row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                row.forEach { entry ->
-                                    val target = requireNotNull(entry.bpm)
-                                    Card(
-                                        onClick = { viewModel.setBpm(target) }, modifier = Modifier.weight(1f),
-                                        colors = CardDefaults.cardColors(containerColor = if (entry == preset)
-                                            MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant),
-                                    ) {
-                                        Column(Modifier.fillMaxWidth().padding(9.dp)) {
-                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                                Text(names[entry.glossaryIndex], style = MaterialTheme.typography.labelLarge)
-                                                Text(target.toString(), style = MaterialTheme.typography.labelLarge)
+                    TempoCards(presets, columns = 2, key = { it.name }, onReorder = viewModel::reorderPresets) { entry, drag, interaction, dragging ->
+                        TempoCard(
+                            onClick = { viewModel.setBpm(entry.bpm) },
+                            modifier = Modifier.fillMaxWidth(),
+                            dragModifier = drag,
+                            interactionSource = interaction,
+                            containerColor = when {
+                                dragging -> MaterialTheme.colorScheme.tertiaryContainer
+                                entry.bpm == value -> MaterialTheme.colorScheme.primaryContainer
+                                else -> MaterialTheme.colorScheme.surfaceVariant
+                            },
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(9.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(names[entry.ordinal], Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(entry.bpm.toString(), style = MaterialTheme.typography.labelLarge)
+                                }
+                                Text(meanings[entry.ordinal], style = MaterialTheme.typography.bodySmall,
+                                    minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(ranges[entry.ordinal], style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                } else if (saved.isEmpty()) {
+                    Text(stringResource(R.string.metronome_saved_empty), Modifier.padding(8.dp))
+                } else {
+                    TempoCards(saved, columns = 1, key = { it }, onReorder = viewModel::reorderSaved) { speed, drag, interaction, dragging ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TempoCard(
+                                onClick = { viewModel.setBpm(speed) },
+                                modifier = Modifier.weight(1f),
+                                dragModifier = drag,
+                                interactionSource = interaction,
+                                containerColor = when {
+                                    dragging -> MaterialTheme.colorScheme.tertiaryContainer
+                                    speed == value -> MaterialTheme.colorScheme.primaryContainer
+                                    else -> MaterialTheme.colorScheme.secondaryContainer
+                                },
+                            ) {
+                                Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
+                                    Text(stringResource(R.string.metronome_bpm_value, speed), style = MaterialTheme.typography.labelLarge)
+                                }
+                            }
+                            RemoveTempoButton(speed, onClick = {
+                                viewModel.removeBpm(speed) { deleted ->
+                                    scope.launch {
+                                        val result = snackbar.showSnackbar(
+                                            message = context.getString(R.string.metronome_removed, deleted.bpm),
+                                            actionLabel = undoLabel,
+                                            withDismissAction = true,
+                                            duration = SnackbarDuration.Long,
+                                        )
+                                        if (result == SnackbarResult.ActionPerformed) {
+                                            viewModel.restoreBpm(deleted) { restored ->
+                                                if (!restored) playerViewModel.sendToast(fullMessage)
                                             }
-                                            Text(meanings[entry.glossaryIndex], style = MaterialTheme.typography.bodySmall)
                                         }
                                     }
                                 }
-                            }
-                        }
-                        TextButton(onClick = { glossary = !glossary }) {
-                            Text(stringResource(if (glossary) R.string.metronome_hide_glossary else R.string.metronome_glossary))
-                        }
-                        if (glossary) names.forEachIndexed { index, name ->
-                            Text("$name · ${meanings[index]} · ${ranges[index]}", style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
-                } else {
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        if (saved.isEmpty()) Text(stringResource(R.string.metronome_saved_empty), Modifier.padding(8.dp))
-                        saved.forEach { speed ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                FilledTonalButton(onClick = { viewModel.setBpm(speed) }, modifier = Modifier.weight(1f)) {
-                                    Text(stringResource(R.string.metronome_bpm_value, speed))
-                                }
-                                IconButton(onClick = { viewModel.removeBpm(speed) }) {
-                                    Icon(Icons.Rounded.Close, stringResource(R.string.metronome_remove, speed))
-                                }
-                            }
+                            })
                         }
                     }
                 }
@@ -210,7 +259,7 @@ internal fun MetronomeScreen(
                 title = { Text(stringResource(R.string.metronome_enter_bpm)) },
                 text = { OutlinedTextField(value = input, onValueChange = { input = it.filter(Char::isDigit).take(3) },
                     singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    supportingText = { Text("30–300 BPM") }) },
+                    supportingText = { Text(stringResource(R.string.metronome_bpm_range, TempoPreset.MIN_BPM, TempoPreset.MAX_BPM)) }) },
                 confirmButton = { TextButton(enabled = entered != null, onClick = {
                     entered?.let { viewModel.setBpm(it) }
                     editBpm = false
@@ -221,17 +270,97 @@ internal fun MetronomeScreen(
     }
 }
 
-private val TempoPreset.glossaryIndex: Int
-    get() = when (this) {
-        TempoPreset.LARGO -> 2
-        TempoPreset.LARGHETTO -> 4
-        TempoPreset.ADAGIO -> 5
-        TempoPreset.ANDANTE -> 6
-        TempoPreset.MODERATO -> 8
-        TempoPreset.ALLEGRO -> 10
-        TempoPreset.PRESTO -> 12
-        TempoPreset.PRESTISSIMO -> 13
+@Composable
+internal fun TempoCard(
+    onClick: () -> Unit,
+    modifier: Modifier,
+    dragModifier: Modifier,
+    interactionSource: MutableInteractionSource,
+    containerColor: Color,
+    content: @Composable () -> Unit,
+) {
+    // Material3's clickable Surface adds a ChildSemanticsNode that can traverse
+    // ancestors after detachment when the lazy grid reuses items during a drag.
+    Card(modifier = modifier, colors = CardDefaults.cardColors(containerColor = containerColor)) {
+        Box(dragModifier.fillMaxWidth().clickable(
+            interactionSource = interactionSource,
+            indication = ripple(),
+            role = Role.Button,
+            onClick = onClick,
+        )) { content() }
     }
+}
+
+@Composable
+internal fun RemoveTempoButton(bpm: Int, onClick: () -> Unit) {
+    // Material3 IconButton adds the same ChildSemanticsNode inside lazy items.
+    Box(
+        modifier = Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Rounded.Close, stringResource(R.string.metronome_remove, bpm))
+    }
+}
+
+@Composable
+internal fun <T> TempoCards(
+    entries: List<T>,
+    columns: Int,
+    key: (T) -> Any,
+    onReorder: (List<T>) -> Unit,
+    content: @Composable (T, Modifier, MutableInteractionSource, Boolean) -> Unit,
+) {
+    // Update drag positions synchronously, and write just the completed order to DataStore.
+    var order by remember(entries) { mutableStateOf(entries) }
+    val haptics = LocalHapticFeedback.current
+    val earlierLabel = stringResource(R.string.metronome_move_earlier)
+    val laterLabel = stringResource(R.string.metronome_move_later)
+    val gridState = rememberLazyGridState()
+    val reorderState = rememberReorderableLazyGridState(gridState) { from, to ->
+        val fromIndex = order.indexOfFirst { key(it) == from.key }
+        val toIndex = order.indexOfFirst { key(it) == to.key }
+        if (fromIndex >= 0 && toIndex >= 0 && fromIndex != toIndex) {
+            order = order.moved(fromIndex, toIndex)
+        }
+    }
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(columns),
+        modifier = Modifier.fillMaxSize(),
+        state = gridState,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        itemsIndexed(order, key = { _, entry -> key(entry) }) { index, entry ->
+            val itemKey = key(entry)
+            ReorderableItem(reorderState, itemKey) { dragging ->
+                val interaction = remember { MutableInteractionSource() }
+                val canMoveLater = index < order.lastIndex
+                val move: (Int) -> Boolean = { offset ->
+                    val from = order.indexOfFirst { key(it) == itemKey }
+                    val to = from + offset
+                    if (from >= 0 && to in order.indices) {
+                        order = order.moved(from, to)
+                        onReorder(order)
+                        true
+                    } else false
+                }
+                val dragModifier = Modifier.longPressDraggableHandle(
+                    onDragStarted = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
+                    onDragStopped = { if (order != entries) onReorder(order) },
+                    interactionSource = interaction,
+                ).semantics {
+                    customActions = buildList {
+                        if (index > 0) add(CustomAccessibilityAction(earlierLabel) { move(-1) })
+                        if (canMoveLater) add(CustomAccessibilityAction(laterLabel) { move(1) })
+                    }
+                }
+                content(entry, dragModifier, interaction, dragging)
+            }
+        }
+    }
+}
+
+private fun <T> List<T>.moved(from: Int, to: Int): List<T> = toMutableList().apply { add(to, removeAt(from)) }
 
 @Composable
 private fun TempoRuler(bpm: Int, onChange: (Int) -> Unit, onCommit: () -> Unit) {

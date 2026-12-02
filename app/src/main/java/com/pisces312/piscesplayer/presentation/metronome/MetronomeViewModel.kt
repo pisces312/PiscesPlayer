@@ -27,6 +27,7 @@ internal class MetronomeViewModel @Inject constructor(
     private val mutableBpm = MutableStateFlow<Int?>(null)
     val bpm = mutableBpm.asStateFlow()
     val savedBpms = preferences.savedBpms
+    val presetOrder = preferences.presetOrder
     val phase = engine.phase
     val tick = engine.tick
     val failure = engine.failure
@@ -72,8 +73,20 @@ internal class MetronomeViewModel @Inject constructor(
         viewModelScope.launch { onResult(preferences.saveBpm(value)) }
     }
 
-    fun removeBpm(bpm: Int) {
-        viewModelScope.launch { preferences.removeBpm(bpm) }
+    fun removeBpm(bpm: Int, onRemoved: (MetronomePreferences.DeletedBpm) -> Unit) {
+        viewModelScope.launch { preferences.removeBpm(bpm)?.let(onRemoved) }
+    }
+
+    fun restoreBpm(deleted: MetronomePreferences.DeletedBpm, onResult: (Boolean) -> Unit) {
+        viewModelScope.launch { onResult(preferences.restoreBpm(deleted)) }
+    }
+
+    fun reorderSaved(order: List<Int>) {
+        viewModelScope.launch { preferences.reorderSaved(order) }
+    }
+
+    fun reorderPresets(order: List<TempoPreset>) {
+        viewModelScope.launch { preferences.reorderPresets(order) }
     }
 
     private fun updateBpm(bpm: Int, anchorNanos: Long? = null) {

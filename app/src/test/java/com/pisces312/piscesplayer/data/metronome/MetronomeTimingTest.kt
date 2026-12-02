@@ -6,14 +6,24 @@ import org.junit.jupiter.api.Test
 
 class MetronomeTimingTest {
     @Test
-    fun `six common presets are fixed and shared boundaries select the faster marking`() {
-        assertThat(TempoPreset.common.map { it.bpm })
-            .containsExactly(50, 72, 92, 112, 144, 184).inOrder()
-        assertThat(TempoPreset.forBpm(119)).isEqualTo(TempoPreset.MODERATO)
-        assertThat(TempoPreset.forBpm(120)).isEqualTo(TempoPreset.ALLEGRO)
-        assertThat(TempoPreset.forBpm(208)).isEqualTo(TempoPreset.PRESTISSIMO)
-        assertThat(TempoPreset.forBpm(209)).isNull()
-        assertThat(TempoPreset.forBpm(39)).isNull()
+    fun `all 14 markings are presets and the six practice tempos are first`() {
+        assertThat(TempoPreset.defaultOrder).hasSize(14)
+        assertThat(TempoPreset.defaultOrder).containsExactlyElementsIn(TempoPreset.entries)
+        assertThat(TempoPreset.defaultOrder.take(6).map { it.bpm })
+            .containsExactly(63, 72, 84, 92, 112, 120).inOrder()
+        TempoPreset.entries.forEach { preset ->
+            assertThat(TempoPreset.forBpm(preset.bpm)).isEqualTo(preset)
+        }
+        assertThat(TempoPreset.forBpm(19)).isNull()
+        assertThat(TempoPreset.forBpm(121)).isEqualTo(TempoPreset.ALLEGRO)
+    }
+
+    @Test
+    fun `20 BPM is accepted for both tapping and beat timing`() {
+        val taps = TapTempo()
+        assertThat(taps.tap(0)).isNull()
+        assertThat(taps.tap(3_000_000_000)).isEqualTo(TapTempo.Result(20, 3_000_000_000))
+        assertThat(BeatGrid(48_000, bpm = 20, anchorFrame = 0.0).frameAt(1)).isEqualTo(144_000L)
     }
 
     @Test

@@ -7,17 +7,20 @@
     <string name="metronome_start">开始</string>
     <string name="metronome_stop">停止</string>
     <string name="metronome_playback_failed">节拍器无法开始或继续播放。</string>
-    <string name="metronome_tap">敲拍测速</string>
-    <string name="metronome_save">保存速度</string>
+    <string name="metronome_tap">敲拍</string>
+    <string name="metronome_save">保存</string>
     <string name="metronome_library">速度库</string>
     <string name="metronome_presets">常用预设</string>
     <string name="metronome_saved">已保存 · %1$d</string>
     <string name="metronome_saved_full">最多保存 8 个速度，请先移除一个。</string>
-    <string name="metronome_saved_empty">设好 BPM 后，点「保存速度」即可添加。</string>
-    <string name="metronome_glossary">全部速度术语</string>
-    <string name="metronome_hide_glossary">收起速度术语</string>
+    <string name="metronome_saved_empty">设好 BPM 后，点「保存」即可添加。</string>
     <string name="metronome_bpm_value">%1$d BPM</string>
+    <string name="metronome_bpm_range">%1$d–%2$d BPM</string>
     <string name="metronome_remove">移除 %1$d BPM</string>
+    <string name="metronome_removed">已移除 %1$d BPM</string>
+    <string name="metronome_undo">撤销</string>
+    <string name="metronome_move_earlier">向前移动</string>
+    <string name="metronome_move_later">向后移动</string>
     <string-array name="metronome_tempo_meanings">
         <item>极慢板 · 极宽广</item>
         <item>庄板 · 沉重、庄严</item>
