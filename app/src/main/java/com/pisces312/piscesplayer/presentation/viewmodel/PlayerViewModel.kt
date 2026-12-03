@@ -275,6 +275,7 @@ class PlayerViewModel @Inject constructor(
     val syncManager: SyncManager,
 
     private val dualPlayerEngine: DualPlayerEngine,
+    internal val stemSeparation: com.pisces312.piscesplayer.data.stems.StemSeparation,
     private val appShortcutManager: AppShortcutManager,
     private val listeningStatsTracker: ListeningStatsTracker,
     private val similarRadioSession: SimilarRadioSession,
@@ -300,6 +301,12 @@ class PlayerViewModel @Inject constructor(
     private val sessionToken: SessionToken,
     private val mediaControllerFactory: com.pisces312.piscesplayer.data.media.MediaControllerFactory
 ) : ViewModel() {
+
+    internal val activeStemUri get() = dualPlayerEngine.activeStemUri
+
+    internal fun isStemActiveFor(songId: String): Boolean = dualPlayerEngine.isStemActiveFor(songId)
+
+    internal fun selectStem(songId: String, uri: Uri?): Boolean = dualPlayerEngine.selectStem(songId, uri)
 
     private val _playerUiState = MutableStateFlow(PlayerUiState())
     val playerUiState: StateFlow<PlayerUiState> = _playerUiState.asStateFlow()
@@ -470,13 +477,6 @@ class PlayerViewModel @Inject constructor(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = FullPlayerLoadingTweaks()
-        )
-
-    val showPlayerFileInfo: StateFlow<Boolean> = userPreferencesRepository.showPlayerFileInfoFlow
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = true
         )
 
     /**
@@ -1192,8 +1192,6 @@ class PlayerViewModel @Inject constructor(
         val currentSongArtists: ImmutableList<Artist> = persistentListOf(),
         val lyricsSyncOffset: Int = 0,
         val albumArtQuality: AlbumArtQuality = AlbumArtQuality.MEDIUM,
-        val audioMetadata: PlaybackAudioMetadata = PlaybackAudioMetadata(),
-        val showPlayerFileInfo: Boolean = true,
         val immersiveLyricsEnabled: Boolean = false,
         val immersiveLyricsTimeout: Long = 4000L,
         val isImmersiveTemporarilyDisabled: Boolean = false,
@@ -1204,12 +1202,9 @@ class PlayerViewModel @Inject constructor(
     private val fullPlayerSlicePart1 = combine(
         currentSongArtists,
         currentSongLyricsSyncOffset,
-        albumArtQuality,
-        playbackAudioMetadata,
-        showPlayerFileInfo
-    ) { artists: ImmutableList<Artist>, syncOffset: Int, artQuality: AlbumArtQuality,
-        audioMeta: PlaybackAudioMetadata, showFileInfo: Boolean ->
-        FullPlayerSlicePart1(artists, syncOffset, artQuality, audioMeta, showFileInfo)
+        albumArtQuality
+    ) { artists: ImmutableList<Artist>, syncOffset: Int, artQuality: AlbumArtQuality ->
+        FullPlayerSlicePart1(artists, syncOffset, artQuality)
     }
 
     private data class BluetoothSlice(val enabled: Boolean, val name: String?)
@@ -1230,9 +1225,7 @@ class PlayerViewModel @Inject constructor(
     private data class FullPlayerSlicePart1(
         val currentSongArtists: ImmutableList<Artist>,
         val lyricsSyncOffset: Int,
-        val albumArtQuality: AlbumArtQuality,
-        val audioMetadata: PlaybackAudioMetadata,
-        val showPlayerFileInfo: Boolean
+        val albumArtQuality: AlbumArtQuality
     )
 
     private data class FullPlayerSlicePart2(
@@ -1251,8 +1244,6 @@ class PlayerViewModel @Inject constructor(
             currentSongArtists = p1.currentSongArtists,
             lyricsSyncOffset = p1.lyricsSyncOffset,
             albumArtQuality = p1.albumArtQuality,
-            audioMetadata = p1.audioMetadata,
-            showPlayerFileInfo = p1.showPlayerFileInfo,
             immersiveLyricsEnabled = p2.immersiveLyricsEnabled,
             immersiveLyricsTimeout = p2.immersiveLyricsTimeout,
             isImmersiveTemporarilyDisabled = p2.isImmersiveTemporarilyDisabled,
@@ -2663,6 +2654,7 @@ class PlayerViewModel @Inject constructor(
         }
 
         mediaControllerPlaybackListener?.let(playerCtrl::removeListener)
+        var lastTransitionItem = playerCtrl.currentMediaItem
         mediaControllerPlaybackListener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 viewModelScope.launch {
@@ -2705,6 +2697,11 @@ class PlayerViewModel @Inject constructor(
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                val previousItem = lastTransitionItem
+                lastTransitionItem = mediaItem
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED &&
+                    dualPlayerEngine.isStemSourceTransition(previousItem, mediaItem)
+                ) return
                 playbackStateHolder.onPlaybackOccurrenceTransition(mediaItem?.mediaId)
                 preparePlaybackAudioMetadataForMedia(mediaItem?.mediaId)
                 transitionSchedulerJob?.cancel()

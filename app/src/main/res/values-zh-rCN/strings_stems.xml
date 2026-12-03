@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stem_separate">分离人声</string>
+    <string name="stem_ready">音轨已分离</string>
+    <string name="stem_retry">重试分离人声</string>
+    <string name="stem_failed">人声分离失败，请检查原曲、模型文件和可用空间。</string>
+    <string name="stem_busy">另一个分离任务正在进行。</string>
+    <string name="stem_remove">移除分离音轨</string>
+    <string name="stem_remove_description">将删除此歌曲已保存的人声和伴奏。</string>
+    <string name="stem_remove_failed">无法移除分离音轨。</string>
+    <string name="stem_remove_confirm">移除</string>
+    <string name="stem_model_title">人声分离模型</string>
+    <string name="stem_model_description">请选择解压后的 Spleeter FP16 双轨文件夹，其中应包含 vocals.fp16.onnx 和 accompaniment.fp16.onnx。导入后，分离在本机离线完成。</string>
+    <string name="stem_model_download">下载模型</string>
+    <string name="stem_model_select">选择文件夹</string>
+    <string name="stem_cancel">取消</string>
+    <string name="stem_original">原曲</string>
+    <string name="stem_vocals">人声</string>
+    <string name="stem_accompaniment">伴奏</string>
+    <string name="stem_progress_label">分离中 %1$d%%</string>
+    <string name="stem_percent">%1$d%%</string>
+    <string name="stem_processing">正在分离整首歌曲</string>
+    <string name="stem_track_label">音轨 · %1$s</string>
+    <string name="stem_select_track">播放音轨</string>
+    <string name="stem_switch_failed">无法切换音轨。</string>
+    <string name="stem_importing">正在导入模型</string>
+    <string name="stem_decoding">正在解码原曲</string>
+    <string name="stem_saving">正在保存分离音轨</string>
+    <string name="stem_cancelling">正在取消分离</string>
+    <string name="stem_cancel_separation">取消分离</string>
+</resources>

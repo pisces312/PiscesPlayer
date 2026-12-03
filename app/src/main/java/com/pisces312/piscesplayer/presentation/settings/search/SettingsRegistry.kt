@@ -297,18 +297,6 @@ object SettingsRegistry {
                 keywordsStatic = listOf("player theme", "album art", "dynamic colors", "now playing")
             ),
             SettingSpec(
-                id = "appearance_show_player_file_info",
-                itemKey = "item_appearance_show_player_file_info",
-                titleRes = R.string.setcat_show_player_file_info_title,
-                subtitleRes = R.string.setcat_show_player_file_info_subtitle,
-                category = SettingsCategory.APPEARANCE,
-                subscreenRoute = Screen.SettingsCategory.createRoute("appearance"),
-                type = SettingType.SWITCH,
-                keywordsStatic = listOf("codec", "bitrate", "sample rate", "file info", "format"),
-                getValue = { it.showPlayerFileInfo },
-                onToggle = { viewModel, checked -> viewModel.setShowPlayerFileInfo(checked) }
-            ),
-            SettingSpec(
                 id = "appearance_palette_style",
                 itemKey = "item_appearance_palette_style",
                 titleRes = R.string.setcat_album_art_palette_title,

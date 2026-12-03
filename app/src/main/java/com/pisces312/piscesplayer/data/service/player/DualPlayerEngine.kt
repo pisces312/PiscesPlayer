@@ -7,6 +7,7 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.SystemClock
 import android.util.LruCache
 import androidx.annotation.OptIn
@@ -55,6 +56,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.IOException
 import timber.log.Timber
 import javax.inject.Inject
@@ -67,6 +69,13 @@ data class ActiveDecoderInfo(
     val name: String,
     val isHardware: Boolean
 )
+
+internal fun isPrivateStemAudio(file: File, root: File): Boolean = try {
+    file.extension == "wav" && file.isFile &&
+        file.canonicalFile.toPath().startsWith(root.canonicalFile.toPath())
+} catch (_: IOException) {
+    false
+}
 
 internal class TransitionRunTracker {
     private var generation = 0L
@@ -234,6 +243,7 @@ class DualPlayerEngine @Inject constructor(
         private const val MAX_AUXILIARY_TIMELINE_ITEMS = 200
         private const val OFFLINE_LOOKUP_TIMEOUT_MS = 200L
         private const val INLINE_RESOLVE_TIMEOUT_MS = 200L
+        private const val STEM_PLAYBACK_INSTANCE = "com.pisces312.piscesplayer.stem_playback_instance"
         private val LOCAL_MEDIA_SCHEMES = setOf("content", "file", "android.resource", "piscesmidi")
         private val REMOTE_MEDIA_SCHEMES = setOf("http", "https", "navidrome", "jellyfin")
         private val CLOUD_PROXY_SCHEMES = setOf("navidrome", "jellyfin")
@@ -258,6 +268,42 @@ class DualPlayerEngine @Inject constructor(
     private var auxiliaryPlayerPresented = false
     private var preResolutionJob: Job? = null
     private var queueSnapshot: List<MediaItem> = emptyList()
+    private data class StemSelection(val original: MediaItem, val uri: Uri, val instance: Long) {
+        fun matches(item: MediaItem?) =
+            item != null && item.mediaId == original.mediaId && item.localConfiguration?.uri == uri
+
+        fun playbackItem(): MediaItem {
+            val metadata = original.mediaMetadata
+            val extras = Bundle(metadata.extras ?: Bundle.EMPTY)
+            extras.putLong(STEM_PLAYBACK_INSTANCE, instance)
+            return original.buildUpon()
+                .setUri(uri)
+                .setMimeType("audio/wav")
+                .setMediaMetadata(metadata.buildUpon().setExtras(extras).build())
+                .build()
+        }
+
+        fun restore(item: MediaItem): MediaItem {
+            val source = original.localConfiguration
+            val metadata = item.mediaMetadata
+            val extras = Bundle(metadata.extras ?: Bundle.EMPTY)
+            extras.remove(STEM_PLAYBACK_INSTANCE)
+            return item.buildUpon()
+                .setUri(source?.uri)
+                .setMimeType(source?.mimeType)
+                .setMediaMetadata(metadata.buildUpon().setExtras(extras).build())
+                .build()
+        }
+    }
+    private var stemSelection: StemSelection? = null
+    private var stemInstance = 0L
+    private val _activeStemUri = MutableStateFlow<Uri?>(null)
+    internal val activeStemUri: StateFlow<Uri?> = _activeStemUri.asStateFlow()
+    internal fun isStemActiveFor(songId: String): Boolean =
+        _activeStemUri.value != null && stemSelection?.original?.mediaId == songId
+
+    internal var isChangingStemSource = false
+        private set
     private var activeWindowStartIndex = 0
     private var activePlayerUsesWindowedQueue = false
     private var preparedWindowStartIndex = 0
@@ -464,6 +510,8 @@ class DualPlayerEngine @Inject constructor(
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             lastMediaItemTransitionAtMs = SystemClock.elapsedRealtime()
             cancelAudioOffloadFallback()
+            if (isChangingStemSource) return
+            restoreDepartedStem(mediaItem)
             
             if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
                 cancelNext()
@@ -495,7 +543,7 @@ class DualPlayerEngine @Inject constructor(
         }
 
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
-            if (transitionRunning) return
+            if (transitionRunning || isChangingStemSource) return
             if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED &&
                 preserveQueueSnapshotOnNextPlaylistChange
             ) {
@@ -611,6 +659,103 @@ class DualPlayerEngine @Inject constructor(
             return playerA
         }
 
+    internal fun selectStem(songId: String, stemUri: Uri?): Boolean {
+        if (!::playerA.isInitialized || isReleased) return false
+        val current = playerA.currentMediaItem ?: return false
+        if (current.mediaId != songId) return false
+        // The presented auxiliary item can already be audible and visible during overlap.
+        if (auxiliaryPlayerPresented) return false
+        val original = originalQueueItem(current)
+        val active = stemSelection?.takeIf { it.matches(current) }
+        if (active?.uri == stemUri) return true
+
+        val selection = stemUri?.let { uri ->
+            val path = uri.path?.takeIf { uri.scheme == "file" } ?: return false
+            if (!isPrivateStemAudio(File(path), File(context.noBackupFilesDir, "stems"))) return false
+            StemSelection(original, uri, ++stemInstance)
+        }
+        val replacement = selection?.playbackItem() ?: original
+
+        cancelNext()
+        replaceActiveStemItem(replacement, selection)
+        return true
+    }
+
+    internal fun originalQueueItem(item: MediaItem): MediaItem =
+        stemSelection?.takeIf { it.matches(item) }?.restore(item) ?: item
+
+    internal fun isStemSourceTransition(previous: MediaItem?, current: MediaItem?): Boolean {
+        if (previous == null || current == null || previous.mediaId != current.mediaId) return false
+        // MediaController may strip localConfiguration when delivering the item.
+        val from = previous.mediaMetadata.extras?.getLong(STEM_PLAYBACK_INSTANCE) ?: 0L
+        val to = current.mediaMetadata.extras?.getLong(STEM_PLAYBACK_INSTANCE) ?: 0L
+        return from != to
+    }
+
+    internal fun recoverFromStemError(item: MediaItem?): Boolean {
+        if (stemSelection?.matches(item) != true) return false
+        return selectStem(checkNotNull(item).mediaId, null)
+    }
+
+    private fun replaceActiveStemItem(replacement: MediaItem, selection: StemSelection?) {
+        val index = playerA.currentMediaItemIndex
+        val position = playerA.currentPosition.coerceAtLeast(0L)
+        val playWhenReady = playerA.playWhenReady
+        val needsPrepare = playerA.playbackState == Player.STATE_IDLE
+        val shuffleOrder = playerA.shuffleOrder
+        val queue = List(playerA.mediaItemCount) { slot ->
+            if (slot == index) replacement else originalQueueItem(playerA.getMediaItemAt(slot))
+        }
+        stemSelection = selection
+        _activeStemUri.value = selection?.uri
+        isChangingStemSource = true
+        try {
+            lastSeekAtMs = SystemClock.elapsedRealtime()
+            // Selecting the position as part of the edit avoids an intermediate Media3
+            // transition to the next shuffled item when the old source is replaced.
+            playerA.setMediaItems(queue, index, position)
+            playerA.setShuffleOrder(shuffleOrder)
+            if (needsPrepare) playerA.prepare()
+            playerA.playWhenReady = playWhenReady
+        } finally {
+            isChangingStemSource = false
+        }
+    }
+
+    private fun restoreDepartedStem(current: MediaItem?) {
+        val selection = stemSelection ?: return
+        if (selection.matches(current)) return
+        _activeStemUri.value = null
+        val owner = playerA
+        // Post the restoration so that the real transition and its listeners run first.
+        scope.launch {
+            if (owner !== playerA || stemSelection !== selection || isReleased) return@launch
+            val slot = (0 until owner.mediaItemCount).firstOrNull {
+                selection.matches(owner.getMediaItemAt(it))
+            }
+            if (slot == null) {
+                clearStemSelection()
+            } else if (slot == owner.currentMediaItemIndex) {
+                replaceActiveStemItem(selection.restore(owner.getMediaItemAt(slot)), null)
+            } else {
+                val shuffleOrder = owner.shuffleOrder
+                isChangingStemSource = true
+                try {
+                    owner.replaceMediaItem(slot, selection.restore(owner.getMediaItemAt(slot)))
+                    owner.setShuffleOrder(shuffleOrder)
+                } finally {
+                    isChangingStemSource = false
+                    clearStemSelection()
+                }
+            }
+        }
+    }
+
+    private fun clearStemSelection() {
+        stemSelection = null
+        _activeStemUri.value = null
+    }
+
     internal fun pauseForMetronome() {
         if (!isReleased && ::playerA.isInitialized) {
             isFocusLossPause = false
@@ -701,6 +846,7 @@ class DualPlayerEngine @Inject constructor(
 
         _activeAudioSessionId.value = playerA.audioSessionId
         isReleased = false
+        clearStemSelection()
         queueSnapshot = emptyList()
         activeWindowStartIndex = 0
         activePlayerUsesWindowedQueue = false
@@ -838,6 +984,9 @@ class DualPlayerEngine @Inject constructor(
 
     private fun rebuildPlayersPreservingMasterState(logMessage: String) {
         val state = capturePlayerRebuildState()
+        if (stemSelection?.matches(state.mediaItems.getOrNull(state.currentIndex)) != true) {
+            clearStemSelection()
+        }
         cancelTransitionForPlayerRebuild()
         cancelAudioOffloadFallback()
 
@@ -903,7 +1052,7 @@ class DualPlayerEngine @Inject constructor(
             minimumValue = 0,
             maximumValue = (mediaItemCount - 1).coerceAtLeast(0)
         )
-        val positionMs = if (useAuxiliaryPlayer) {
+        val positionMs = if (useAuxiliaryPlayer || stemSelection?.matches(sourcePlayer.currentMediaItem) == true) {
             sourcePlayer.currentPosition.coerceAtLeast(0L)
         } else {
             sourcePlayer.currentPosition.takeIf { it > 5_000L } ?: 0L
@@ -1232,7 +1381,13 @@ class DualPlayerEngine @Inject constructor(
             else -> currentAbsoluteIndex + 1
         }
 
-        val targetItem = snapshot.getOrNull(targetIndex) ?: return null
+        val targetItem = if (repeatMode == Player.REPEAT_MODE_ONE &&
+            stemSelection?.matches(currentMediaItem) == true
+        ) {
+            currentMediaItem
+        } else {
+            snapshot.getOrNull(targetIndex) ?: return null
+        }
         return TransitionTarget(
             mediaItem = targetItem,
             absoluteIndex = targetIndex,
@@ -1492,6 +1647,7 @@ class DualPlayerEngine @Inject constructor(
 
         playerA = incomingPlayer
         playerB = outgoingPlayer
+        if (stemSelection?.matches(playerA.currentMediaItem) != true) clearStemSelection()
         activeWindowStartIndex = preparedWindowStartIndex
         activePlayerUsesWindowedQueue = preparedPlayerUsesWindowedQueue
         auxiliaryPlayerPresented = false
@@ -1534,7 +1690,7 @@ class DualPlayerEngine @Inject constructor(
 
         val items = ArrayList<MediaItem>(count)
         for (i in 0 until count) {
-            items.add(playerA.getMediaItemAt(i))
+            items.add(originalQueueItem(playerA.getMediaItemAt(i)))
         }
 
         queueSnapshot = items
@@ -1623,6 +1779,7 @@ class DualPlayerEngine @Inject constructor(
         }
         playerB?.release()
         playerB = null
+        clearStemSelection()
         queueSnapshot = emptyList()
         onPlayerSwappedListeners.clear()
         onTransitionDisplayPlayerListeners.clear()

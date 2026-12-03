@@ -51,8 +51,15 @@ class SongInfoBottomSheetViewModel @Inject constructor(
     private val favoritesDao: FavoritesDao,
     private val musicRepository: MusicRepository,
     private val metadataMatchStateHolder: MetadataMatchStateHolder,
+    internal val stemSeparation: com.pisces312.piscesplayer.data.stems.StemSeparation,
+    private val stemPlayer: com.pisces312.piscesplayer.data.service.player.DualPlayerEngine,
     @ApplicationContext private val appContext: Context,
 ) : ViewModel() {
+
+    internal suspend fun removeStems(song: Song): Boolean {
+        if (stemPlayer.isStemActiveFor(song.id) && !stemPlayer.selectStem(song.id, null)) return false
+        return stemSeparation.remove(song)
+    }
 
     data class SongLocationInfo(
         val label: String,

@@ -6,12 +6,21 @@
 package com.pisces312.piscesplayer.data.rhythm
 
 import android.content.Context
+import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
+import java.io.OutputStream
+import java.nio.ByteOrder
+import kotlin.math.roundToInt
+
+internal data class RhythmPcmFile(val file: File, val sampleRate: Int, val channels: Int) {
+    val frames: Long get() = file.length() / (channels * 2)
+}
 
 /**
  * Progressive-fill state of a streaming decode ([RhythmPcmDecoder.decodeStreaming]).
@@ -183,6 +192,38 @@ object RhythmPcmDecoder {
     ): RhythmPcmAudio {
         checkCancellation()
         if (isMidi(uri, mimeType)) return decodeMidi(context, uri)
+        val output = ByteArrayOutputStream()
+        val (rate, channels) = decodeAudio(context, uri, output, pcm16 = false, checkCancellation)
+        val bytes = output.toByteArray()
+        if (bytes.isEmpty()) throw DecodeException("Audio decode produced no data")
+        return RhythmPcmAudio(bytes, rate, channels).downmixToStereo(checkCancellation)
+    }
+
+    internal fun decodeToFile(
+        context: Context,
+        uri: Uri,
+        mimeType: String?,
+        outputFile: File,
+        checkCancellation: () -> Unit,
+    ): RhythmPcmFile {
+        require(!isMidi(uri, mimeType))
+        val (rate, channels) = outputFile.outputStream().buffered().use { output ->
+            decodeAudio(context, uri, output, pcm16 = true, checkCancellation)
+        }
+        if (channels <= 0 || rate <= 0 || outputFile.length() == 0L || outputFile.length() % (channels * 2) != 0L) {
+            throw DecodeException("Audio decode produced invalid PCM")
+        }
+        return RhythmPcmFile(outputFile, rate, channels)
+    }
+
+    private fun decodeAudio(
+        context: Context,
+        uri: Uri,
+        output: OutputStream,
+        pcm16: Boolean,
+        checkCancellation: () -> Unit,
+    ): Pair<Int, Int> {
+        checkCancellation()
         val extractor = MediaExtractor()
         try {
             extractor.setDataSource(context, uri, null)
@@ -206,9 +247,14 @@ object RhythmPcmDecoder {
             extractor.selectTrack(trackIndex)
             val mime = audioFormat.getString(MediaFormat.KEY_MIME)!!
             val decoder = MediaCodec.createDecoderByType(mime)
-            decoder.configure(audioFormat, null, null, 0)
-            decoder.start()
-            return drain(decoder, extractor, checkCancellation)
+            try {
+                if (pcm16) audioFormat.setInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
+                decoder.configure(audioFormat, null, null, 0)
+                decoder.start()
+                return drain(decoder, extractor, output, pcm16, checkCancellation)
+            } finally {
+                decoder.release()
+            }
         } finally {
             extractor.release()
         }
@@ -292,14 +338,18 @@ object RhythmPcmDecoder {
     private fun drain(
         decoder: MediaCodec,
         extractor: MediaExtractor,
+        output: OutputStream,
+        pcm16: Boolean,
         checkCancellation: () -> Unit,
-    ): RhythmPcmAudio {
-        val out = ByteArrayOutputStream()
+    ): Pair<Int, Int> {
+        val chunk = ByteArray(16_384)
         val info = MediaCodec.BufferInfo()
         var inputDone = false
         var outputDone = false
         var sampleRate = 44100
         var channels = 2
+        var encoding = AudioFormat.ENCODING_PCM_16BIT
+        var emitted = false
         try {
             while (!outputDone) {
                 checkCancellation()
@@ -322,27 +372,52 @@ object RhythmPcmDecoder {
                     outIndex >= 0 -> {
                         val buffer = decoder.getOutputBuffer(outIndex)!!
                         if (info.size > 0) {
-                            val chunk = ByteArray(info.size)
                             buffer.position(info.offset)
-                            buffer.get(chunk)
-                            out.write(chunk)
+                            buffer.limit(info.offset + info.size)
+                            if (pcm16 && encoding == AudioFormat.ENCODING_PCM_FLOAT) {
+                                buffer.order(ByteOrder.LITTLE_ENDIAN)
+                                var size = 0
+                                while (buffer.remaining() >= 4) {
+                                    val sample = (buffer.float.coerceIn(-1f, 1f) * 32768f).roundToInt().coerceIn(-32768, 32767)
+                                    chunk[size++] = sample.toByte()
+                                    chunk[size++] = (sample shr 8).toByte()
+                                    if (size == chunk.size) {
+                                        output.write(chunk)
+                                        size = 0
+                                    }
+                                }
+                                output.write(chunk, 0, size)
+                            } else {
+                                while (buffer.hasRemaining()) {
+                                    val count = minOf(buffer.remaining(), chunk.size)
+                                    buffer.get(chunk, 0, count)
+                                    output.write(chunk, 0, count)
+                                }
+                            }
+                            emitted = true
                         }
                         decoder.releaseOutputBuffer(outIndex, false)
                         if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) outputDone = true
                     }
                     outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                         val decoded = decoder.outputFormat
-                        sampleRate = decoded.getInteger(MediaFormat.KEY_SAMPLE_RATE)
-                        channels = decoded.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                        val newRate = decoded.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                        val newChannels = decoded.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                        if (pcm16 && emitted && (newRate != sampleRate || newChannels != channels)) {
+                            throw DecodeException("The audio format changed during decode")
+                        }
+                        sampleRate = newRate
+                        channels = newChannels
+                        encoding = decoded.getInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
+                        if (pcm16 && encoding != AudioFormat.ENCODING_PCM_16BIT && encoding != AudioFormat.ENCODING_PCM_FLOAT) {
+                            throw DecodeException("Unsupported decoded PCM encoding: $encoding")
+                        }
                     }
                 }
             }
         } finally {
             decoder.stop()
-            decoder.release()
         }
-        val bytes = out.toByteArray()
-        if (bytes.isEmpty()) throw DecodeException("Audio decode produced no data")
-        return RhythmPcmAudio(bytes, sampleRate, channels).downmixToStereo(checkCancellation)
+        return sampleRate to channels
     }
 }

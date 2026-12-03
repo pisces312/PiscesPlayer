@@ -221,6 +221,7 @@ class PlayerViewModelTest {
             mockAlbumArtThemeDao,
             mockSyncManager,
             mockDualPlayerEngine,
+            mockk(relaxed = true),
             mockAppShortcutManager,
             mockListeningStatsTracker,
             mockSimilarRadioSession,

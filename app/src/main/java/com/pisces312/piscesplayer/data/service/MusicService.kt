@@ -1183,6 +1183,7 @@ class MusicService : MediaSessionService() {
         }
 
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+            if (engine.isChangingStemSource) return
             // Source timeline updates (for example, a newly prepared next item) do not change
             // the queue metadata persisted here. Rebuilding hundreds of items for those updates
             // puts the same work back on the next/previous transition hot path.
@@ -1237,6 +1238,7 @@ class MusicService : MediaSessionService() {
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            if (engine.isChangingStemSource) return
             AdvancedPerformanceDiagnostics.recordEventIfEnabled(
                 type = AdvancedPerformanceDiagnostics.EventTypes.PLAYBACK,
                 name = "media_item_transition",
@@ -1303,6 +1305,7 @@ class MusicService : MediaSessionService() {
                     "message" to (error.message ?: error.javaClass.simpleName)
                 )
             }
+            if (engine.recoverFromStemError(player.currentMediaItem)) return
             if (player.hasNextMediaItem() && consecutivePlaybackErrors < maxConsecutivePlaybackErrors) {
                 consecutivePlaybackErrors++
                 player.seekToNextMediaItem()
@@ -1540,7 +1543,8 @@ class MusicService : MediaSessionService() {
         mediaItems: List<MediaItem>,
     ): List<PlaybackQueueItemSnapshot> {
         val snapshotItems = ArrayList<PlaybackQueueItemSnapshot>(mediaItems.size)
-        for (mediaItem in mediaItems) {
+        for (candidate in mediaItems) {
+            val mediaItem = engine.originalQueueItem(candidate)
             val metadata = mediaItem.mediaMetadata
             val playerUri = mediaItem.localConfiguration?.uri?.toString()
             val originalContentUri = metadata.extras
