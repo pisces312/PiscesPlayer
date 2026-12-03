@@ -76,3 +76,5 @@
     public static int d(...);
     public static int i(...);
 }
+# ONNX Runtime's native bridge looks up Java classes and members by name.
+-keep class ai.onnxruntime.** { *; }

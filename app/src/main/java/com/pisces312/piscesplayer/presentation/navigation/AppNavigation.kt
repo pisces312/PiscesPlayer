@@ -84,6 +84,7 @@ import com.pisces312.piscesplayer.presentation.screens.ClassicalBrowseScreen
 import com.pisces312.piscesplayer.presentation.screens.ClassicalComposerDetailScreen
 import com.pisces312.piscesplayer.presentation.screens.ClassicalWorkDetailScreen
 import com.pisces312.piscesplayer.presentation.rhythm.RhythmGameScreen
+import com.pisces312.piscesplayer.presentation.rhythm.GameBenchmarkScreen
 import com.pisces312.piscesplayer.presentation.rhythm.RhythmQuickGameScreen
 import com.pisces312.piscesplayer.presentation.rhythm.RhythmRecordScreen
 import com.pisces312.piscesplayer.presentation.rhythm.RhythmSetupScreen
@@ -794,7 +795,15 @@ fun AppNavigation(
                         onOpenMusicQuiz = {
                             navController.navigateSafely(Screen.MusicQuiz.route)
                         },
+                        onOpenGameBenchmark = {
+                            navController.navigateSafely(Screen.GameBenchmark.route)
+                        },
                     )
+                }
+            }
+            composable(Screen.GameBenchmark.route) {
+                ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {
+                    GameBenchmarkScreen(onBack = { navController.popBackStack() })
                 }
             }
             // Music learning is the 5th root tab (classical entry + future ear training /

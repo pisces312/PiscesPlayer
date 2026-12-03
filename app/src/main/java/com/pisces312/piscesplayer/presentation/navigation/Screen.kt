@@ -123,6 +123,8 @@ sealed class Screen(val route: String) {
 
     object RhythmSongPicker : Screen("rhythm_song_picker")
 
+    object GameBenchmark : Screen("game_benchmark")
+
     object RhythmSetup : Screen("rhythm_setup/{songId}") {
         fun createRoute(songId: String) = "rhythm_setup/${Uri.encode(songId)}"
     }

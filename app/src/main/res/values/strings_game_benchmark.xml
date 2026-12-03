@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_benchmark_title">GAME transcription test</string>
+    <string name="game_benchmark_subtitle">Extract melody notes from an offline vocal WAV</string>
+    <string name="game_benchmark_input">Select the GAME 1.0.3 small model folder and a 44.1 kHz mono or stereo WAV (float32 or PCM16, up to 10 minutes).</string>
+    <string name="game_benchmark_pick_models">Select model folder</string>
+    <string name="game_benchmark_pick_wav">Select vocal WAV</string>
+    <string name="game_benchmark_origin">Clip start in original song (ms)</string>
+    <string name="game_benchmark_back">Back</string>
+    <string name="game_benchmark_run">Run transcription</string>
+    <string name="game_benchmark_retry">Retry transcription</string>
+    <string name="game_benchmark_importing">Reading model files…</string>
+    <string name="game_benchmark_reading">Reading audio…</string>
+    <string name="game_benchmark_loading">Loading CPU sessions…</string>
+    <string name="game_benchmark_inferring">Analyzing windows (%1$d/%2$d)</string>
+    <string name="game_benchmark_cancel">Cancel</string>
+    <string name="game_benchmark_cancelling">Cancelling…</string>
+    <string name="game_benchmark_error">Operation failed\n%1$s</string>
+    <string name="game_benchmark_result">%1$d notes\nSession load %2$d ms · Inference %3$d ms\nTotal %4$d ms · Sampled peak PSS %5$d KiB</string>
+    <string name="game_benchmark_export">Export JSON report</string>
+    <string name="game_benchmark_saved">Report saved</string>
+</resources>

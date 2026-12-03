@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_benchmark_title">GAME 转谱验证</string>
+    <string name="game_benchmark_subtitle">从本地人声 WAV 提取旋律音符</string>
+    <string name="game_benchmark_input">选择 GAME 1.0.3 small 模型文件夹和 44.1 kHz 单声道或立体声 WAV（float32 或 PCM16，最长 10 分钟）。</string>
+    <string name="game_benchmark_pick_models">选择模型文件夹</string>
+    <string name="game_benchmark_pick_wav">选择人声 WAV</string>
+    <string name="game_benchmark_origin">片段在原曲中的起点（毫秒）</string>
+    <string name="game_benchmark_back">返回</string>
+    <string name="game_benchmark_run">开始转谱</string>
+    <string name="game_benchmark_retry">重试转谱</string>
+    <string name="game_benchmark_importing">正在读取模型文件…</string>
+    <string name="game_benchmark_reading">正在读取音频…</string>
+    <string name="game_benchmark_loading">正在加载 CPU 会话…</string>
+    <string name="game_benchmark_inferring">正在分析窗口（%1$d/%2$d）</string>
+    <string name="game_benchmark_cancel">取消</string>
+    <string name="game_benchmark_cancelling">正在取消…</string>
+    <string name="game_benchmark_error">操作失败\n%1$s</string>
+    <string name="game_benchmark_result">%1$d 个音符\n会话加载 %2$d 毫秒 · 推理 %3$d 毫秒\n总耗时 %4$d 毫秒 · 采样峰值 PSS %5$d KiB</string>
+    <string name="game_benchmark_export">导出 JSON 报告</string>
+    <string name="game_benchmark_saved">报告已保存</string>
+</resources>
