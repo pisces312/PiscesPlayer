@@ -43,6 +43,12 @@ internal class MetronomeViewModel @Inject constructor(
         if (persist) persistBpm()
     }
 
+    fun playBpm(bpm: Int) {
+        if (mutableBpm.value == null) return
+        setBpm(bpm)
+        if (phase.value == MetronomeEngine.Phase.STOPPED) startPlayback()
+    }
+
     fun tap(nowNanos: Long) {
         if (mutableBpm.value == null) return
         taps.tap(nowNanos)?.let { result ->
@@ -59,13 +65,18 @@ internal class MetronomeViewModel @Inject constructor(
     fun togglePlayback() {
         val value = mutableBpm.value ?: return
         if (phase.value == MetronomeEngine.Phase.STOPPED) {
-            try {
-                MetronomeService.start(context, value)
-            } catch (error: IllegalStateException) {
-                Timber.w(error, "Metronome foreground service start rejected")
-                engine.reportFailure()
-            }
+            engine.setTempo(value)
+            startPlayback()
         } else engine.stop()
+    }
+
+    private fun startPlayback() {
+        try {
+            MetronomeService.start(context)
+        } catch (error: IllegalStateException) {
+            Timber.w(error, "Metronome foreground service start rejected")
+            engine.reportFailure()
+        }
     }
 
     fun saveBpm(onResult: (Boolean) -> Unit) {

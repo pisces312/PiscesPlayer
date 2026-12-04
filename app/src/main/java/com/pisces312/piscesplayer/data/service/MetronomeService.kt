@@ -20,7 +20,6 @@ import com.pisces312.piscesplayer.MainActivity
 import com.pisces312.piscesplayer.MainActivityIntentContract
 import com.pisces312.piscesplayer.R
 import com.pisces312.piscesplayer.data.metronome.MetronomeEngine
-import com.pisces312.piscesplayer.data.metronome.TempoPreset
 import com.pisces312.piscesplayer.data.noise.SoundscapeEngine
 import com.pisces312.piscesplayer.data.service.player.DualPlayerEngine
 import dagger.Lazy
@@ -64,17 +63,14 @@ class MetronomeService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_START -> if (!hosting) startPlayback(
-                intent.getIntExtra(EXTRA_BPM, TempoPreset.DEFAULT_BPM)
-                    .coerceIn(TempoPreset.MIN_BPM, TempoPreset.MAX_BPM),
-            )
+            ACTION_START -> if (!hosting) startPlayback()
             ACTION_STOP -> stopPlayback()
             else -> if (!hosting) stopSelf(startId)
         }
         return START_NOT_STICKY
     }
 
-    private fun startPlayback(bpm: Int) {
+    private fun startPlayback() {
         try {
             ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(),
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
@@ -112,7 +108,7 @@ class MetronomeService : Service() {
         ContextCompat.registerReceiver(this, noisy,
             IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), ContextCompat.RECEIVER_NOT_EXPORTED)
         receiverRegistered = true
-        engine.start(bpm)
+        engine.start()
         scope.launch {
             engine.phase.first { it == MetronomeEngine.Phase.STOPPED }
             stopPlayback()
@@ -162,11 +158,10 @@ class MetronomeService : Service() {
         private const val NOTIFICATION_ID = 7112
         private const val ACTION_START = "com.pisces312.piscesplayer.metronome.START"
         private const val ACTION_STOP = "com.pisces312.piscesplayer.metronome.STOP"
-        private const val EXTRA_BPM = "bpm"
 
-        fun start(context: Context, bpm: Int) {
+        fun start(context: Context) {
             ContextCompat.startForegroundService(context,
-                Intent(context, MetronomeService::class.java).setAction(ACTION_START).putExtra(EXTRA_BPM, bpm))
+                Intent(context, MetronomeService::class.java).setAction(ACTION_START))
         }
     }
 }

@@ -39,14 +39,14 @@ class MetronomeEngine @Inject constructor() {
 
     internal fun reportFailure() { mutableFailure.tryEmit(Unit) }
 
-    internal fun start(bpm: Int) = synchronized(lock) {
+    internal fun start() = synchronized(lock) {
         if (mutablePhase.value != Phase.STOPPED) return@synchronized
-        tempo = Tempo(bpm, null)
+        tempo = Tempo(tempo.bpm, null)
         startSession()
     }
 
     internal fun setTempo(bpm: Int, anchorNanos: Long? = null) = synchronized(lock) {
-        if (mutablePhase.value != Phase.STOPPED) tempo = Tempo(bpm, anchorNanos)
+        tempo = Tempo(bpm, anchorNanos)
     }
 
     internal fun suspendPlayback() = synchronized(lock) {

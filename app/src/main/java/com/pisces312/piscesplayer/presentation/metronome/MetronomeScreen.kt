@@ -186,7 +186,7 @@ internal fun MetronomeScreen(
                 if (page == 0) {
                     TempoCards(presets, columns = 2, key = { it.name }, onReorder = viewModel::reorderPresets) { entry, drag, interaction, dragging ->
                         TempoCard(
-                            onClick = { viewModel.setBpm(entry.bpm) },
+                            onClick = { viewModel.playBpm(entry.bpm) },
                             modifier = Modifier.fillMaxWidth(),
                             dragModifier = drag,
                             interactionSource = interaction,
@@ -215,7 +215,7 @@ internal fun MetronomeScreen(
                     TempoCards(saved, columns = 1, key = { it }, onReorder = viewModel::reorderSaved) { speed, drag, interaction, dragging ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             TempoCard(
-                                onClick = { viewModel.setBpm(speed) },
+                                onClick = { viewModel.playBpm(speed) },
                                 modifier = Modifier.weight(1f),
                                 dragModifier = drag,
                                 interactionSource = interaction,
