@@ -99,8 +99,9 @@ class HomePlacementTest {
         assertEquals(HomePlacement(row = 2, column = 0), placements.getValue("default_game_rhythm"))
         assertEquals(HomePlacement(row = 2, column = 1), placements.getValue("default_game_quiz"))
         assertEquals(HomePlacement(row = 3, column = 0), placements.getValue("default_game_karaoke"))
+        assertEquals(HomeCardSize.S_1x1, DefaultHomeLayout.single { it.type == HomeCardType.GAME_KARAOKE }.size)
+        assertEquals(HomePlacement(row = 3, column = 1), placements.getValue("default_streaming"))
         assertEquals(HomePlacement(row = 4, column = 0), placements.getValue("default_soundscape"))
-        assertEquals(HomePlacement(row = 4, column = 1), placements.getValue("default_streaming"))
         assertEquals(HomePlacement(row = 5, column = 0), placements.getValue("default_daily_mix"))
     }
 

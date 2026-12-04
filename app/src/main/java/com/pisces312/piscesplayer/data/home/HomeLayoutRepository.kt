@@ -26,8 +26,9 @@ class HomeLayoutRepository @Inject constructor(
 ) {
 
     private object Keys {
-        val HOME_CARDS = stringPreferencesKey("home_cards_v4")
-        val PREVIOUS_HOME_CARDS = stringPreferencesKey("home_cards_v3")
+        val HOME_CARDS = stringPreferencesKey("home_cards_v5")
+        val HOME_CARDS_V4 = stringPreferencesKey("home_cards_v4")
+        val HOME_CARDS_V3 = stringPreferencesKey("home_cards_v3")
     }
 
     private val cardListSerializer = ListSerializer(HomeCard.serializer())
@@ -35,10 +36,12 @@ class HomeLayoutRepository @Inject constructor(
     /** Emits the stored layout, or [DefaultHomeLayout] when unset or unreadable. */
     val cardsFlow: Flow<List<HomeCard>> = dataStore.data.map { preferences ->
         val current = preferences[Keys.HOME_CARDS]
-        val raw = current ?: preferences[Keys.PREVIOUS_HOME_CARDS] ?: return@map DefaultHomeLayout
+        val v4 = preferences[Keys.HOME_CARDS_V4]
+        val raw = current ?: v4 ?: preferences[Keys.HOME_CARDS_V3] ?: return@map DefaultHomeLayout
         runCatching {
             val cards = json.decodeFromString(cardListSerializer, raw)
-            if (current == null && cards == V3DefaultHomeLayout) DefaultHomeLayout else cards
+            val oldDefault = if (v4 != null) V4DefaultHomeLayout else V3DefaultHomeLayout
+            if (current == null && cards == oldDefault) DefaultHomeLayout else cards
         }.getOrElse {
             Timber.tag(TAG).w(it, "Failed to decode home layout; falling back to default")
             DefaultHomeLayout

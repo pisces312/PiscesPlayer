@@ -679,8 +679,7 @@ fun HomeScreen(
         ) {
             HomeAddSheet(
                 paddingValues = PaddingValues(),
-                isTypePresent = homeLayoutViewModel::isTypePresent,
-                isPlaylistPresent = homeLayoutViewModel::isPlaylistPresent,
+                cards = cards,
                 playlists = userPlaylists,
                 onAddType = { type ->
                     homeLayoutViewModel.addCard(type, HomeCardCatalog.forType(type).defaultSize)

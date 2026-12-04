@@ -63,10 +63,10 @@ class HomeLayoutViewModel @Inject constructor(
     }
 
     /** True when a feature card of this type is already on the grid (fixed types cannot repeat). */
-    fun isTypePresent(type: HomeCardType): Boolean = _cards.value.any { it.type == type }
+    private fun isTypePresent(type: HomeCardType): Boolean = _cards.value.any { it.type == type }
 
     /** True when a card for this exact playlist is already on the grid (playlists de-dupe by id). */
-    fun isPlaylistPresent(playlistId: String): Boolean =
+    private fun isPlaylistPresent(playlistId: String): Boolean =
         _cards.value.any { it.type == HomeCardType.PLAYLIST && it.targetId == playlistId }
 
     /** Adds a feature card; no-op if that type is already present (plan §11 decision 1). */

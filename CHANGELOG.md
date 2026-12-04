@@ -20,12 +20,13 @@ PixelPlayerOSS; versions up to and including 0.4.3 were published under the upst
   metronome pauses music; stopping it does not resume music automatically.
 
 ### Changed
-- The default Home grid places Karaoke directly below Rhythm Game. Customized Home layouts
-  keep their saved cards and order. The Music Games tab hides the experimental GAME
-  transcription test.
+- The default Home grid pairs a compact Karaoke card with Cloud Streaming below Rhythm Game.
+  Customized Home layouts keep their saved cards and order. The Music Games tab hides the
+  experimental GAME transcription test.
 - Rhythm Game streamlines Quick Play and improves chart derivation and difficulty for slow songs.
 
 ### Fixed
+- The Home card picker immediately marks newly added cards as added.
 - Rhythm Game playback timing and audio output calibration are more accurate.
 
 ## [1.0.8] - 2026-11-27

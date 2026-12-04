@@ -71,7 +71,7 @@ enum class HomeCardCatalog(
         type = HomeCardType.GAME_KARAOKE,
         nameRes = R.string.karaoke_title,
         subtitleRes = R.string.karaoke_hub_subtitle,
-        defaultSize = HomeCardSize.W_2x1,
+        defaultSize = HomeCardSize.S_1x1,
         icon = HomeCardIcon.VectorIcon(Icons.Rounded.Mic),
     ),
     SOUNDSCAPE(

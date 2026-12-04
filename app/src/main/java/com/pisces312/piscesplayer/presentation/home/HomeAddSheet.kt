@@ -31,9 +31,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pisces312.piscesplayer.R
+import com.pisces312.piscesplayer.data.home.HomeCard
 import com.pisces312.piscesplayer.data.home.HomeCardType
 import com.pisces312.piscesplayer.data.model.Playlist
 import com.pisces312.piscesplayer.presentation.components.MiniPlayerHeight
+import kotlinx.collections.immutable.ImmutableList
 
 /**
  * 「添加卡片」bottom sheet (plan §5.3): grouped feature-card catalog on top, the
@@ -44,8 +46,7 @@ import com.pisces312.piscesplayer.presentation.components.MiniPlayerHeight
 @Composable
 fun HomeAddSheet(
     paddingValues: PaddingValues,
-    isTypePresent: (HomeCardType) -> Boolean,
-    isPlaylistPresent: (String) -> Boolean,
+    cards: ImmutableList<HomeCard>,
     playlists: List<Playlist>,
     onAddType: (HomeCardType) -> Unit,
     onAddPlaylist: (Playlist) -> Unit,
@@ -121,7 +122,7 @@ fun HomeAddSheet(
                     )
                 }
                 items(group.members, key = { "add_${it.type}" }) { spec ->
-                    val added = isTypePresent(spec.type)
+                    val added = cards.any { it.type == spec.type }
                     HomeAddRow(
                         title = stringResource(spec.nameRes),
                         subtitle = spec.subtitleRes?.let { stringResource(it) },
@@ -150,7 +151,7 @@ fun HomeAddSheet(
                 )
             }
             items(playlists, key = { "add_pl_${it.id}" }) { playlist ->
-                val added = isPlaylistPresent(playlist.id)
+                val added = cards.any { it.type == HomeCardType.PLAYLIST && it.targetId == playlist.id }
                 HomeAddRow(
                     title = playlist.name,
                     subtitle = stringResource(
