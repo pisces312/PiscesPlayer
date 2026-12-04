@@ -43,7 +43,7 @@ PiscesPlayer — Android 音乐播放器（100% Kotlin，Jetpack Compose + Mater
 
 ### 构建命令差异
 
-- **PC**：`.\build-release.bat`（正式签名及验签）；裸跑 `assembleRelease` 仅用于本地验证，可能生成未签名 APK。
+- **PC**：`.\build-release.bat` 签名并验证单个 ARM64 测试包，GitHub 发版用 `.\build-release.bat -GitHubApks`。裸跑 `assembleRelease` 可能生成未签名 APK。
 - **手机**：`source ~/.bashrc && ./gradlew :app:assembleRelease` —— DSH 对话里执行命令的是**非交互 shell，
   不读 `.bashrc`**，必须先 source（终端 App 里则已自动生效）。
 - daemon JVM 两套环境都钉 **JDK 25**（`gradle/gradle-daemon-jvm.properties`，故意不带 foojay 下载链接，
@@ -162,7 +162,7 @@ Codeup `my-projects`，远端 `git@codeup.aliyun.com:63f6dbf33c5c77b98fc5cfd1/my
   脚本自带断言：白鱼像素零变化、圆内色差 ≥ 80。
 - **默认构建 `release`，仅按需构建 `debug` 排查**。debug 的 R8 只裁剪、不混淆、不优化，保留栈符号和日志（`app/proguard-debug.pro`）；release 崩溃用**对应那次构建**的 `app/build/outputs/mapping/release/mapping.txt` 还原，同版本号不代表映射相同。
 - **机上测试**用 debug（保持默认 `testBuildType`）并加 `'-Ppixelplayer.enableDebugMinify=false'`：否则 R8 可能裁剪独立测试 APK 直接调用的成员。`SyncWorkerTest` 另有已知的 MockK inline/JVMTI 加载问题，不是构建配置问题。只编译机上测试，不等于跑过手势。
-- **本地默认 ABI 为 `arm64-v8a`**。APK 命名为 `piscesplayer-<abi>-<APP_VERSION_NAME>-<buildtype>.apk`，由 `app/build.gradle.kts` 设置；关闭 `pixelplayer.enableAbiSplits` 生成 `universal`，会覆盖同目录的 arm64 产物。
+- **日常构建只打 `arm64-v8a`**。GitHub 发版只打 `arm64-v8a` 和 `armeabi-v7a`，每个 ABI 一个 APK。直接调用 Gradle 时用 `-Ppixelplayer.publishArmSplits=true`。APK 命名为 `piscesplayer-<abi>-<APP_VERSION_NAME>-<buildtype>.apk`，由 `app/build.gradle.kts` 设置。
 - **不自动做冒烟测试**：除非用户要求，或改动涉及启动链路/崩溃且用户要求复现或确认。手工验证使用签名 release；`pixel6` 的 Google x86_64 镜像可翻译 arm64，无须改打 universal，冷启动会更慢。模拟器只做冒烟，目视验收由用户真机完成。
 
 ## 签名与发布（自用 fork）
@@ -171,7 +171,7 @@ Codeup `my-projects`，远端 `git@codeup.aliyun.com:63f6dbf33c5c77b98fc5cfd1/my
 - **Windows 交付用 `build-release.bat`**：进程缺变量时从 `HKCU:\Environment` 补齐，仍缺则在构建前退出；成功后自动验签。手机先 `source ~/.bashrc`。长驻终端未必继承新变量；手动注入变量与 Gradle 调用必须放在同一个进程中。裸跑 `assembleRelease` 可能静默产出未签名 APK。
 - **交付前验签**：`apksigner verify --print-certs -v <apk>` 必须显示 `Verifies`、v2 为 `true`、`CN=pisces312`（v1 为 `false` 正常）；用 `aapt2 dump badging` 核对包名、版本号、版本码及 ABI。工具在两端 Android SDK 的 `build-tools/37.0.0/` 下。
 - **debug 签名两端统一**：AGP 默认读取 `~/.android/debug.keystore`；使用私有仓库 `keys/engine/debug.keystore` 的同一把 debug key，才能跨机覆盖安装。旧引擎 key 留档于 `keys/engine/debug-cde0-legacy.keystore`；旧签名包换 key 时要卸载重装。不改构建配置。
-- **发布是单独操作**：`main` → 更新版本和 fork 的 changelog → tag `v<X.Y.Z>` → 签名构建和验签 → `gh release create`。版本名不加 `-pisces.N`；版本码沿用项目现有序列。
+- **发布是单独操作**：`main` → 更新版本和 fork 的 changelog → 构建、验签并测试发布 APK → tag `v<X.Y.Z>` → `gh release create`。有截图的发布说明放在 `docs/releases/`，截图放在 `docs/images/`。版本名不加 `-pisces.N`；版本码沿用项目现有序列。
 - **无 CI**：合并上游时保持 workflows 删除。日后若新增 CI，只建 lint / 单测入口，不负责签名或发布；本地发布不用加 `[skip ci]`。
 
 ## 新增一个设置开关（必读，缺一不可）

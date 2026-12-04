@@ -265,6 +265,10 @@ val enableAbiSplits = providers.gradleProperty("pixelplayer.enableAbiSplits")
     .getOrElse("true")
     .toBoolean()
 
+val publishArmSplits = providers.gradleProperty("pixelplayer.publishArmSplits")
+    .getOrElse("false")
+    .toBoolean()
+
 val enableComposeCompilerReports = providers.gradleProperty("pixelplayer.enableComposeCompilerReports")
     .getOrElse("false")
     .toBoolean()
@@ -459,6 +463,7 @@ android {
             reset()
             if (enableAbiSplits) {
                 include("arm64-v8a")
+                if (publishArmSplits) include("armeabi-v7a")
                 isUniversalApk = false
             }
         }

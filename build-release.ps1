@@ -8,7 +8,7 @@
 # script therefore falls back to reading the registry directly; if a variable
 # is missing there too, it prints setup guidance and skips the build entirely.
 #
-# Usage:  .\build-release.bat        (or)  powershell -File .\build-release.ps1
+# Usage:  .\build-release.bat [-GitHubApks]
 #
 # Note: keep this file ASCII/English. The previous version had Chinese strings
 # and required a UTF-8 BOM so Windows PowerShell 5.1 would not mis-decode it;
@@ -19,6 +19,8 @@
 # (`.\build-release.bat | ...` deadlocks: gradle writes to stdout and stderr
 # at the same time and PS 5.1 drains them sequentially). Redirect to a file
 # instead if a log is needed.
+
+param([switch]$GitHubApks)
 
 $ErrorActionPreference = 'Stop'
 
@@ -55,17 +57,23 @@ if ($loadedFromRegistry.Count -gt 0) {
 }
 Write-Host '[build-release] Signing variables present; building the signed release...'
 
-& $PSScriptRoot\gradlew.bat :app:assembleRelease
+$gradleArgs = @(':app:assembleRelease')
+if ($GitHubApks) {
+    $gradleArgs += '-Ppixelplayer.enableAbiSplits=true', '-Ppixelplayer.publishArmSplits=true'
+}
+& $PSScriptRoot\gradlew.bat @gradleArgs
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-# Same resolve-then-index pattern as the apksigner lookup below: piping
-# Get-ChildItem into Select-Object -First 1 under $ErrorActionPreference='Stop'
-# can hang on the pipeline's early-exit path.
-$apks = @(Get-ChildItem "$PSScriptRoot\app\build\outputs\apk\release\*.apk" -ErrorAction SilentlyContinue)
-$apk = if ($apks.Count -gt 0) { $apks[0] } else { $null }
-if (-not $apk) {
-    Write-Host '[build-release] Build succeeded but no APK artifact was found.' -ForegroundColor Red
-    exit 1
+$apkDirectory = Join-Path $PSScriptRoot 'app\build\outputs\apk\release'
+$metadata = Get-Content -Raw -LiteralPath (Join-Path $apkDirectory 'output-metadata.json') | ConvertFrom-Json
+if (-not $metadata.elements) {
+    throw '[build-release] Gradle did not list any release APKs.'
+}
+if ($GitHubApks) {
+    $abis = @($metadata.elements.filters | Where-Object { $_.filterType -eq 'ABI' } | ForEach-Object { $_.value })
+    if ($metadata.elements.Count -ne 2 -or (Compare-Object @('arm64-v8a', 'armeabi-v7a') $abis)) {
+        throw '[build-release] Expected exactly the arm64-v8a and armeabi-v7a GitHub APKs.'
+    }
 }
 
 # Build success != signed. The only trustworthy check is apksigner.
@@ -79,16 +87,14 @@ $apksigners = @(
 )
 $apksigner = if ($apksigners.Count -gt 0) { $apksigners[0] } else { $null }
 if (-not $apksigner) {
-    Write-Host "[build-release] apksigner not found under $sdkRoot\build-tools\*; please verify the signature manually." -ForegroundColor Yellow
-    exit 0
+    throw "[build-release] apksigner not found under $sdkRoot\build-tools\*."
 }
 
-& $apksigner.FullName verify --print-certs -v $apk.FullName
-if ($LASTEXITCODE -ne 0) {
-    Write-Host ''
-    Write-Host "[build-release] Build finished but signature verification FAILED: $($apk.Name) is unsigned or invalid. Do NOT ship it." -ForegroundColor Red
-    exit 1
+foreach ($element in $metadata.elements) {
+    $apk = Get-Item -LiteralPath (Join-Path $apkDirectory $element.outputFile)
+    & $apksigner.FullName verify --print-certs -v $apk.FullName
+    if ($LASTEXITCODE -ne 0) {
+        throw "Signature verification failed for $($apk.Name)."
+    }
+    Write-Host "[build-release] Done: $($apk.Name) is signed and verified." -ForegroundColor Green
 }
-
-Write-Host ''
-Write-Host "[build-release] Done: $($apk.Name) is signed and verified." -ForegroundColor Green

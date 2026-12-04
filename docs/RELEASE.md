@@ -25,18 +25,21 @@ For every public release:
 
 Run these before tagging:
 
-```sh
-JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew :app:compileDebugKotlin
-JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew :app:lintDebug
-JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew :app:testDebugUnitTest
-JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew :app:assembleRelease -Ppixelplayer.enableAbiSplits=false -Ppixelplayer.disableReleaseSigning=true
+```shell
+./gradlew :app:compileDebugKotlin :app:lintDebug :app:testDebugUnitTest
 ```
 
-For split APK artifacts, use:
+Set `JAVA_HOME` to the repository's JDK 25 before building. The regular signed test build
+(`build-release.bat` on Windows) produces one `arm64-v8a` APK. Build both publication APKs
+with `build-release.bat -GitHubApks` on Windows. With signing variables already loaded on Linux, run:
 
-```sh
-JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew :app:assembleRelease -Ppixelplayer.enableAbiSplits=true
+```shell
+./gradlew :app:assembleRelease -Ppixelplayer.publishArmSplits=true
 ```
+
+GitHub releases ship one `arm64-v8a` APK and one `armeabi-v7a` APK. Verify both packages,
+including the declared ABI, package name, version, and v2 signing certificate. Run
+`gradlew --stop` after the final Gradle task.
 
 ## Signing
 
@@ -94,7 +97,10 @@ package name and signing key match the running app.
 2. Create a tag: `git tag v<APP_VERSION_NAME>`.
 3. Push the tag: `git push origin v<APP_VERSION_NAME>`.
 4. Create a GitHub release from the tag.
-5. Attach APK artifacts named `piscesplayer-<abi>-<APP_VERSION_NAME>-release.apk` and paste the changelog section.
+5. Attach both ARM APKs named `piscesplayer-<abi>-<APP_VERSION_NAME>-release.apk`. If the
+   release has screenshots, put the notes in `docs/releases/<APP_VERSION_NAME>.md` and the
+   screenshots in `docs/images/`. Use tag-pinned image URLs in the notes, and pass the notes
+   file with `gh release create --notes-file`. Otherwise use the changelog section.
 
 ## F-Droid Metadata
 
