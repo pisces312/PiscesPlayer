@@ -1,6 +1,7 @@
 package com.pisces312.piscesplayer.data.karaoke
 
 import android.annotation.SuppressLint
+import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.AudioTimestamp
@@ -14,8 +15,10 @@ import kotlin.math.abs
 
 private const val ALIGNMENT_WINDOW_NANOS = 400_000_000L
 
-internal class KaraokeCapture(clock: KaraokePlaybackClock) {
-    @Volatile var clocks = KaraokeClockSamples(clock)
+internal class UnsupportedKaraokeInput : IOException("Input route is unavailable for synchronized recording")
+
+internal class KaraokeCapture {
+    @Volatile var outputClock: KaraokePlaybackClock? = null
     @Volatile var isAligning = true
     val end = AtomicReference<End?>(null)
 
@@ -37,6 +40,7 @@ internal fun captureKaraokeVoice(
     output: File,
     capture: KaraokeCapture,
     checkCancellation: () -> Unit,
+    onMicrophoneStarted: () -> Unit = {},
     onStarted: () -> Unit,
 ): KaraokeVoice {
     val frameCount = STEM_SAMPLE_RATE / 50
@@ -69,25 +73,33 @@ internal fun captureKaraokeVoice(
             check(capture.end.get() == null) { "Recording was stopped before it started" }
             recorder.startRecording()
             check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "Microphone failed to start" }
+            onMicrophoneStarted()
             val deadline = System.nanoTime() + 1_000_000_000L
             while (capture.end.get() == null) {
                 checkCancellation()
                 val blockStarted = System.nanoTime()
                 val count = recorder.read(micSamples, 0, micSamples.size, AudioRecord.READ_BLOCKING)
-                val device = recorder.routedDevice?.id
+                val device = recorder.routedDevice
                 if (count < 0 || recorder.activeRecordingConfiguration?.isClientSilenced == true ||
-                    (route != null && device != route)
+                    (route != null && device?.id != route)
                 ) {
                     capture.stop(interrupted = true, timeNanos = blockStarted)
                     break
                 }
-                route = device ?: route
+                if (route == null && device != null) {
+                    when (device.type) {
+                        AudioDeviceInfo.TYPE_BUILTIN_MIC, AudioDeviceInfo.TYPE_WIRED_HEADSET,
+                        AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_HEADSET,
+                        AudioDeviceInfo.TYPE_USB_ACCESSORY -> route = device.id
+                        else -> throw UnsupportedKaraokeInput()
+                    }
+                }
                 val observedAt = System.nanoTime()
+                if (route == null && observedAt >= deadline) throw UnsupportedKaraokeInput()
                 if (startNanos == null) {
-                    val latestClock = capture.clocks.latest
                     if (recorder.getTimestamp(timestamp, AudioTimestamp.TIMEBASE_MONOTONIC) == AudioRecord.SUCCESS &&
                         timestamp.framePosition > 0 && timestamp.nanoTime > 0 &&
-                        abs(timestamp.nanoTime - latestClock.timeNanos) < 150_000_000L
+                        abs(timestamp.nanoTime - observedAt) < 150_000_000L
                     ) {
                         startNanos = karaokeCaptureStart(timestamp.nanoTime, timestamp.framePosition)
                         alignmentDeadline = observedAt + ALIGNMENT_WINDOW_NANOS
@@ -95,22 +107,22 @@ internal fun captureKaraokeVoice(
                         throw IOException("No synchronized microphone timestamp")
                     }
                 }
-                if (clock == null && observedAt >= alignmentDeadline) {
-                    val samples = capture.clocks
-                    check(samples.hasAdvanced) { "No advancing playback clock" }
-                    clock = samples.best
-                    capture.isAligning = false
-                    onStarted()
+                if (clock == null && route != null && observedAt >= alignmentDeadline) {
+                    clock = capture.outputClock
+                    check(clock != null || observedAt < deadline) { "No advancing playback clock" }
+                    if (clock != null) {
+                        capture.isAligning = false
+                        onStarted()
+                    }
                 }
                 for (index in 0 until count) putSample(bytes, index * 2, micSamples[index].toInt())
                 stream.write(bytes, 0, count * 2)
                 frames += count
             }
         }
-        val samples = capture.clocks
-        val anchor = clock ?: samples.best.takeIf { samples.hasAdvanced }
+        if (route == null) throw UnsupportedKaraokeInput()
         return KaraokeVoice(
-            checkNotNull(anchor) { "No advancing playback clock" },
+            checkNotNull(capture.outputClock) { "No advancing playback clock" },
             checkNotNull(startNanos) { "No aligned microphone frames" },
             frames,
         )

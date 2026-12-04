@@ -118,7 +118,8 @@ fun UnifiedPlayerSheetV2(
     collapsedStateHorizontalPadding: Dp = 12.dp,
     navController: NavHostController,
     hideMiniPlayer: Boolean = false,
-    isNavBarHidden: Boolean = false
+    isNavBarHidden: Boolean = false,
+    suppressPlayerSheet: Boolean = false,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -450,7 +451,7 @@ fun UnifiedPlayerSheetV2(
     )
 
     PlayerSheetPredictiveBackHandler(
-        enabled = canHandlePlayerBack,
+        enabled = canHandlePlayerBack && !suppressPlayerSheet,
         playerViewModel = playerViewModel,
         sheetCollapsedTargetY = sheetCollapsedTargetY,
         sheetExpandedTargetY = sheetExpandedTargetY,
@@ -485,7 +486,8 @@ fun UnifiedPlayerSheetV2(
     }
     // Update underlying callbacks in the same composition commit as the sheet handlers. A Flow
     // handoff would leave folder back disabled until LibraryScreen's next recomposition.
-    val isPlayerSheetHandlingBack = canHandlePlayerBack || (isQueueVisible && !internalIsKeyboardVisible)
+    val isPlayerSheetHandlingBack = !suppressPlayerSheet &&
+        (canHandlePlayerBack || (isQueueVisible && !internalIsKeyboardVisible))
     SideEffect {
         playerViewModel.playerSheetBackCoordinator.updatePlayerSheetHandlingBack(isPlayerSheetHandlingBack)
     }
@@ -564,7 +566,7 @@ fun UnifiedPlayerSheetV2(
         onDraggingPlayerAreaChange = sheetBackAndDragState.onDraggingPlayerAreaChange
     )
 
-    if (!actuallyShowSheetContent) return
+    if (suppressPlayerSheet || !actuallyShowSheetContent) return
 
     val playerSheetSemanticsDescription = remember(
         currentSheetContentState,
@@ -705,6 +707,12 @@ fun UnifiedPlayerSheetV2(
                             },
                             onOpenRhythmGame = {
                                 rhythmQuickSong = infrequentPlayerState.currentSong
+                            },
+                            onOpenKaraoke = { song ->
+                                val startMs = playerViewModel.karaokeSongPosition(song.id)
+                                if (navController.navigateSafely(Screen.KaraokeStage.createRoute(song.id, startMs, fromPlayer = true))) {
+                                    playerViewModel.collapsePlayerSheet()
+                                }
                             },
                             onSongTitleClick = {
                                 sheetModalOverlayController.updateSelectedSongForInfo(

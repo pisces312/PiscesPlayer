@@ -103,6 +103,7 @@ import androidx.media3.session.SessionToken
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.pisces312.piscesplayer.presentation.karaoke.KaraokeStageBackground
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.rememberMultiplePermissionsState
 import com.google.common.util.concurrent.ListenableFuture
@@ -400,9 +401,15 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val navController = rememberNavController()
+            val navEntry by navController.currentBackStackEntryAsState()
+            val karaokeSystemBarBackground = KaraokeStageBackground.takeIf {
+                navEntry?.destination?.route == Screen.KaraokeStage.route
+            }
             PiscesPlayerTheme(
                 darkTheme = useDarkTheme,
-                colorSchemePairOverride = appWideNowPlayingScheme
+                colorSchemePairOverride = appWideNowPlayingScheme,
+                systemBarBackground = karaokeSystemBarBackground,
             ) {
                 var contentVisible by remember { mutableStateOf(false) }
                 val contentAlpha by animateFloatAsState(
@@ -439,7 +446,7 @@ class MainActivity : ComponentActivity() {
                                 SetupScreen(onSetupComplete = {
                                 })
                             } else {
-                                MainAppContent(playerViewModel, mainViewModel, isTemporarySession)
+                                MainAppContent(playerViewModel, mainViewModel, isTemporarySession, navController)
                             }
                         }
                     }
@@ -603,9 +610,9 @@ class MainActivity : ComponentActivity() {
     private fun MainAppContent(
         playerViewModel: PlayerViewModel,
         mainViewModel: MainViewModel,
-        isTemporarySession: Boolean
+        isTemporarySession: Boolean,
+        navController: NavHostController,
     ) = traceSection("MainActivity.MainAppContent") {
-        val navController = rememberNavController()
         val isSyncing by mainViewModel.isSyncing.collectAsStateWithLifecycle()
         val hasCompletedInitialSync by mainViewModel.hasCompletedInitialSync.collectAsStateWithLifecycle()
         val syncProgress by mainViewModel.syncProgress.collectAsStateWithLifecycle()
@@ -751,6 +758,7 @@ class MainActivity : ComponentActivity() {
         }
         val navBackStackEntry by navController.currentBackStackEntryAsState()
         val currentRoute = navBackStackEntry?.destination?.route
+        val isKaraokeStage = currentRoute == Screen.KaraokeStage.route
         var isSearchBarActive by remember { mutableStateOf(false) }
         val windowSizeClass = currentWindowAdaptiveInfo().windowSizeClass
         val useNavigationRail =
@@ -790,6 +798,8 @@ class MainActivity : ComponentActivity() {
                 Screen.RhythmGame.route,
                 Screen.RhythmQuick.route,
                 Screen.RhythmRecord.route,
+                Screen.KaraokePicker.route,
+                Screen.KaraokeStage.route,
                 Screen.Updates.route,
                 Screen.ClassicalBrowse.route,
                 Screen.ClassicalComposer.route,
@@ -1065,6 +1075,8 @@ class MainActivity : ComponentActivity() {
                                 Screen.RhythmGame.route,
                                 Screen.RhythmQuick.route,
                                 Screen.RhythmRecord.route,
+                                Screen.KaraokePicker.route,
+                                Screen.KaraokeStage.route,
                                 Screen.MusicQuiz.route,
                                 // 入梦 is its own mixer: starting it stops music, so a mini
                                 // player there would be a dead control.
@@ -1112,7 +1124,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         androidx.compose.animation.AnimatedVisibility(
-                            visible = isExpandedOrExpanding,
+                            visible = isExpandedOrExpanding && !isKaraokeStage,
                             enter = fadeIn(animationSpec = tween(durationMillis = 350)),
                             exit = fadeOut(animationSpec = tween(durationMillis = 350)),
                             modifier = Modifier.fillMaxSize()
@@ -1140,7 +1152,8 @@ class MainActivity : ComponentActivity() {
                             hideMiniPlayer = shouldHideMiniPlayer,
                             containerHeight = containerHeight,
                             navController = navController,
-                            isNavBarHidden = isNavBarEffectivelyHidden
+                            isNavBarHidden = isNavBarEffectivelyHidden,
+                            suppressPlayerSheet = isKaraokeStage,
                         )
 
                         val dismissUndoBarSlice by remember {
@@ -1161,7 +1174,7 @@ class MainActivity : ComponentActivity() {
                         }
 
                         androidx.compose.animation.AnimatedVisibility(
-                            visible = dismissUndoBarSlice.isVisible,
+                            visible = dismissUndoBarSlice.isVisible && !isKaraokeStage,
                             enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
                             exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
                             modifier = Modifier
@@ -1180,7 +1193,7 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
-                        if (isTemporarySession) {
+                        if (isTemporarySession && !isKaraokeStage) {
                             // Sits above the mini player so it covers neither the navigation bar
                             // (where Settings lives) nor the now-playing controls.
                             TemporarySessionBanner(

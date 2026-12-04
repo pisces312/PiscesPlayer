@@ -1,5 +1,9 @@
 package com.pisces312.piscesplayer.utils
 
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+
 import com.pisces312.piscesplayer.data.model.Lyrics
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -7,6 +11,28 @@ import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+internal suspend fun validateLyricsImport(
+    context: Context,
+    uri: Uri,
+): LyricsImportValidationResult = withContext(Dispatchers.IO) {
+    val resolver = context.contentResolver
+    var fileName = ""
+    var fileSize: Long? = null
+    resolver.query(uri, null, null, null, null)?.use { cursor ->
+        val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+        val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+        if (cursor.moveToFirst()) {
+            if (nameIndex != -1) fileName = cursor.getString(nameIndex).orEmpty()
+            if (sizeIndex != -1 && !cursor.isNull(sizeIndex)) fileSize = cursor.getLong(sizeIndex)
+        }
+    }
+    resolver.openInputStream(uri)?.use { stream ->
+        LyricsImportSecurity.validateImportedLyricsFile(fileName, resolver.getType(uri), stream, fileSize)
+    } ?: LyricsImportValidationResult.Invalid(LyricsImportFailureReason.EMPTY_CONTENT)
+}
 
 data class ValidatedLyricsImport(
     val sanitizedContent: String,

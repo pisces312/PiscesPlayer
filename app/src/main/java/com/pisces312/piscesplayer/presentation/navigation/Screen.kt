@@ -95,6 +95,13 @@ sealed class Screen(val route: String) {
     }
 
     object MusicGameHub : Screen("music_games")
+    object KaraokePicker : Screen("karaoke_picker")
+    object KaraokeStage : Screen("karaoke_stage?songId={songId}&startMs={startMs}&fromPlayer={fromPlayer}") {
+        fun createRoute(songId: String, startMs: Long = 0, fromPlayer: Boolean = false) =
+            "karaoke_stage?songId=${Uri.encode(songId)}&startMs=${startMs.coerceAtLeast(0)}&fromPlayer=$fromPlayer"
+
+        const val draftRoute = "karaoke_stage"
+    }
 
     /** 「音乐学习」第五个 root tab：古典熏陶入口 + 练耳/节拍器等学习功能。 */
     object MusicLearning : Screen("music_learning")

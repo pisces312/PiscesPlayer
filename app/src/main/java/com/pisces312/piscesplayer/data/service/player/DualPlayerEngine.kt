@@ -765,13 +765,30 @@ class DualPlayerEngine @Inject constructor(
     }
 
     internal fun pauseForMetronome() {
+        pauseForExclusivePlayback(keepPresentedTrack = false)
+    }
+
+    internal fun pauseForKaraoke() {
+        pauseForExclusivePlayback(keepPresentedTrack = true)
+    }
+
+    private fun pauseForExclusivePlayback(keepPresentedTrack: Boolean) {
         if (!isReleased && ::playerA.isInitialized) {
             isFocusLossPause = false
             if (playerA.playWhenReady) playerA.pause()
             playerB?.pause()
-            // An overlap can still be awaiting the next track. Cancel it before it
-            // can resume either player or advance the queue while music is paused.
-            if (transitionRunning) cancelNext()
+            val incoming = playerB
+            if (keepPresentedTrack && incoming != null &&
+                shouldUsePresentedAuxiliaryForPlayerRebuild(transitionRunning, auxiliaryPlayerPresented, incoming.mediaItemCount)
+            ) {
+                invalidateActiveTransition()
+                promoteIncomingPlayer(playerA, incoming)
+                lastTransitionFinishedAtMs = SystemClock.elapsedRealtime()
+                onTransitionFinishedListeners.forEach { it() }
+            } else if (transitionRunning) {
+                cancelNext()
+            }
+            if (keepPresentedTrack) abandonAudioFocus()
         }
     }
 
@@ -1646,6 +1663,10 @@ class DualPlayerEngine @Inject constructor(
             delay(stepMs)
         }
 
+        promoteIncomingPlayer(outgoingPlayer, incomingPlayer)
+    }
+
+    private fun promoteIncomingPlayer(outgoingPlayer: ExoPlayer, incomingPlayer: ExoPlayer) {
         outgoingPlayer.volume = 0f
         incomingPlayer.volume = incomingTrackReplayGainVolume ?: 1f
         incomingTrackReplayGainVolume = null

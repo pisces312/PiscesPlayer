@@ -263,8 +263,6 @@ fun LyricsSheet(
     highlightZoneFraction: Float = 0.08f,
     highlightOffsetDp: Dp = 32.dp,
     autoscrollAnimationSpec: AnimationSpec<Float>? = null,
-    karaokeControls: (@Composable () -> Unit)? = null,
-    lockSeeking: Boolean = false,
     autoSearchMissingLyrics: Boolean = true,
 ) {
     var backProgress by remember { mutableFloatStateOf(1f) }
@@ -365,9 +363,7 @@ fun LyricsSheet(
 
     val view = LocalView.current
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    val keepDisplayOn = keepScreenOn || karaokeControls != null
-
-    DisposableEffect(keepScreenOn, keepDisplayOn, lifecycleOwner, view) {
+    DisposableEffect(keepScreenOn, lifecycleOwner, view) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP && keepScreenOn) {
                 keepScreenOn = false
@@ -379,7 +375,7 @@ fun LyricsSheet(
             }
         }
 
-        view.keepScreenOn = keepDisplayOn
+        view.keepScreenOn = keepScreenOn
 
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
@@ -499,7 +495,7 @@ fun LyricsSheet(
                 onDismiss = {
                     showFetchLyricsDialog = false
                     onDismissLyricsSearch()
-                    if (karaokeControls == null && lyrics == null && !isLoadingLyrics) {
+                    if (lyrics == null && !isLoadingLyrics) {
                         onBackClick()
                     }
                 },
@@ -574,8 +570,7 @@ fun LyricsSheet(
                 translationY = lerp(0f, size.height * 0.08f, p)
             }
             .clip(RoundedCornerShape(32.dp))
-            .pointerInput(lockSeeking) {
-                if (lockSeeking) return@pointerInput
+            .pointerInput(Unit) {
                 // Horizontal-only detector so vertical lyric scrolling stays with LazyColumn.
                 detectHorizontalDragGestures(
                     onDragStart = {
@@ -706,13 +701,6 @@ fun LyricsSheet(
                                                 modifier = Modifier.width(100.dp)
                                             )
                                         }
-                                    } else if (karaokeControls != null) {
-                                        FilledTonalButton(
-                                            onClick = { showFetchLyricsDialog = true },
-                                            enabled = !lockSeeking,
-                                        ) {
-                                            Text(stringResource(R.string.karaoke_find_lyrics))
-                                        }
                                     }
                                 }
                             }
@@ -736,7 +724,7 @@ fun LyricsSheet(
                                 positionOverrideMs = previewSeekPositionMs,
                                 accentColor = lyricHighlightColor,
                                 textStyle = scaledTextStyle,
-                                onLineClick = if (lockSeeking) null else { syncedLine ->
+                                onLineClick = { syncedLine ->
                                     onSeekTo(
                                         resolveSeekPositionMs(
                                             lineTimeMs = syncedLine.time.toLong(),
@@ -927,11 +915,8 @@ fun LyricsSheet(
                         onSeekTo = onSeekTo,
                         onSeekPreviewChange = { previewSeekPositionMs = it },
                         isPlaying = isPlaying,
-                        seekEnabled = !lockSeeking,
                     )
                 }
-
-                karaokeControls?.invoke()
                 
                 Spacer(modifier = Modifier.height(16.dp))
 
@@ -1116,7 +1101,6 @@ private fun LyricsPlaybackSeekBar(
     onSeekTo: (Long) -> Unit,
     onSeekPreviewChange: (Long?) -> Unit,
     isPlaying: Boolean,
-    seekEnabled: Boolean,
     modifier: Modifier = Modifier
 ) {
     val playbackPosition by playbackPositionFlow.collectAsStateWithLifecycle()
@@ -1130,7 +1114,6 @@ private fun LyricsPlaybackSeekBar(
         onSeek = onSeekTo,
         onSeekPreview = onSeekPreviewChange,
         isPlaying = isPlaying,
-        enabled = seekEnabled,
         modifier = modifier
     )
 }
@@ -1837,7 +1820,7 @@ internal fun normalizeWordEndTime(
 }
 
 @Composable
-private fun rememberInterpolatedPlaybackPosition(
+internal fun rememberInterpolatedPlaybackPosition(
     sampledPositionMs: Long,
     isPlaying: Boolean,
     playbackSpeed: Float,

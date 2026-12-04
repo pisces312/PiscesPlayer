@@ -78,6 +78,8 @@ import com.pisces312.piscesplayer.presentation.musicquiz.MusicQuizScreen
 import com.pisces312.piscesplayer.presentation.screens.SleepSoundscapeScreen
 import com.pisces312.piscesplayer.presentation.metronome.MetronomeScreen
 import com.pisces312.piscesplayer.presentation.rhythm.MusicGameHubScreen
+import com.pisces312.piscesplayer.presentation.karaoke.KaraokePickerScreen
+import com.pisces312.piscesplayer.presentation.karaoke.KaraokeStageScreen
 import com.pisces312.piscesplayer.presentation.musiclearning.MusicLearningScreen
 import com.pisces312.piscesplayer.presentation.midilibrary.MidiLibraryScreen
 import com.pisces312.piscesplayer.presentation.screens.ClassicalBrowseScreen
@@ -795,8 +797,42 @@ fun AppNavigation(
                         onOpenMusicQuiz = {
                             navController.navigateSafely(Screen.MusicQuiz.route)
                         },
+                        onOpenKaraoke = {
+                            navController.navigateSafely(Screen.KaraokePicker.route)
+                        },
                         onOpenGameBenchmark = {
                             navController.navigateSafely(Screen.GameBenchmark.route)
+                        },
+                    )
+                }
+            }
+            composable(Screen.KaraokePicker.route) {
+                ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {
+                    KaraokePickerScreen(
+                        playerViewModel = playerViewModel,
+                        onBack = { navController.popBackStack() },
+                        onSong = { navController.navigateSafely(Screen.KaraokeStage.createRoute(it.id)) },
+                        onDraft = { navController.navigateSafely(Screen.KaraokeStage.draftRoute) },
+                    )
+                }
+            }
+            composable(
+                route = Screen.KaraokeStage.route,
+                arguments = listOf(
+                    navArgument("songId") { type = NavType.StringType; nullable = true; defaultValue = null },
+                    navArgument("startMs") { type = NavType.LongType; defaultValue = 0L },
+                    navArgument("fromPlayer") { type = NavType.BoolType; defaultValue = false },
+                ),
+            ) { entry ->
+                ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {
+                    KaraokeStageScreen(
+                        playerViewModel = playerViewModel,
+                        songId = entry.arguments?.getString("songId"),
+                        startMs = entry.arguments?.getLong("startMs") ?: 0L,
+                        onBack = {
+                            if (navController.popBackStack() && entry.arguments?.getBoolean("fromPlayer") == true) {
+                                playerViewModel.expandPlayerSheet()
+                            }
                         },
                     )
                 }

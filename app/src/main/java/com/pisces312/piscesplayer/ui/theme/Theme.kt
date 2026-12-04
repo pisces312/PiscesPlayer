@@ -112,6 +112,7 @@ val LightColorScheme = lightColorScheme(
 fun PiscesPlayerTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     colorSchemePairOverride: ColorSchemePair? = null,
+    systemBarBackground: Color? = null,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -130,10 +131,8 @@ fun PiscesPlayerTheme(
         else -> LightColorScheme
     }
 
-    PiscesPlayerStatusBarStyle(
-        color = finalColorScheme.background,
-        navigationColor = finalColorScheme.background
-    )
+    val barBackground = systemBarBackground ?: finalColorScheme.background
+    PiscesPlayerStatusBarStyle(color = barBackground, navigationColor = barBackground)
 
     CompositionLocalProvider(LocalPiscesPlayerDarkTheme provides darkTheme) {
         MaterialTheme(

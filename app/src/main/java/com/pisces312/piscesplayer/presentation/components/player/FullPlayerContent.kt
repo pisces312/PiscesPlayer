@@ -1,7 +1,6 @@
 package com.pisces312.piscesplayer.presentation.components.player
 
 import android.annotation.SuppressLint
-import android.content.Context
 import android.content.res.Configuration
 import android.net.Uri
 import com.pisces312.piscesplayer.data.model.Lyrics
@@ -138,13 +137,12 @@ import com.pisces312.piscesplayer.presentation.viewmodel.LyricsSearchUiState
 import com.pisces312.piscesplayer.presentation.viewmodel.PlayerSheetState
 import com.pisces312.piscesplayer.presentation.viewmodel.PlayerViewModel
 import com.pisces312.piscesplayer.ui.theme.RoundedSans
-import com.pisces312.piscesplayer.utils.LyricsImportFailureReason
+import com.pisces312.piscesplayer.utils.validateLyricsImport
 import com.pisces312.piscesplayer.utils.LyricsImportSecurity
 import com.pisces312.piscesplayer.utils.LyricsImportValidationResult
 import com.pisces312.piscesplayer.utils.ValidatedLyricsImport
 import com.pisces312.piscesplayer.utils.formatDuration
 import kotlinx.collections.immutable.ImmutableList
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
@@ -154,44 +152,12 @@ import com.pisces312.piscesplayer.presentation.components.WavySliderExpressive
 import com.pisces312.piscesplayer.presentation.components.ToggleSegmentButton
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.withContext
 import com.pisces312.piscesplayer.presentation.components.rememberModalSheetState
 
 private const val PREVIOUS_TRACK_RESTART_THRESHOLD_MS = 10_000L
 private const val SKIP_COMMAND_GUARD_MS = 96L
 
 private enum class SkipDirection { PREVIOUS, NEXT }
-
-private suspend fun validateLyricsImport(
-    context: Context,
-    uri: Uri
-): LyricsImportValidationResult = withContext(Dispatchers.IO) {
-    val contentResolver = context.contentResolver
-
-    var fileName = ""
-    var fileSize: Long? = null
-    contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-        val nameIndex = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-        val sizeIndex = cursor.getColumnIndex(android.provider.OpenableColumns.SIZE)
-        if (cursor.moveToFirst()) {
-            fileName = if (nameIndex != -1) cursor.getString(nameIndex) else ""
-            fileSize = if (sizeIndex != -1 && !cursor.isNull(sizeIndex)) {
-                cursor.getLong(sizeIndex)
-            } else {
-                null
-            }
-        }
-    }
-
-    contentResolver.openInputStream(uri)?.use { inputStream ->
-        LyricsImportSecurity.validateImportedLyricsFile(
-            fileName = fileName,
-            mimeType = contentResolver.getType(uri),
-            inputStream = inputStream,
-            reportedSizeBytes = fileSize
-        )
-    } ?: LyricsImportValidationResult.Invalid(LyricsImportFailureReason.EMPTY_CONTENT)
-}
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @SuppressLint("StateFlowValueCalledInComposition")
@@ -233,6 +199,7 @@ fun FullPlayerContent(
     onAskAiTranslateLyrics: () -> Unit,
     onOpenAiSettings: () -> Unit = {},
     onOpenRhythmGame: () -> Unit,
+    onOpenKaraoke: (Song) -> Unit,
     onSongTitleClick: () -> Unit,
     onQueueDragStart: () -> Unit,
     onQueueDrag: (Float) -> Unit,
@@ -241,7 +208,6 @@ fun FullPlayerContent(
     onRepeatToggle: () -> Unit,
     onFavoriteToggle: () -> Unit,
     onRatingSelected: (Int) -> Unit,
-    enableKaraoke: Boolean = true,
 ) {
     var retainedSong by remember { mutableStateOf(currentSong) }
     LaunchedEffect(currentSong?.id) {
@@ -289,19 +255,6 @@ fun FullPlayerContent(
                 .collectAsStateWithLifecycle(initialValue = null)
         }
     }
-    val karaokeSession = if (enableKaraoke) playerViewModel.karaoke else null
-    val karaoke = karaokeSession?.let {
-        rememberKaraokePlayerUi(
-            session = it,
-            separation = stemSeparation,
-            song = stemSong,
-            stems = stemState?.value,
-            expanded = currentSheetState == PlayerSheetState.EXPANDED,
-            notify = playerViewModel::sendToast,
-        )
-    }
-    val karaokeActive = karaoke?.active == true
-    val latestKaraokeActive by rememberUpdatedState(karaokeActive)
     val latestLyricsSongId by rememberUpdatedState(currentSong?.id?.toLongOrNull())
     var showStemSheet by remember(stemSong?.contentUriString) { mutableStateOf(false) }
     var stemSetupSong by rememberSaveable { mutableStateOf<Song?>(null) }
@@ -362,7 +315,7 @@ fun FullPlayerContent(
 
                         playerViewModel.importLyricsFromFile(targetSongId, validatedImport)
                         showFetchLyricsDialog = false
-                        if (!latestKaraokeActive) showLyricsSheet = true
+                        showLyricsSheet = true
                     } catch (e: Exception) {
                         Timber.e(e, "Error reading imported lyrics file")
                         playerViewModel.sendToast("Error reading file.")
@@ -670,7 +623,7 @@ fun FullPlayerContent(
             placeholderOnColor = placeholderOnColor,
             isLandscape = false,
             onLyricsClick = onLyricsClick,
-            onKaraokeClick = karaoke?.open ?: {},
+            onKaraokeClick = { currentSong?.let(onOpenKaraoke) },
             playerOnBaseColor = playerOnBaseColor,
             playerViewModel = playerViewModel,
             gradientEdgeColor = LocalMaterialTheme.current.primaryContainer,
@@ -696,7 +649,7 @@ fun FullPlayerContent(
             placeholderOnColor = placeholderOnColor,
             isLandscape = true,
             onLyricsClick = onLyricsClick,
-            onKaraokeClick = karaoke?.open ?: {},
+            onKaraokeClick = { currentSong?.let(onOpenKaraoke) },
             playerOnBaseColor = playerOnBaseColor,
             playerViewModel = playerViewModel,
             gradientEdgeColor = LocalMaterialTheme.current.primaryContainer,
@@ -1000,7 +953,7 @@ fun FullPlayerContent(
         }
     }
     AnimatedVisibility(
-        visible = showLyricsSheet || karaokeActive,
+        visible = showLyricsSheet,
         enter = slideInVertically(
             initialOffsetY = { it / 5 },
             animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
@@ -1015,7 +968,7 @@ fun FullPlayerContent(
             playbackPositionFlow = playerViewModel.currentPlaybackPosition,
             lyricsSearchUiState = lyricsSearchUiState,
             resetLyricsForCurrentSong = {
-                if (!karaokeActive) showLyricsSheet = false
+                showLyricsSheet = false
                 playerViewModel.resetLyricsForCurrentSong()
             },
             onSearchLyrics = { forcePick -> playerViewModel.fetchLyricsForCurrentSong(forcePick) },
@@ -1028,19 +981,15 @@ fun FullPlayerContent(
             lyricsTextStyle = MaterialTheme.typography.titleLarge,
             colorScheme = LocalMaterialTheme.current,
             onBackClick = {
-                if (latestKaraokeActive) karaokeSession?.exit()
                 showLyricsSheet = false
             },
             onSaveLyricsToFile = playerViewModel::saveLyricsToFile,
             onAskAiTranslate = onAskAiTranslateLyrics,
-            onSeekTo = { if (karaokeSession?.isCapturing != true) playerViewModel.seekTo(it) },
-            onPlayPause = {
-                if (karaokeSession?.isCapturing == true) karaokeSession.stopRecording(interrupted = true)
-                playerViewModel.playPause()
-            },
+            onSeekTo = { playerViewModel.seekTo(it) },
+            onPlayPause = { playerViewModel.playPause() },
             onNext = onNext,
             onPrev = onPrevious,
-            immersiveLyricsEnabled = immersiveLyricsEnabled && !karaokeActive,
+            immersiveLyricsEnabled = immersiveLyricsEnabled,
             immersiveLyricsTimeout = immersiveLyricsTimeout,
             isImmersiveTemporarilyDisabled = isImmersiveTemporarilyDisabled,
             onSetImmersiveTemporarilyDisabled = { playerViewModel.setImmersiveTemporarilyDisabled(it) },
@@ -1050,11 +999,7 @@ fun FullPlayerContent(
             onShuffleToggle = onShuffleToggle,
             onRepeatToggle = onRepeatToggle,
             onFavoriteToggle = onFavoriteToggle,
-            karaokeControls = if (karaokeActive) {
-                { KaraokeControls(karaoke, karaokeSession) }
-            } else null,
-            lockSeeking = karaokeActive && karaoke.locksSeeking,
-            autoSearchMissingLyrics = showLyricsSheet && !karaokeActive,
+            autoSearchMissingLyrics = showLyricsSheet,
         )
     }
 

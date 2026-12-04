@@ -26,7 +26,7 @@ Server credentials and preferences are stored locally. The app does not sell or 
 
 PiscesPlayer requests media/file permissions to scan and play local music, read artwork, edit metadata, and export/import user backups. It also declares `ACCESS_COARSE_LOCATION` for the optional device-location weather source described above (read only when the user requests that context, never in the background); `ACCESS_FINE_LOCATION` is declared with maxSdkVersion 30 for older Android builds only. Optional Navidrome/Subsonic and Jellyfin downloads are stored in the app's private files area for offline playback and are excluded from Android cloud backup and device transfer.
 
-Karaoke requests microphone permission when you choose to record. It records only during the foreground karaoke session and mixes the microphone audio and accompaniment on the device. The app keeps the draft in its private cache and writes the finished WAV to the folder you choose in Android's folder picker.
+Karaoke requests microphone permission when you choose to record. It records only during the foreground karaoke session and mixes the microphone audio and accompaniment on the device. The app retains one completed draft in its private storage, excluded from backups and device transfers. The draft remains available until you discard it or clear the app's data. A WAV or MP3 export is saved to the folder you choose in Android's folder picker.
 
 ## Crash Reports
 

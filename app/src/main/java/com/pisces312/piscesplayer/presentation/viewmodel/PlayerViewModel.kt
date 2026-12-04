@@ -48,6 +48,7 @@ import com.pisces312.piscesplayer.data.model.Artist
 import com.pisces312.piscesplayer.data.model.FolderSource
 import com.pisces312.piscesplayer.data.model.Genre
 import com.pisces312.piscesplayer.data.model.Lyrics
+import com.pisces312.piscesplayer.data.karaoke.KaraokeStageSession
 import com.pisces312.piscesplayer.data.model.LyricsSourcePreference
 import com.pisces312.piscesplayer.data.model.MixPick
 import com.pisces312.piscesplayer.data.model.SearchFilterType
@@ -311,9 +312,40 @@ class PlayerViewModel @Inject constructor(
     internal fun selectStem(songId: String, uri: Uri?): Boolean = dualPlayerEngine.selectStem(songId, uri)
 
     private val karaokeSession = lazy {
-        com.pisces312.piscesplayer.data.karaoke.KaraokeSession(context, dualPlayerEngine, viewModelScope, savedStateHandle)
+        KaraokeStageSession(context, viewModelScope, savedStateHandle, dualPlayerEngine::pauseForKaraoke)
     }
-    internal val karaoke get() = karaokeSession.value
+    internal val karaokeStage get() = karaokeSession.value
+
+    internal fun karaokeSongPosition(songId: String): Long =
+        if (stablePlayerState.value.currentSong?.id == songId) currentPlaybackPosition.value else 0L
+
+    internal suspend fun loadKaraokeLyrics(song: Song): Lyrics? =
+        musicRepository.getLyrics(song, lyricsSourcePreference.value)
+
+    internal fun karaokeLyricsOffset(songId: String): Flow<Int> =
+        userPreferencesRepository.getLyricsSyncOffsetFlow(songId)
+
+    internal fun setKaraokeLyricsOffset(songId: String, offsetMs: Int) {
+        if (stablePlayerState.value.currentSong?.id == songId) {
+            setLyricsSyncOffset(songId, offsetMs)
+        } else {
+            viewModelScope.launch { userPreferencesRepository.setLyricsSyncOffset(songId, offsetMs) }
+        }
+    }
+
+    internal fun fetchKaraokeLyrics(song: Song, forcePickResults: Boolean) {
+        lyricsStateHolder.fetchLyricsForSong(
+            song, forcePickResults, lyricsSourcePreference.value, writeAudioTags = false, contextHelper = context::getString,
+        )
+    }
+
+    internal fun acceptKaraokeLyrics(song: Song, result: LyricsSearchResult) {
+        lyricsStateHolder.acceptLyricsSearchResult(result, song, writeAudioTags = false)
+    }
+
+    internal fun importKaraokeLyrics(song: Song, validatedImport: ValidatedLyricsImport) {
+        song.id.toLongOrNull()?.let { lyricsStateHolder.importLyricsFromFile(it, validatedImport, song, writeAudioTags = false) }
+    }
 
     private val _playerUiState = MutableStateFlow(PlayerUiState())
     val playerUiState: StateFlow<PlayerUiState> = _playerUiState.asStateFlow()
@@ -4206,7 +4238,7 @@ class PlayerViewModel @Inject constructor(
 
 
     override fun onCleared() {
-        if (karaokeSession.isInitialized()) karaoke.close()
+        if (karaokeSession.isInitialized()) karaokeStage.leave()
         val controllerToRelease = mediaController
         mediaControllerPlaybackListener?.let { listener ->
             controllerToRelease?.removeListener(listener)

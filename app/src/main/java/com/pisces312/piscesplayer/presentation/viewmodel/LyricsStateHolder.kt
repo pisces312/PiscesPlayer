@@ -182,6 +182,7 @@ class LyricsStateHolder @Inject constructor(
         song: Song,
         forcePickResults: Boolean,
         sourcePreference: LyricsSourcePreference,
+        writeAudioTags: Boolean = true,
         contextHelper: (Int) -> String
     ) {
         loadingJob?.cancel()
@@ -246,7 +247,7 @@ class LyricsStateHolder @Inject constructor(
                 musicRepository.getLyricsFromRemote(song)
                     .onSuccess { (lyrics, rawLyrics) ->
                         _searchUiState.value = LyricsSearchUiState.Success(lyrics)
-                        val refreshedAlbumArtUri = persistLyricsToFileMetadataIfPossible(song, rawLyrics)
+                        val refreshedAlbumArtUri = if (writeAudioTags) persistLyricsToFileMetadataIfPossible(song, rawLyrics) else null
                         val updatedSong = song.withPersistedLyrics(rawLyrics, refreshedAlbumArtUri)
                         _songUpdates.emit(updatedSong to lyrics)
                     }
@@ -284,7 +285,7 @@ class LyricsStateHolder @Inject constructor(
     /**
      * Accept a search result.
      */
-    fun acceptLyricsSearchResult(result: LyricsSearchResult, currentSong: Song) {
+    fun acceptLyricsSearchResult(result: LyricsSearchResult, currentSong: Song, writeAudioTags: Boolean = true) {
         scope?.launch {
             _searchUiState.value = LyricsSearchUiState.Success(result.lyrics)
 
@@ -292,7 +293,7 @@ class LyricsStateHolder @Inject constructor(
                 musicRepository.updateLyrics(songId, result.rawLyrics)
             }
 
-            val refreshedAlbumArtUri = persistLyricsToFileMetadataIfPossible(currentSong, result.rawLyrics)
+            val refreshedAlbumArtUri = if (writeAudioTags) persistLyricsToFileMetadataIfPossible(currentSong, result.rawLyrics) else null
             val updatedSong = currentSong.withPersistedLyrics(result.rawLyrics, refreshedAlbumArtUri)
 
             _songUpdates.emit(updatedSong to result.lyrics)
@@ -302,7 +303,12 @@ class LyricsStateHolder @Inject constructor(
     /**
      * Import from file.
      */
-    fun importLyricsFromFile(songId: Long, validatedImport: ValidatedLyricsImport, currentSong: Song?) {
+    fun importLyricsFromFile(
+        songId: Long,
+        validatedImport: ValidatedLyricsImport,
+        currentSong: Song?,
+        writeAudioTags: Boolean = true,
+    ) {
         scope?.launch {
             val sanitizedContent = validatedImport.sanitizedContent
             val parsedLyrics = validatedImport.parsedLyrics
@@ -310,7 +316,7 @@ class LyricsStateHolder @Inject constructor(
             musicRepository.updateLyrics(songId, sanitizedContent)
 
             if (currentSong != null && currentSong.id.toLongOrNull() == songId) {
-                val refreshedAlbumArtUri = persistLyricsToFileMetadataIfPossible(currentSong, sanitizedContent)
+                val refreshedAlbumArtUri = if (writeAudioTags) persistLyricsToFileMetadataIfPossible(currentSong, sanitizedContent) else null
                 val updatedSong = currentSong.withPersistedLyrics(sanitizedContent, refreshedAlbumArtUri)
                 _songUpdates.emit(updatedSong to parsedLyrics.takeIf(::hasValidLyrics))
             }

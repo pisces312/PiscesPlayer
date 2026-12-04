@@ -14,6 +14,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Piano
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,6 +40,7 @@ fun MusicGameHubScreen(
     paddingValues: PaddingValues,
     onOpenRhythm: () -> Unit,
     onOpenMusicQuiz: () -> Unit,
+    onOpenKaraoke: () -> Unit,
     onOpenGameBenchmark: () -> Unit,
 ) {
     Scaffold(
@@ -58,6 +60,14 @@ fun MusicGameHubScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            item {
+                MusicGameCard(
+                    title = stringResource(R.string.karaoke_title),
+                    subtitle = stringResource(R.string.karaoke_hub_subtitle),
+                    icon = Icons.Rounded.Mic,
+                    onClick = onOpenKaraoke,
+                )
+            }
             item {
                 MusicGameCard(
                     title = stringResource(R.string.rhythm_setup_title),

@@ -51,8 +51,11 @@ the shipped files are plain trimmed recordings. Source snapshot:
 | `org.jellyfin.media3:media3-ffmpeg-decoder:1.9.0+1` | `libffmpegJNI.so` | `https://github.com/jellyfin/jellyfin-androidx-media` | Maven POM declares GPL-3.0 |
 | `io.github.kyant0:taglib:1.0.6` | `libtaglib.so` | `https://github.com/Kyant0/taglib` | Maven POM declares Apache-2.0 |
 | `androidx.graphics:graphics-shapes:1.1.0` | `libandroidx.graphics.path.so` | `https://android.googlesource.com/platform/frameworks/support` | Google Maven POM declares Apache-2.0 |
+| LAME 3.100 | `libmp3lame.so` | [LAME project](https://lame.sourceforge.io/) and [corresponding source archive](tools/karaoke-mp3/lame-3.100.tar.gz) | GNU Library General Public License v2 or later, reproduced in `app/src/main/assets/licenses/LAME-COPYING.txt` |
 
 The Jellyfin FFmpeg decoder bundled in the APK is GPL-3.0, consistent with PiscesPlayer's own source license (GPL-3.0-or-later).
+
+Karaoke MP3 export loads the PiscesPlayer JNI bridge `libkaraoke_mp3.so`, which dynamically links to LAME. See [the rebuild instructions](docs/DEPENDENCY_LICENSES.md#karaoke-mp3-encoder).
 
 ## JitPack Artifacts
 

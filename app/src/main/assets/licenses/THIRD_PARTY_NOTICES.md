@@ -31,5 +31,6 @@ Native runtime artifacts:
 | `org.jellyfin.media3:media3-ffmpeg-decoder:1.9.0+1` | `libffmpegJNI.so` | GPL-3.0, `https://github.com/jellyfin/jellyfin-androidx-media` |
 | `io.github.kyant0:taglib:1.0.6` | `libtaglib.so` | Apache-2.0, `https://github.com/Kyant0/taglib` |
 | `androidx.graphics:graphics-shapes:1.1.0` | `libandroidx.graphics.path.so` | Apache-2.0, AOSP/AndroidX source |
+| LAME 3.100 | `libmp3lame.so` | GNU Library General Public License v2 or later, see `LAME-COPYING.txt`. The source archive and rebuild script are in `tools/karaoke-mp3` in the PiscesPlayer source repository. |
 
 See `THIRD_PARTY_NOTICES.md` in the source repository for the fuller dependency review notes.

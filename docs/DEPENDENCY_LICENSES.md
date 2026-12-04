@@ -23,6 +23,16 @@ These are the dependencies most likely to trigger manual review because they shi
 | `com.github.racra:smooth-corner-rect-android-compose:v1.0.0` | Direct JitPack dependency | POM/upstream declare MIT; source `https://github.com/racra/smooth-corner-rect-android-compose` |
 | `com.github.philburk:jsyn:3f6b44b853bccc0d2e3027104d575fcc5ccb6d4e` | Transitive JitPack dependency of `androidx.media3:media3-exoplayer-midi` | POM declares Apache-2.0; source `https://github.com/philburk/jsyn` |
 
+## Karaoke MP3 Encoder
+
+Karaoke MP3 export uses LAME 3.100 (GNU Library General Public License v2 or later), built as a separate shared library for `arm64-v8a` and `x86_64`. The bridge uses the app's GPL-3.0-or-later license. The LAME license text is in `app/src/main/assets/licenses/LAME-COPYING.txt`. [Upstream source](https://sourceforge.net/projects/lame/files/lame/3.100/lame-3.100.tar.gz/download) · [Matching archived source](../tools/karaoke-mp3/lame-3.100.tar.gz)
+
+To rebuild `app/src/main/jniLibs/<abi>/libmp3lame.so` and `libkaraoke_mp3.so`, use Python 3.11.8 or newer and Android NDK `29.0.14206865`. The script validates the archive hash before compiling. Gradle packages the checked-in libraries during regular Android builds.
+
+```sh
+python tools/karaoke-mp3/build.py /path/to/android-sdk/ndk/29.0.14206865
+```
+
 ## Direct Dependency Families
 
 | Family | Direct dependencies in this project | License/source expectation |
