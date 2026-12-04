@@ -12,6 +12,7 @@
         android:name="android.permission.BLUETOOTH_SCAN"
         android:usesPermissionFlags="neverForLocation" />
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Optional: only requested when the user enables folder cover images, which reads
          cover.jpg/folder.jpg next to audio files. READ_MEDIA_AUDIO does not cover image files. -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="karaoke_title">卡拉 OK</string>
+    <string name="karaoke_preparing">正在准备伴奏</string>
+    <string name="karaoke_unsupported">卡拉 OK 需要支持人声分离的本地音频。</string>
+    <string name="karaoke_find_lyrics">搜索或导入歌词</string>
+    <string name="karaoke_restart">从头唱</string>
+    <string name="karaoke_start_recording">开始录音</string>
+    <string name="karaoke_stop_recording">停止录音</string>
+    <string name="karaoke_recording_title">卡拉 OK 录音</string>
+    <string name="karaoke_recording_hint">伴奏播放时可开始录音。戴有线耳机可减少麦克风收到的伴奏声。</string>
+    <string name="karaoke_starting">正在启动麦克风…</string>
+    <string name="karaoke_recording">正在录音 · 已锁定进度</string>
+    <string name="karaoke_mixing">正在混合人声和伴奏…</string>
+    <string name="karaoke_ready">WAV 混音已就绪，可以保存。</string>
+    <string name="karaoke_interrupted">录音提前结束，可以保存已录下的片段。</string>
+    <string name="karaoke_choose_folder">选择保存目录</string>
+    <string name="karaoke_discard">丢弃录音</string>
+    <string name="karaoke_saving">正在保存 WAV…</string>
+    <string name="karaoke_saved">WAV 已保存到所选目录。</string>
+    <string name="karaoke_capture_failed">无法录制同步音频，请检查麦克风后重试。</string>
+    <string name="karaoke_mix_failed">无法混合录音，请检查可用存储空间后重试。</string>
+    <string name="karaoke_save_failed">无法保存 WAV，混音仍可尝试保存到其他目录。</string>
+    <string name="karaoke_permission_denied">请允许麦克风访问权限以录制人声。</string>
+    <string name="karaoke_play_to_record">请先播放伴奏，再开始录音。</string>
+    <string name="karaoke_normal_speed">录音时请使用 1 倍速播放，并关闭跳过静音。</string>
+</resources>

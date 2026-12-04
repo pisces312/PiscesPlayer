@@ -334,6 +334,7 @@ internal fun UnifiedPlayerPrewarmLayer(
                     onAddToPlaylistClick = onAddToPlaylistClick,
                     onAskAiClick = onAskAiClick,
                     // Prewarm renders at alpha 0: nothing here is user-reachable.
+                    enableKaraoke = false,
                     onAskAiTranslateLyrics = {},
                     onOpenRhythmGame = {},
                     onSongTitleClick = onSongTitleClick,

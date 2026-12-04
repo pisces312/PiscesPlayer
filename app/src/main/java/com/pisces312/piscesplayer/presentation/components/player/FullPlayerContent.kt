@@ -240,7 +240,8 @@ fun FullPlayerContent(
     onShuffleToggle: () -> Unit,
     onRepeatToggle: () -> Unit,
     onFavoriteToggle: () -> Unit,
-    onRatingSelected: (Int) -> Unit
+    onRatingSelected: (Int) -> Unit,
+    enableKaraoke: Boolean = true,
 ) {
     var retainedSong by remember { mutableStateOf(currentSong) }
     LaunchedEffect(currentSong?.id) {
@@ -288,6 +289,20 @@ fun FullPlayerContent(
                 .collectAsStateWithLifecycle(initialValue = null)
         }
     }
+    val karaokeSession = if (enableKaraoke) playerViewModel.karaoke else null
+    val karaoke = karaokeSession?.let {
+        rememberKaraokePlayerUi(
+            session = it,
+            separation = stemSeparation,
+            song = stemSong,
+            stems = stemState?.value,
+            expanded = currentSheetState == PlayerSheetState.EXPANDED,
+            notify = playerViewModel::sendToast,
+        )
+    }
+    val karaokeActive = karaoke?.active == true
+    val latestKaraokeActive by rememberUpdatedState(karaokeActive)
+    val latestLyricsSongId by rememberUpdatedState(currentSong?.id?.toLongOrNull())
     var showStemSheet by remember(stemSong?.contentUriString) { mutableStateOf(false) }
     var stemSetupSong by rememberSaveable { mutableStateOf<Song?>(null) }
     val requestStemSeparation: () -> Unit = {
@@ -319,9 +334,12 @@ fun FullPlayerContent(
     )
 
     val fileImportScope = rememberCoroutineScope()
+    var lyricsImportSongId by rememberSaveable { mutableStateOf<Long?>(null) }
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
         onResult = { uri: Uri? ->
+            val targetSongId = lyricsImportSongId
+            lyricsImportSongId = null
             uri?.let {
                 fileImportScope.launch {
                     try {
@@ -336,15 +354,15 @@ fun FullPlayerContent(
                             }
                         }
 
-                        val currentSongId = currentSong?.id?.toLongOrNull()
-                        if (currentSongId == null) {
+                        if (targetSongId == null) {
                             playerViewModel.sendToast("No song selected for lyrics import.")
                             return@launch
                         }
+                        if (latestLyricsSongId != targetSongId) return@launch
 
-                        playerViewModel.importLyricsFromFile(currentSongId, validatedImport)
+                        playerViewModel.importLyricsFromFile(targetSongId, validatedImport)
                         showFetchLyricsDialog = false
-                        showLyricsSheet = true
+                        if (!latestKaraokeActive) showLyricsSheet = true
                     } catch (e: Exception) {
                         Timber.e(e, "Error reading imported lyrics file")
                         playerViewModel.sendToast("Error reading file.")
@@ -353,6 +371,10 @@ fun FullPlayerContent(
             }
         }
     )
+    val launchLyricsImport = {
+        lyricsImportSongId = latestLyricsSongId
+        filePickerLauncher.launch(LyricsImportSecurity.pickerMimeTypes())
+    }
 
     val totalDurationValue = totalDurationProvider()
 
@@ -405,9 +427,7 @@ fun FullPlayerContent(
                     showFetchLyricsDialog = false
                     playerViewModel.resetLyricsSearchState()
                 },
-                onImport = {
-                    filePickerLauncher.launch(com.pisces312.piscesplayer.utils.LyricsImportSecurity.pickerMimeTypes())
-                }
+                onImport = launchLyricsImport
             )
         }
     }
@@ -650,6 +670,7 @@ fun FullPlayerContent(
             placeholderOnColor = placeholderOnColor,
             isLandscape = false,
             onLyricsClick = onLyricsClick,
+            onKaraokeClick = karaoke?.open ?: {},
             playerOnBaseColor = playerOnBaseColor,
             playerViewModel = playerViewModel,
             gradientEdgeColor = LocalMaterialTheme.current.primaryContainer,
@@ -675,6 +696,7 @@ fun FullPlayerContent(
             placeholderOnColor = placeholderOnColor,
             isLandscape = true,
             onLyricsClick = onLyricsClick,
+            onKaraokeClick = karaoke?.open ?: {},
             playerOnBaseColor = playerOnBaseColor,
             playerViewModel = playerViewModel,
             gradientEdgeColor = LocalMaterialTheme.current.primaryContainer,
@@ -989,7 +1011,7 @@ fun FullPlayerContent(
         }
     }
     AnimatedVisibility(
-        visible = showLyricsSheet,
+        visible = showLyricsSheet || karaokeActive,
         enter = slideInVertically(
             initialOffsetY = { it / 5 },
             animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
@@ -1004,28 +1026,32 @@ fun FullPlayerContent(
             playbackPositionFlow = playerViewModel.currentPlaybackPosition,
             lyricsSearchUiState = lyricsSearchUiState,
             resetLyricsForCurrentSong = {
-                showLyricsSheet = false
+                if (!karaokeActive) showLyricsSheet = false
                 playerViewModel.resetLyricsForCurrentSong()
             },
             onSearchLyrics = { forcePick -> playerViewModel.fetchLyricsForCurrentSong(forcePick) },
             onPickResult = { playerViewModel.acceptLyricsSearchResultForCurrentSong(it) },
             onManualSearch = { title, artist -> playerViewModel.searchLyricsManually(title, artist) },
-            onImportLyrics = { filePickerLauncher.launch(com.pisces312.piscesplayer.utils.LyricsImportSecurity.pickerMimeTypes()) },
+            onImportLyrics = launchLyricsImport,
             onDismissLyricsSearch = { playerViewModel.resetLyricsSearchState() },
             lyricsSyncOffset = lyricsSyncOffset,
             onLyricsSyncOffsetChange = { currentSong?.id?.let { songId -> playerViewModel.setLyricsSyncOffset(songId, it) } },
             lyricsTextStyle = MaterialTheme.typography.titleLarge,
             colorScheme = LocalMaterialTheme.current,
-            onBackClick = { showLyricsSheet = false },
+            onBackClick = {
+                if (latestKaraokeActive) karaokeSession?.exit()
+                showLyricsSheet = false
+            },
             onSaveLyricsToFile = playerViewModel::saveLyricsToFile,
             onAskAiTranslate = onAskAiTranslateLyrics,
-            onSeekTo = { playerViewModel.seekTo(it) },
+            onSeekTo = { if (karaokeSession?.isCapturing != true) playerViewModel.seekTo(it) },
             onPlayPause = {
+                if (karaokeSession?.isCapturing == true) karaokeSession.stopRecording(interrupted = true)
                 playerViewModel.playPause()
             },
             onNext = onNext,
             onPrev = onPrevious,
-            immersiveLyricsEnabled = immersiveLyricsEnabled,
+            immersiveLyricsEnabled = immersiveLyricsEnabled && !karaokeActive,
             immersiveLyricsTimeout = immersiveLyricsTimeout,
             isImmersiveTemporarilyDisabled = isImmersiveTemporarilyDisabled,
             onSetImmersiveTemporarilyDisabled = { playerViewModel.setImmersiveTemporarilyDisabled(it) },
@@ -1034,7 +1060,12 @@ fun FullPlayerContent(
             isFavoriteProvider = isFavoriteProvider,
             onShuffleToggle = onShuffleToggle,
             onRepeatToggle = onRepeatToggle,
-            onFavoriteToggle = onFavoriteToggle
+            onFavoriteToggle = onFavoriteToggle,
+            karaokeControls = if (karaokeActive) {
+                { KaraokeControls(karaoke, karaokeSession) }
+            } else null,
+            lockSeeking = karaokeActive && karaoke.locksSeeking,
+            autoSearchMissingLyrics = showLyricsSheet && !karaokeActive,
         )
     }
 
@@ -1358,6 +1389,7 @@ private fun FullPlayerSongMetadataSection(
     placeholderOnColor: Color,
     isLandscape: Boolean,
     onLyricsClick: () -> Unit,
+    onKaraokeClick: () -> Unit,
     playerOnBaseColor: Color,
     playerViewModel: PlayerViewModel,
     gradientEdgeColor: Color,
@@ -1400,6 +1432,7 @@ private fun FullPlayerSongMetadataSection(
             modifier = Modifier
                 .padding(start = 0.dp),
             onClickLyrics = onLyricsClick,
+            onClickKaraoke = onKaraokeClick,
             song = song,
             currentSongArtists = currentSongArtists,
             expansionFractionProvider = expansionFractionProvider,
@@ -1510,6 +1543,7 @@ private fun SongMetadataDisplaySection(
     chipColor: Color,
     chipContentColor: Color,
     onClickLyrics: () -> Unit,
+    onClickKaraoke: () -> Unit,
     onClickTitle: () -> Unit,
     showQueueButton: Boolean,
     onClickQueue: () -> Unit,
@@ -1521,7 +1555,7 @@ private fun SongMetadataDisplaySection(
     val actions: @Composable () -> Unit = {
         SongMetadataActions(
             playerViewModel, chipColor, chipContentColor,
-            showQueueButton, onClickLyrics, onClickRhythmGame, onClickQueue,
+            showQueueButton, onClickLyrics, onClickKaraoke, onClickRhythmGame, onClickQueue,
         )
     }
     Row(
@@ -1563,6 +1597,7 @@ private fun SongMetadataActions(
     chipContentColor: Color,
     showQueueButton: Boolean,
     onClickLyrics: () -> Unit,
+    onClickKaraoke: () -> Unit,
     onClickRhythmGame: () -> Unit,
     onClickQueue: () -> Unit,
 ) {
@@ -1641,8 +1676,20 @@ private fun SongMetadataActions(
                         tint = chipContentColor
                     )
                 }
-                // Sits between the two pill halves, so it keeps a plain rounded rectangle and the
-                // cluster still reads as one segmented pill.
+                Box(
+                    modifier = Modifier
+                        .size(height = 42.dp, width = 50.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(chipColor)
+                        .clickable { onClickKaraoke() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Mic,
+                        contentDescription = stringResource(R.string.karaoke_title),
+                        tint = chipContentColor
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .size(height = 42.dp, width = 50.dp)
@@ -1688,6 +1735,19 @@ private fun SongMetadataActions(
                     Icon(
                         painter = painterResource(R.drawable.rounded_lyrics_24),
                         contentDescription = stringResource(R.string.presentation_batch_g_player_cd_lyrics),
+                        modifier = Modifier.size(20.dp),
+                        tint = chipContentColor,
+                    )
+                }
+            }
+            IconButton(onClick = onClickKaraoke, modifier = Modifier.size(48.dp)) {
+                Box(
+                    modifier = Modifier.size(36.dp).background(chipColor, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Mic,
+                        contentDescription = stringResource(R.string.karaoke_title),
                         modifier = Modifier.size(20.dp),
                         tint = chipContentColor,
                     )

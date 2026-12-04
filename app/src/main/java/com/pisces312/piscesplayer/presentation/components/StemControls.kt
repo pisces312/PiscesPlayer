@@ -368,7 +368,7 @@ private fun StemTrackOption(label: String, selected: Boolean, onChoose: () -> Un
 }
 
 @Composable
-private fun StemProgress(task: StemTask, cancel: () -> Unit) {
+internal fun StemProgress(task: StemTask, cancel: () -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(stringResource(task.stage.labelRes))
         task.progress?.let { Text(stringResource(R.string.stem_percent, (it * 100).toInt())) }

@@ -299,6 +299,7 @@ class DualPlayerEngine @Inject constructor(
     private var stemInstance = 0L
     private val _activeStemUri = MutableStateFlow<Uri?>(null)
     internal val activeStemUri: StateFlow<Uri?> = _activeStemUri.asStateFlow()
+    internal val isPresentingAuxiliary get() = auxiliaryPlayerPresented
     internal fun isStemActiveFor(songId: String): Boolean =
         _activeStemUri.value != null && stemSelection?.original?.mediaId == songId
 
@@ -663,11 +664,14 @@ class DualPlayerEngine @Inject constructor(
         if (!::playerA.isInitialized || isReleased) return false
         val current = playerA.currentMediaItem ?: return false
         if (current.mediaId != songId) return false
-        // The presented auxiliary item can already be audible and visible during overlap.
-        if (auxiliaryPlayerPresented) return false
-        val original = originalQueueItem(current)
         val active = stemSelection?.takeIf { it.matches(current) }
+        // An overlap can be edited only when the presented item is a repeat of this stem.
+        val presentedPosition = if (auxiliaryPlayerPresented) {
+            val presented = playerB?.takeIf { active?.matches(it.currentMediaItem) == true } ?: return false
+            presented.currentPosition
+        } else null
         if (active?.uri == stemUri) return true
+        val original = originalQueueItem(current)
 
         val selection = stemUri?.let { uri ->
             val path = uri.path?.takeIf { uri.scheme == "file" } ?: return false
@@ -677,7 +681,7 @@ class DualPlayerEngine @Inject constructor(
         val replacement = selection?.playbackItem() ?: original
 
         cancelNext()
-        replaceActiveStemItem(replacement, selection)
+        replaceActiveStemItem(replacement, selection, presentedPosition)
         return true
     }
 
@@ -697,9 +701,13 @@ class DualPlayerEngine @Inject constructor(
         return selectStem(checkNotNull(item).mediaId, null)
     }
 
-    private fun replaceActiveStemItem(replacement: MediaItem, selection: StemSelection?) {
+    private fun replaceActiveStemItem(
+        replacement: MediaItem,
+        selection: StemSelection?,
+        presentedPosition: Long? = null,
+    ) {
         val index = playerA.currentMediaItemIndex
-        val position = playerA.currentPosition.coerceAtLeast(0L)
+        val position = (presentedPosition ?: playerA.currentPosition).coerceAtLeast(0L)
         val playWhenReady = playerA.playWhenReady
         val needsPrepare = playerA.playbackState == Player.STATE_IDLE
         val shuffleOrder = playerA.shuffleOrder

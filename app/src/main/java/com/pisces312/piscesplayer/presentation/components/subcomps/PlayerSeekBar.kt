@@ -47,7 +47,8 @@ fun PlayerSeekBar(
     onSeek: (Long) -> Unit,
     onSeekPreview: ((Long?) -> Unit)? = null,
     isPlaying: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val hapticFeedback = LocalHapticFeedback.current
     val progressFraction = remember(currentPosition, totalDuration) {
@@ -63,6 +64,15 @@ fun PlayerSeekBar(
     var targetSeekFraction by remember { mutableFloatStateOf(-1f) }
     var seekFraction by remember { mutableFloatStateOf(progressFraction) }
     val lastHapticStep = remember { intArrayOf(-1) }
+
+    LaunchedEffect(enabled) {
+        if (!enabled) {
+            isUserSeeking = false
+            targetSeekFraction = -1f
+            seekFraction = progressFraction
+            onSeekPreview?.invoke(null)
+        }
+    }
 
     LaunchedEffect(progressFraction, isUserSeeking) {
         if (!isUserSeeking) {
@@ -95,6 +105,7 @@ fun PlayerSeekBar(
                 .fillMaxWidth()
                 .padding(horizontal = 0.dp),
             value = { seekFraction },
+            enabled = enabled,
             onValueChange = { newFraction ->
                 isUserSeeking = true
                 seekFraction = newFraction

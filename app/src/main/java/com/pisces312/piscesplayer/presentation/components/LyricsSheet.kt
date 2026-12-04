@@ -262,7 +262,10 @@ fun LyricsSheet(
     swipeThreshold: Dp = 100.dp,
     highlightZoneFraction: Float = 0.08f,
     highlightOffsetDp: Dp = 32.dp,
-    autoscrollAnimationSpec: AnimationSpec<Float>? = null
+    autoscrollAnimationSpec: AnimationSpec<Float>? = null,
+    karaokeControls: (@Composable () -> Unit)? = null,
+    lockSeeking: Boolean = false,
+    autoSearchMissingLyrics: Boolean = true,
 ) {
     var backProgress by remember { mutableFloatStateOf(1f) }
 
@@ -362,8 +365,9 @@ fun LyricsSheet(
 
     val view = LocalView.current
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val keepDisplayOn = keepScreenOn || karaokeControls != null
 
-    DisposableEffect(keepScreenOn, lifecycleOwner) {
+    DisposableEffect(keepScreenOn, keepDisplayOn, lifecycleOwner, view) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP && keepScreenOn) {
                 keepScreenOn = false
@@ -375,32 +379,7 @@ fun LyricsSheet(
             }
         }
 
-        if (keepScreenOn) {
-            view.keepScreenOn = true
-        }
-
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            view.keepScreenOn = false
-            lifecycleOwner.lifecycle.removeObserver(observer)
-        }
-    }
-
-    DisposableEffect(keepScreenOn, lifecycleOwner) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP && keepScreenOn) {
-                keepScreenOn = false
-                coroutineScope.launch {
-                    context.dataStore.edit { prefs ->
-                        prefs[booleanPreferencesKey("keep_screen_on_lyrics")] = false
-                    }
-                }
-            }
-        }
-        
-        if (keepScreenOn) {
-            view.keepScreenOn = true
-        }
+        view.keepScreenOn = keepDisplayOn
 
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
@@ -494,8 +473,8 @@ fun LyricsSheet(
         immersiveMode = false
     }
 
-    LaunchedEffect(currentSong, lyrics, isLoadingLyrics) {
-        if (currentSong != null && lyrics == null && !isLoadingLyrics) {
+    LaunchedEffect(currentSong, lyrics, isLoadingLyrics, autoSearchMissingLyrics) {
+        if (autoSearchMissingLyrics && currentSong != null && lyrics == null && !isLoadingLyrics) {
             if (!wasResetTriggered) {
                 showFetchLyricsDialog = true
             }
@@ -520,7 +499,7 @@ fun LyricsSheet(
                 onDismiss = {
                     showFetchLyricsDialog = false
                     onDismissLyricsSearch()
-                    if (lyrics == null && !isLoadingLyrics) {
+                    if (karaokeControls == null && lyrics == null && !isLoadingLyrics) {
                         onBackClick()
                     }
                 },
@@ -595,7 +574,8 @@ fun LyricsSheet(
                 translationY = lerp(0f, size.height * 0.08f, p)
             }
             .clip(RoundedCornerShape(32.dp))
-            .pointerInput(Unit) {
+            .pointerInput(lockSeeking) {
+                if (lockSeeking) return@pointerInput
                 // Horizontal-only detector so vertical lyric scrolling stays with LazyColumn.
                 detectHorizontalDragGestures(
                     onDragStart = {
@@ -726,6 +706,13 @@ fun LyricsSheet(
                                                 modifier = Modifier.width(100.dp)
                                             )
                                         }
+                                    } else if (karaokeControls != null) {
+                                        FilledTonalButton(
+                                            onClick = { showFetchLyricsDialog = true },
+                                            enabled = !lockSeeking,
+                                        ) {
+                                            Text(stringResource(R.string.karaoke_find_lyrics))
+                                        }
                                     }
                                 }
                             }
@@ -749,7 +736,7 @@ fun LyricsSheet(
                                 positionOverrideMs = previewSeekPositionMs,
                                 accentColor = lyricHighlightColor,
                                 textStyle = scaledTextStyle,
-                                onLineClick = { syncedLine -> 
+                                onLineClick = if (lockSeeking) null else { syncedLine ->
                                     onSeekTo(
                                         resolveSeekPositionMs(
                                             lineTimeMs = syncedLine.time.toLong(),
@@ -939,9 +926,12 @@ fun LyricsSheet(
                         totalDuration = stablePlayerState.totalDuration,
                         onSeekTo = onSeekTo,
                         onSeekPreviewChange = { previewSeekPositionMs = it },
-                        isPlaying = isPlaying
+                        isPlaying = isPlaying,
+                        seekEnabled = !lockSeeking,
                     )
                 }
+
+                karaokeControls?.invoke()
                 
                 Spacer(modifier = Modifier.height(16.dp))
 
@@ -1126,6 +1116,7 @@ private fun LyricsPlaybackSeekBar(
     onSeekTo: (Long) -> Unit,
     onSeekPreviewChange: (Long?) -> Unit,
     isPlaying: Boolean,
+    seekEnabled: Boolean,
     modifier: Modifier = Modifier
 ) {
     val playbackPosition by playbackPositionFlow.collectAsStateWithLifecycle()
@@ -1139,6 +1130,7 @@ private fun LyricsPlaybackSeekBar(
         onSeek = onSeekTo,
         onSeekPreview = onSeekPreviewChange,
         isPlaying = isPlaying,
+        enabled = seekEnabled,
         modifier = modifier
     )
 }
@@ -1155,7 +1147,7 @@ fun SyncedLyricsList(
     positionOverrideMs: Long? = null,
     accentColor: Color,
     textStyle: TextStyle,
-    onLineClick: (SyncedLine) -> Unit,
+    onLineClick: ((SyncedLine) -> Unit)?,
     highlightZoneFraction: Float,
     highlightOffsetDp: Dp,
     autoscrollAnimationSpec: AnimationSpec<Float>,
@@ -1320,7 +1312,7 @@ fun SyncedLyricsList(
                             modifier = parallaxModifier
                                 .fillMaxWidth()
                                 .testTag("synced_line_${line.time}"),
-                            onClick = { onLineClick(line) }
+                            onClick = onLineClick?.let { seek -> { seek(line) } }
                         )
                     } else {
                         BubblesLine(
@@ -1358,7 +1350,7 @@ fun LyricLineRow(
     accentColor: Color,
     style: TextStyle,
     modifier: Modifier = Modifier,
-    onClick: () -> Unit
+    onClick: (() -> Unit)?
 ) {
     val sanitizedLine = remember(line.line) { sanitizeLyricLineText(line.line) }
     val sanitizedWords = remember(line.words) {
@@ -1479,7 +1471,7 @@ fun LyricLineRow(
             modifier = animatedModifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .clickable { onClick() }
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
                 .padding(vertical = verticalPadding, horizontal = 2.dp),
             horizontalAlignment = horizontalAlignment
         ) {
@@ -1536,7 +1528,7 @@ fun LyricLineRow(
             modifier = animatedModifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .clickable { onClick() }
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
                 .padding(vertical = verticalPadding, horizontal = 2.dp),
             horizontalAlignment = horizontalAlignment
         ) {

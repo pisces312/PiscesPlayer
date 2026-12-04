@@ -10,6 +10,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.core.content.ContextCompat
 import com.pisces312.piscesplayer.data.model.LibraryTabId
 import androidx.core.net.toUri
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.C
@@ -299,7 +300,8 @@ class PlayerViewModel @Inject constructor(
     val multiSelectionStateHolder: MultiSelectionStateHolder,
     val playlistSelectionStateHolder: PlaylistSelectionStateHolder,
     private val sessionToken: SessionToken,
-    private val mediaControllerFactory: com.pisces312.piscesplayer.data.media.MediaControllerFactory
+    private val mediaControllerFactory: com.pisces312.piscesplayer.data.media.MediaControllerFactory,
+    savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
     internal val activeStemUri get() = dualPlayerEngine.activeStemUri
@@ -307,6 +309,11 @@ class PlayerViewModel @Inject constructor(
     internal fun isStemActiveFor(songId: String): Boolean = dualPlayerEngine.isStemActiveFor(songId)
 
     internal fun selectStem(songId: String, uri: Uri?): Boolean = dualPlayerEngine.selectStem(songId, uri)
+
+    private val karaokeSession = lazy {
+        com.pisces312.piscesplayer.data.karaoke.KaraokeSession(context, dualPlayerEngine, viewModelScope, savedStateHandle)
+    }
+    internal val karaoke get() = karaokeSession.value
 
     private val _playerUiState = MutableStateFlow(PlayerUiState())
     val playerUiState: StateFlow<PlayerUiState> = _playerUiState.asStateFlow()
@@ -4199,6 +4206,7 @@ class PlayerViewModel @Inject constructor(
 
 
     override fun onCleared() {
+        if (karaokeSession.isInitialized()) karaoke.close()
         val controllerToRelease = mediaController
         mediaControllerPlaybackListener?.let { listener ->
             controllerToRelease?.removeListener(listener)

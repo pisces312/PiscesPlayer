@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="karaoke_title">Karaoke</string>
+    <string name="karaoke_preparing">Preparing accompaniment</string>
+    <string name="karaoke_unsupported">Karaoke needs a local audio track that supports vocal separation.</string>
+    <string name="karaoke_find_lyrics">Find or import lyrics</string>
+    <string name="karaoke_restart">Sing from start</string>
+    <string name="karaoke_start_recording">Start recording</string>
+    <string name="karaoke_stop_recording">Stop recording</string>
+    <string name="karaoke_recording_title">Karaoke recording</string>
+    <string name="karaoke_recording_hint">Start recording while the accompaniment plays. Wired headphones help keep it out of the mic.</string>
+    <string name="karaoke_starting">Starting the microphone…</string>
+    <string name="karaoke_recording">Recording · Seeking is locked</string>
+    <string name="karaoke_mixing">Mixing your voice and accompaniment…</string>
+    <string name="karaoke_ready">Your WAV mix is ready to save.</string>
+    <string name="karaoke_interrupted">Recording ended early. You can save the part you recorded.</string>
+    <string name="karaoke_choose_folder">Choose save folder</string>
+    <string name="karaoke_discard">Discard recording</string>
+    <string name="karaoke_saving">Saving WAV…</string>
+    <string name="karaoke_saved">WAV saved to the selected folder.</string>
+    <string name="karaoke_capture_failed">Couldn’t record synchronized audio. Check the microphone and try again.</string>
+    <string name="karaoke_mix_failed">Couldn’t mix the recording. Check free storage and try again.</string>
+    <string name="karaoke_save_failed">Couldn’t save the WAV. Your mix is ready to retry in another folder.</string>
+    <string name="karaoke_permission_denied">Allow microphone access to record your voice.</string>
+    <string name="karaoke_play_to_record">Play the accompaniment before starting the recording.</string>
+    <string name="karaoke_normal_speed">To record, set playback to 1× and turn off skipping silence.</string>
+</resources>
