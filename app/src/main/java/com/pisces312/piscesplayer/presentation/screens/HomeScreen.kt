@@ -862,6 +862,7 @@ private fun onHomeCardClick(
         HomeCardType.DAILY_MIX -> navController.navigateSafely(Screen.DailyMixScreen.route)
         HomeCardType.GAME_RHYTHM -> navController.navigateSafely(Screen.RhythmSongPicker.route)
         HomeCardType.GAME_QUIZ -> navController.navigateSafely(Screen.MusicQuiz.route)
+        HomeCardType.GAME_KARAOKE -> navController.navigateSafely(Screen.KaraokePicker.route)
         HomeCardType.SOUNDSCAPE -> navController.navigateSafely(Screen.SleepSoundscape.route)
         HomeCardType.LEARN_CLASSICAL -> navController.navigateSafely(Screen.ClassicalBrowse.route)
         HomeCardType.LEARN_MIDI -> navController.navigateSafely(Screen.MidiLibrary.route)

@@ -28,6 +28,7 @@ enum class HomeCardType {
     DAILY_MIX,
     GAME_RHYTHM,
     GAME_QUIZ,
+    GAME_KARAOKE,
     SOUNDSCAPE,
     LEARN_CLASSICAL,
     LEARN_MIDI,
@@ -67,7 +68,10 @@ val DefaultHomeLayout: List<HomeCard> = listOf(
     HomeCard(uid = "default_ai_playlist", type = HomeCardType.AI_PLAYLIST, size = HomeCardSize.L_2x2),
     HomeCard(uid = "default_game_rhythm", type = HomeCardType.GAME_RHYTHM, size = HomeCardSize.S_1x1),
     HomeCard(uid = "default_game_quiz", type = HomeCardType.GAME_QUIZ, size = HomeCardSize.S_1x1),
+    HomeCard(uid = "default_game_karaoke", type = HomeCardType.GAME_KARAOKE, size = HomeCardSize.W_2x1),
     HomeCard(uid = "default_soundscape", type = HomeCardType.SOUNDSCAPE, size = HomeCardSize.S_1x1),
     HomeCard(uid = "default_streaming", type = HomeCardType.STREAMING, size = HomeCardSize.S_1x1),
     HomeCard(uid = "default_daily_mix", type = HomeCardType.DAILY_MIX, size = HomeCardSize.L_2x2),
 )
+
+internal val V3DefaultHomeLayout = DefaultHomeLayout.filterNot { it.type == HomeCardType.GAME_KARAOKE }

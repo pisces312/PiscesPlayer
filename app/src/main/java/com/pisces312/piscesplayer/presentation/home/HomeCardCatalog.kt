@@ -67,6 +67,13 @@ enum class HomeCardCatalog(
         defaultSize = HomeCardSize.S_1x1,
         icon = HomeCardIcon.VectorIcon(Icons.Rounded.Mic),
     ),
+    GAME_KARAOKE(
+        type = HomeCardType.GAME_KARAOKE,
+        nameRes = R.string.karaoke_title,
+        subtitleRes = R.string.karaoke_hub_subtitle,
+        defaultSize = HomeCardSize.W_2x1,
+        icon = HomeCardIcon.VectorIcon(Icons.Rounded.Mic),
+    ),
     SOUNDSCAPE(
         type = HomeCardType.SOUNDSCAPE,
         nameRes = R.string.soundscape_title,
@@ -139,7 +146,7 @@ enum class HomeCardCatalog(
             ),
             HomeCardGroup(
                 nameRes = R.string.home_grid_group_games,
-                members = listOf(GAME_RHYTHM, GAME_QUIZ),
+                members = listOf(GAME_RHYTHM, GAME_QUIZ, GAME_KARAOKE),
             ),
             HomeCardGroup(
                 nameRes = R.string.home_grid_group_soundscape,

@@ -800,9 +800,6 @@ fun AppNavigation(
                         onOpenKaraoke = {
                             navController.navigateSafely(Screen.KaraokePicker.route)
                         },
-                        onOpenGameBenchmark = {
-                            navController.navigateSafely(Screen.GameBenchmark.route)
-                        },
                     )
                 }
             }

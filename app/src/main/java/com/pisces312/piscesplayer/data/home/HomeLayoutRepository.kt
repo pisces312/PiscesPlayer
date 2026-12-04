@@ -16,8 +16,7 @@ import javax.inject.Singleton
  * Persistence for the customizable home card grid (home-cards-grid-plan.md §6).
  *
  * The whole layout is a single user preference — one JSON list — so it lives in
- * DataStore rather than Room: no schema version bump, no migration, and the
- * read cost is one tiny string. Any unreadable value degrades to the default
+ * DataStore rather than Room. Any unreadable value degrades to the default
  * layout so a corrupt write can never brick the home page.
  */
 @Singleton
@@ -27,19 +26,19 @@ class HomeLayoutRepository @Inject constructor(
 ) {
 
     private object Keys {
-        // v3 (2026-11-23, plan §9 v1.3.3): the default order changed again
-        // (AI 2×2 → games → 入梦 + 云端 → 每日推荐), so the old key is abandoned
-        // and everyone lands on the fresh default once.
-        val HOME_CARDS = stringPreferencesKey("home_cards_v3")
+        val HOME_CARDS = stringPreferencesKey("home_cards_v4")
+        val PREVIOUS_HOME_CARDS = stringPreferencesKey("home_cards_v3")
     }
 
     private val cardListSerializer = ListSerializer(HomeCard.serializer())
 
     /** Emits the stored layout, or [DefaultHomeLayout] when unset or unreadable. */
     val cardsFlow: Flow<List<HomeCard>> = dataStore.data.map { preferences ->
-        val raw = preferences[Keys.HOME_CARDS] ?: return@map DefaultHomeLayout
+        val current = preferences[Keys.HOME_CARDS]
+        val raw = current ?: preferences[Keys.PREVIOUS_HOME_CARDS] ?: return@map DefaultHomeLayout
         runCatching {
-            json.decodeFromString(cardListSerializer, raw)
+            val cards = json.decodeFromString(cardListSerializer, raw)
+            if (current == null && cards == V3DefaultHomeLayout) DefaultHomeLayout else cards
         }.getOrElse {
             Timber.tag(TAG).w(it, "Failed to decode home layout; falling back to default")
             DefaultHomeLayout
