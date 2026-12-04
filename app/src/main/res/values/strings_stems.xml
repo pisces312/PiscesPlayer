@@ -1,15 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="stem_separate">Separate vocals</string>
-    <string name="stem_ready">Audio tracks ready</string>
     <string name="stem_retry">Retry vocal separation</string>
+    <string name="stem_failed_label">Separation failed</string>
     <string name="stem_failed">Vocal separation failed. Check the source audio, model files and available space.</string>
     <string name="stem_busy">Another separation is running.</string>
     <string name="stem_remove">Remove separated tracks</string>
     <string name="stem_remove_description">This removes the saved vocal and accompaniment tracks for this song.</string>
     <string name="stem_remove_failed">Could not remove separated tracks.</string>
     <string name="stem_remove_confirm">Remove</string>
-    <string name="stem_model_title">Vocal separation model</string>
+    <string name="stem_model_title">Set up vocal separation</string>
+    <string name="stem_model_song">Song to separate: %1$s</string>
     <string name="stem_model_description">Select the extracted Spleeter FP16 two-stem folder containing vocals.fp16.onnx and accompaniment.fp16.onnx. Separation then runs on this device.</string>
     <string name="stem_model_download">Download model</string>
     <string name="stem_model_select">Select folder</string>
@@ -22,6 +23,8 @@
     <string name="stem_processing">Separating the whole song</string>
     <string name="stem_track_label">Track · %1$s</string>
     <string name="stem_select_track">Playback track</string>
+    <string name="stem_switch_track">Switch audio track</string>
+    <string name="stem_show_progress">View separation progress</string>
     <string name="stem_switch_failed">Could not switch tracks.</string>
     <string name="stem_importing">Importing models</string>
     <string name="stem_decoding">Decoding the original track</string>

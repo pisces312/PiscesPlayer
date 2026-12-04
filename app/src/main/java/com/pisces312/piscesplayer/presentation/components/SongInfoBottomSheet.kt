@@ -529,8 +529,8 @@ fun SongInfoBottomSheet(
                                         }
 
                                         if (songInfoViewModel.stemSeparation.supports(song)) {
-                                            item(key = "stem_separation") {
-                                                SongStemActions(song, songInfoViewModel)
+                                            item(key = "remove_separated_tracks") {
+                                                RemoveSeparatedTracks(song, songInfoViewModel)
                                             }
                                         }
                                         if (onNavigateToRhythmGame != null) {

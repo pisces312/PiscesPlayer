@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -27,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,62 +49,40 @@ import kotlinx.coroutines.launch
 private const val SPLEETER_DOWNLOAD =
     "https://github.com/k2-fsa/sherpa-onnx/releases/download/source-separation-models/sherpa-onnx-spleeter-2stems-fp16.tar.bz2"
 
+internal enum class PlayerStemAction { START, SET_UP_MODEL, PROGRESS, SWITCH_TRACK, BUSY }
+
+internal fun StemSongState.playerAction(): PlayerStemAction = when {
+    task != null && task.stage != StemStage.FAILED -> PlayerStemAction.PROGRESS
+    result != null -> PlayerStemAction.SWITCH_TRACK
+    anotherSongRunning -> PlayerStemAction.BUSY
+    modelsReady -> PlayerStemAction.START
+    else -> PlayerStemAction.SET_UP_MODEL
+}
+
 @Composable
-internal fun SongStemActions(song: Song, viewModel: SongInfoBottomSheetViewModel) {
-    val separation = viewModel.stemSeparation
-    val state by remember(song, separation) { separation.observe(song) }
-        .collectAsStateWithLifecycle(initialValue = StemSongState())
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+internal fun StemModelSetupDialog(
+    song: Song?,
+    onDismiss: () -> Unit,
+    onFolderSelected: (Song, Uri) -> Unit,
+) {
     val uriHandler = LocalUriHandler.current
-    var showModels by remember(song.id) { mutableStateOf(false) }
-    var confirmRemoval by remember(song.id) { mutableStateOf(false) }
-    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null && !separation.start(song, uri)) {
-            Toast.makeText(context, R.string.stem_busy, Toast.LENGTH_SHORT).show()
-        }
-    }
-    val task = state.task
-    val result = state.result
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (task != null && task.stage != StemStage.FAILED) {
-            StemProgress(task) { separation.cancel(song) }
-        } else {
-            if (task?.stage == StemStage.FAILED) {
-                Text(stringResource(R.string.stem_failed), color = MaterialTheme.colorScheme.error)
-            }
-            FilledTonalButton(
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !state.anotherSongRunning && result == null,
-                onClick = {
-                    if (!state.modelsReady) showModels = true
-                    else if (!separation.start(song)) {
-                        Toast.makeText(context, R.string.stem_busy, Toast.LENGTH_SHORT).show()
-                    }
-                },
-            ) {
-                val label = when {
-                    result != null -> R.string.stem_ready
-                    task?.stage == StemStage.FAILED -> R.string.stem_retry
-                    else -> R.string.stem_separate
-                }
-                Text(stringResource(label))
-            }
-            if (state.anotherSongRunning) {
-                Text(stringResource(R.string.stem_busy), style = MaterialTheme.typography.bodySmall)
-            }
-            if (result != null) {
-                TextButton(onClick = { confirmRemoval = true }) { Text(stringResource(R.string.stem_remove)) }
-            }
-        }
+    var pickingFolder by rememberSaveable { mutableStateOf(false) }
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { folder ->
+        pickingFolder = false
+        onDismiss()
+        if (song != null && folder != null) onFolderSelected(song, folder)
     }
 
-    if (showModels) {
+    if (song != null && !pickingFolder) {
         AlertDialog(
-            onDismissRequest = { showModels = false },
+            onDismissRequest = onDismiss,
             title = { Text(stringResource(R.string.stem_model_title)) },
             text = {
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        stringResource(R.string.stem_model_song, song.title),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
                     Text(stringResource(R.string.stem_model_description))
                     TextButton(onClick = { uriHandler.openUri(SPLEETER_DOWNLOAD) }) {
                         Text(stringResource(R.string.stem_model_download))
@@ -113,16 +91,29 @@ internal fun SongStemActions(song: Song, viewModel: SongInfoBottomSheetViewModel
             },
             confirmButton = {
                 TextButton(onClick = {
-                    showModels = false
+                    pickingFolder = true
                     folderPicker.launch(null)
                 }) { Text(stringResource(R.string.stem_model_select)) }
             },
             dismissButton = {
-                TextButton(onClick = { showModels = false }) { Text(stringResource(R.string.stem_cancel)) }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.stem_cancel)) }
             },
         )
     }
-    if (confirmRemoval && result != null) {
+}
+
+@Composable
+internal fun RemoveSeparatedTracks(song: Song, viewModel: SongInfoBottomSheetViewModel) {
+    val separation = viewModel.stemSeparation
+    val state by remember(song, separation) { separation.observe(song) }
+        .collectAsStateWithLifecycle(initialValue = StemSongState())
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var confirmRemoval by remember(song.contentUriString) { mutableStateOf(false) }
+    if (state.result == null) return
+
+    TextButton(onClick = { confirmRemoval = true }) { Text(stringResource(R.string.stem_remove)) }
+    if (confirmRemoval) {
         AlertDialog(
             onDismissRequest = { confirmRemoval = false },
             title = { Text(stringResource(R.string.stem_remove)) },
@@ -146,16 +137,21 @@ internal fun SongStemActions(song: Song, viewModel: SongInfoBottomSheetViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PlayerStemControls(song: Song, player: PlayerViewModel, color: Color, modifier: Modifier) {
-    val separation = player.stemSeparation
-    if (!separation.supports(song)) return
-    val state by remember(song, separation) { separation.observe(song) }
-        .collectAsStateWithLifecycle(initialValue = StemSongState())
+internal fun PlayerStemControls(
+    song: Song,
+    player: PlayerViewModel,
+    state: StemSongState,
+    showSheet: Boolean,
+    onShowSheetChange: (Boolean) -> Unit,
+    onRetry: () -> Unit,
+    color: Color,
+    modifier: Modifier,
+) {
     val active by player.activeStemUri.collectAsStateWithLifecycle()
     val activeForSong = active?.takeIf { player.isStemActiveFor(song.id) }
-    val task = state.task?.takeUnless { it.stage == StemStage.FAILED }
+    val task = state.task
+    val failed = task?.stage == StemStage.FAILED && state.result == null
     val result = state.result
-    var showSheet by remember(song.id) { mutableStateOf(false) }
     if (result == null && task == null && activeForSong == null) return
     val vocals = result?.let { Uri.fromFile(it.vocals) }
     val accompaniment = result?.let { Uri.fromFile(it.accompaniment) }
@@ -164,11 +160,12 @@ internal fun PlayerStemControls(song: Song, player: PlayerViewModel, color: Colo
         activeForSong?.lastPathSegment?.endsWith(".accompaniment.wav") == true -> R.string.stem_accompaniment
         else -> R.string.stem_original
     }
-    val label = if (task != null) {
-        task.progress?.let { stringResource(R.string.stem_progress_label, (it * 100).toInt()) }
+    val runningTask = task?.takeUnless { it.stage == StemStage.FAILED }
+    val label = when {
+        failed -> stringResource(R.string.stem_failed_label)
+        runningTask != null -> runningTask.progress?.let { stringResource(R.string.stem_progress_label, (it * 100).toInt()) }
             ?: stringResource(R.string.stem_processing)
-    } else {
-        stringResource(R.string.stem_track_label, stringResource(trackRes))
+        else -> stringResource(R.string.stem_track_label, stringResource(trackRes))
     }
     val shape = RoundedCornerShape(999.dp)
     Surface(
@@ -182,26 +179,32 @@ internal fun PlayerStemControls(song: Song, player: PlayerViewModel, color: Colo
             style = MaterialTheme.typography.labelSmall,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button) { showSheet = true }
+            modifier = Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button) { onShowSheetChange(true) }
                 .padding(horizontal = 10.dp, vertical = 4.dp),
         )
     }
     if (showSheet) {
         val context = LocalContext.current
-        ModalBottomSheet(onDismissRequest = { showSheet = false }) {
+        ModalBottomSheet(onDismissRequest = { onShowSheetChange(false) }) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    stringResource(if (task != null) R.string.stem_separate else R.string.stem_select_track),
+                    stringResource(if (runningTask != null || failed) R.string.stem_separate else R.string.stem_select_track),
                     style = MaterialTheme.typography.titleLarge,
                 )
-                if (task != null) {
-                    StemProgress(task) {
-                        separation.cancel(song)
-                        showSheet = false
+                if (runningTask != null) {
+                    StemProgress(runningTask) {
+                        player.stemSeparation.cancel(song)
+                        onShowSheetChange(false)
                     }
+                } else if (failed) {
+                    Text(stringResource(R.string.stem_failed), color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = {
+                        onShowSheetChange(false)
+                        onRetry()
+                    }) { Text(stringResource(R.string.stem_retry)) }
                 } else {
                     val options = buildList {
                         add(R.string.stem_original to null)
@@ -211,7 +214,7 @@ internal fun PlayerStemControls(song: Song, player: PlayerViewModel, color: Colo
                         }
                     }
                     val choose = { uri: Uri? ->
-                        if (player.selectStem(song.id, uri)) showSheet = false
+                        if (player.selectStem(song.id, uri)) onShowSheetChange(false)
                         else player.sendToast(context.getString(R.string.stem_switch_failed))
                     }
                     for ((name, uri) in options) {

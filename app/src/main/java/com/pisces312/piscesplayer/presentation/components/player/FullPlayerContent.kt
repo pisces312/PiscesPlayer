@@ -62,6 +62,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -103,6 +104,7 @@ import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Piano
 import androidx.compose.material.icons.rounded.Radio
@@ -123,17 +125,21 @@ import com.pisces312.piscesplayer.data.model.Song
 import com.pisces312.piscesplayer.data.preferences.AlbumArtQuality
 import com.pisces312.piscesplayer.data.preferences.CarouselStyle
 import com.pisces312.piscesplayer.data.preferences.FullPlayerLoadingTweaks
+import com.pisces312.piscesplayer.data.stems.StemStage
 import com.pisces312.piscesplayer.presentation.components.AlbumCarouselSection
 import com.pisces312.piscesplayer.presentation.components.AutoScrollingTextOnDemand
 import com.pisces312.piscesplayer.presentation.components.LocalMaterialTheme
 import com.pisces312.piscesplayer.presentation.components.LyricsSheet
+import com.pisces312.piscesplayer.presentation.components.PlayerStemAction
+import com.pisces312.piscesplayer.presentation.components.PlayerStemControls
+import com.pisces312.piscesplayer.presentation.components.StemModelSetupDialog
+import com.pisces312.piscesplayer.presentation.components.playerAction
 import com.pisces312.piscesplayer.presentation.components.scoped.rememberSmoothProgress
 import com.pisces312.piscesplayer.presentation.components.subcomps.FetchLyricsDialog
 import com.pisces312.piscesplayer.presentation.viewmodel.LyricsSearchUiState
 import com.pisces312.piscesplayer.presentation.viewmodel.PlayerSheetState
 import com.pisces312.piscesplayer.presentation.viewmodel.PlayerViewModel
 import com.pisces312.piscesplayer.ui.theme.RoundedSans
-import com.pisces312.piscesplayer.presentation.components.PlayerStemControls
 import com.pisces312.piscesplayer.utils.LyricsImportFailureReason
 import com.pisces312.piscesplayer.utils.LyricsImportSecurity
 import com.pisces312.piscesplayer.utils.LyricsImportValidationResult
@@ -276,6 +282,34 @@ fun FullPlayerContent(
     var totalDrag by remember { mutableStateOf(0f) }
 
     val context = LocalContext.current
+    val stemSeparation = playerViewModel.stemSeparation
+    val stemSong = currentSong?.takeIf(stemSeparation::supports)
+    val stemState = stemSong?.let { target ->
+        key(target.contentUriString) {
+            remember(target, stemSeparation) { stemSeparation.observe(target) }
+                .collectAsStateWithLifecycle(initialValue = null)
+        }
+    }
+    var showStemSheet by remember(stemSong?.contentUriString) { mutableStateOf(false) }
+    var stemModelSong by rememberSaveable { mutableStateOf<Song?>(null) }
+    val onStemAction: (Song, PlayerStemAction) -> Unit = { target, action ->
+        when (action) {
+            PlayerStemAction.START -> {
+                if (!stemSeparation.start(target)) playerViewModel.sendToast(context.getString(R.string.stem_busy))
+            }
+            PlayerStemAction.SET_UP_MODEL -> stemModelSong = target
+            PlayerStemAction.PROGRESS, PlayerStemAction.SWITCH_TRACK -> showStemSheet = true
+            PlayerStemAction.BUSY -> playerViewModel.sendToast(context.getString(R.string.stem_busy))
+        }
+    }
+    StemModelSetupDialog(
+        song = stemModelSong,
+        onDismiss = { stemModelSong = null },
+        onFolderSelected = { target, folder ->
+            if (!stemSeparation.start(target, folder)) playerViewModel.sendToast(context.getString(R.string.stem_busy))
+        },
+    )
+
     val fileImportScope = rememberCoroutineScope()
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
@@ -541,7 +575,21 @@ fun FullPlayerContent(
     val playerProgressSection: @Composable () -> Unit = {
         FullPlayerProgressSection(
             song = song,
-            playerViewModel = playerViewModel,
+            centerContent = { modifier ->
+                val state = stemState?.value
+                if (stemSong != null && state != null) {
+                    PlayerStemControls(
+                        song = stemSong,
+                        player = playerViewModel,
+                        state = state,
+                        showSheet = showStemSheet,
+                        onShowSheetChange = { showStemSheet = it },
+                        onRetry = { onStemAction(stemSong, state.playerAction()) },
+                        color = playerOnBaseColor,
+                        modifier = modifier,
+                    )
+                }
+            },
             currentPositionProvider = currentPositionProvider,
             totalDurationValue = totalDurationValue,
             onSeek = onSeek,
@@ -760,8 +808,7 @@ fun FullPlayerContent(
                     },
                     actions = {
                         // Layout per docs/similar-radio-design.md §5.1: two AI capabilities
-                        // (radio + Q&A) sit side by side; the low-frequency actions (bookmark,
-                        // queue, add-to-playlist) fold into the overflow menu.
+                        // (radio + Q&A) sit side by side; other actions fold into the overflow menu.
                         Row(
                             modifier = Modifier
                                 .padding(end = 14.dp),
@@ -844,6 +891,27 @@ fun FullPlayerContent(
                                     expanded = showPlayerOverflowMenu,
                                     onDismissRequest = { showPlayerOverflowMenu = false }
                                 ) {
+                                    val state = stemState?.value
+                                    if (stemSong != null && state != null) {
+                                        val action = state.playerAction()
+                                        val label = when (action) {
+                                            PlayerStemAction.PROGRESS -> R.string.stem_show_progress
+                                            PlayerStemAction.SWITCH_TRACK -> R.string.stem_switch_track
+                                            else -> if (state.task?.stage == StemStage.FAILED) {
+                                                R.string.stem_retry
+                                            } else {
+                                                R.string.stem_separate
+                                            }
+                                        }
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(label)) },
+                                            leadingIcon = { Icon(Icons.Rounded.Mic, contentDescription = null) },
+                                            onClick = {
+                                                showPlayerOverflowMenu = false
+                                                onStemAction(stemSong, action)
+                                            },
+                                        )
+                                    }
                                     DropdownMenuItem(
                                         text = { Text(stringResource(R.string.audio_bookmarks_cd_add)) },
                                         leadingIcon = {
@@ -1201,7 +1269,7 @@ private fun FullPlayerControlsSection(
 @Composable
 private fun FullPlayerProgressSection(
     song: Song,
-    playerViewModel: PlayerViewModel,
+    centerContent: @Composable (Modifier) -> Unit,
     currentPositionProvider: () -> Long,
     totalDurationValue: Long,
     onSeek: (Long) -> Unit,
@@ -1219,7 +1287,7 @@ private fun FullPlayerProgressSection(
         currentPositionProvider = currentPositionProvider,
         totalDurationValue = totalDurationValue,
         songDurationHintMs = song.duration,
-        centerContent = { modifier -> PlayerStemControls(song, playerViewModel, playerOnBaseColor, modifier) },
+        centerContent = centerContent,
         onSeek = onSeek,
         expansionFractionProvider = expansionFractionProvider,
         isPlayingProvider = isPlayingProvider,
