@@ -133,6 +133,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -191,6 +192,7 @@ import com.pisces312.piscesplayer.presentation.components.CollapsibleCommonTopBa
 import com.pisces312.piscesplayer.presentation.components.ExpressiveTopBarContent
 import com.pisces312.piscesplayer.presentation.components.FileExplorerDialog
 import com.pisces312.piscesplayer.presentation.components.MiniPlayerHeight
+import com.pisces312.piscesplayer.presentation.components.StemModelStorageDialog
 import com.pisces312.piscesplayer.presentation.model.SettingsCategory
 import com.pisces312.piscesplayer.presentation.navigation.Screen
 import com.pisces312.piscesplayer.presentation.settings.search.settingHighlight
@@ -1458,6 +1460,23 @@ fun SettingsCategoryScreen(
                             }
                         }
                         SettingsCategory.AI -> {
+                            var showStemModels by rememberSaveable { mutableStateOf(false) }
+                            SettingsSubsection(title = stringResource(R.string.stem_local_separation)) {
+                                SettingsItem(
+                                    title = stringResource(R.string.stem_model_manage),
+                                    subtitle = stringResource(R.string.stem_model_manage_subtitle),
+                                    leadingIcon = { Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.secondary) },
+                                    trailingIcon = { Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                    modifier = Modifier.settingHighlight("item_ai_stem_models", highlightKey),
+                                    onClick = { showStemModels = true }
+                                )
+                            }
+                            if (showStemModels) {
+                                StemModelStorageDialog(
+                                    separation = playerViewModel.stemSeparation,
+                                    onDismiss = { showStemModels = false }
+                                )
+                            }
                             AiSettingsSection(
                                 onOpenRequestLog = {
                                     navController.navigateSafely(Screen.AiRequestLog.route)

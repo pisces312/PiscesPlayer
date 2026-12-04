@@ -51,4 +51,20 @@ class PlayerStemActionTest {
         assertEquals(PlayerStemAction.USE_CACHED, busy.separationAction(StemQuality.HIGH))
         assertEquals(PlayerStemAction.BUSY, busy.separationAction(StemQuality.HIGH, rerun = true))
     }
+
+    @Test
+    fun timelineCanStartBeforeSeparationAndKeepsOlderTracksAccessibleAfterFailure() {
+        val empty = StemSongState()
+        val failure = StemTask(uri, StemQuality.HIGH, StemStage.FAILED)
+        val failed = empty.copy(task = failure)
+        val result = StemResult(File("vocals.wav"), File("accompaniment.wav"), 1)
+
+        assertEquals(StemTimelineAction.START, empty.timelineAction(hasActiveStem = false))
+        assertEquals(StemTimelineAction.RETRY, failed.timelineAction(hasActiveStem = false))
+        assertEquals(StemTimelineAction.SHOW_SHEET, failed.timelineAction(hasActiveStem = true))
+        assertEquals(StemTimelineAction.SHOW_SHEET,
+            failed.copy(results = mapOf(StemQuality.FAST to result)).timelineAction(hasActiveStem = false))
+        assertEquals(StemTimelineAction.SHOW_SHEET,
+            empty.copy(task = failure.copy(stage = StemStage.SEPARATING)).timelineAction(hasActiveStem = false))
+    }
 }

@@ -1,6 +1,7 @@
 package com.pisces312.piscesplayer.presentation.components
 
 import android.net.Uri
+import android.text.format.Formatter
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -15,9 +16,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -38,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,6 +63,7 @@ private const val ROFORMER_DOWNLOAD =
     "https://huggingface.co/smank/mel-band-roformer-vocals-onnx/blob/60cb6b4b97e41b42f7ff16c2e386f47a8cc7e50a/melband_roformer_vocals.onnx"
 
 internal enum class PlayerStemAction { START, SET_UP_MODEL, USE_CACHED, BUSY }
+internal enum class StemTimelineAction { START, RETRY, SHOW_SHEET }
 
 internal fun StemSongState.separationAction(quality: StemQuality, rerun: Boolean = false): PlayerStemAction = when {
     !rerun && quality in results -> PlayerStemAction.USE_CACHED
@@ -66,6 +71,24 @@ internal fun StemSongState.separationAction(quality: StemQuality, rerun: Boolean
     quality in installedModels -> PlayerStemAction.START
     else -> PlayerStemAction.SET_UP_MODEL
 }
+
+internal fun StemSongState.timelineAction(hasActiveStem: Boolean): StemTimelineAction = when {
+    runningTask != null || results.isNotEmpty() || hasActiveStem -> StemTimelineAction.SHOW_SHEET
+    task?.stage == StemStage.FAILED -> StemTimelineAction.RETRY
+    else -> StemTimelineAction.START
+}
+
+@get:StringRes
+private val StemStage.labelRes: Int
+    get() = when (this) {
+        StemStage.IMPORTING -> R.string.stem_importing
+        StemStage.DECODING -> R.string.stem_decoding
+        StemStage.LOADING_MODEL -> R.string.stem_loading_model
+        StemStage.SEPARATING -> R.string.stem_processing
+        StemStage.SAVING -> R.string.stem_saving
+        StemStage.CANCELLING -> R.string.stem_cancelling
+        StemStage.FAILED -> R.string.stem_failed
+    }
 
 @get:StringRes
 private val StemQuality.labelRes: Int
@@ -153,6 +176,82 @@ internal fun StemQualityDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.stem_cancel)) }
+        },
+    )
+}
+
+@Composable
+internal fun StemModelStorageDialog(separation: StemSeparation, onDismiss: () -> Unit) {
+    val storage by separation.modelStorage.collectAsStateWithLifecycle(initialValue = null)
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var selected by rememberSaveable { mutableStateOf<StemQuality?>(null) }
+    var removing by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    val target = selected
+    val state = storage
+    val dismiss = {
+        if (!removing) {
+            failed = false
+            if (selected == null) onDismiss() else selected = null
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text(stringResource(R.string.stem_model_manage)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (target != null) {
+                    Text(stringResource(R.string.stem_model_delete_description, stringResource(target.labelRes)))
+                } else if (state != null) {
+                    if (state.bytes.isEmpty()) Text(stringResource(R.string.stem_model_storage_empty))
+                    for ((quality, bytes) in state.bytes) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(stringResource(quality.labelRes))
+                                Text(
+                                    Formatter.formatShortFileSize(context, bytes),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                            TextButton(enabled = !state.busy && !removing, onClick = {
+                                failed = false
+                                selected = quality
+                            }) {
+                                Text(stringResource(R.string.stem_model_delete_action))
+                            }
+                        }
+                    }
+                }
+                if (state?.busy == true) Text(stringResource(R.string.stem_model_delete_busy))
+                if (failed) Text(stringResource(R.string.stem_model_delete_failed), color = MaterialTheme.colorScheme.error)
+            }
+        },
+        confirmButton = {
+            if (target == null) {
+                TextButton(onClick = dismiss) { Text(stringResource(R.string.stem_model_manage_close)) }
+            } else {
+                TextButton(enabled = state?.busy == false && !removing, onClick = {
+                    removing = true
+                    failed = false
+                    scope.launch {
+                        try {
+                            if (separation.removeModel(target)) selected = null else failed = true
+                        } finally {
+                            removing = false
+                        }
+                    }
+                }) { Text(stringResource(R.string.stem_model_delete_action)) }
+            }
+        },
+        dismissButton = {
+            if (target != null) {
+                TextButton(enabled = !removing, onClick = dismiss) { Text(stringResource(R.string.stem_cancel)) }
+            }
         },
     )
 }
@@ -247,7 +346,7 @@ internal fun PlayerStemControls(
     state: StemSongState,
     showSheet: Boolean,
     onShowSheetChange: (Boolean) -> Unit,
-    onRetry: (StemQuality) -> Unit,
+    onRequestSeparation: (StemQuality?) -> Unit,
     color: Color,
     modifier: Modifier,
 ) {
@@ -256,7 +355,7 @@ internal fun PlayerStemControls(
     val task = state.task
     val failedTask = task?.takeIf { it.stage == StemStage.FAILED }
     val results = state.results
-    if (results.isEmpty() && task == null && activeForSong == null) return
+    val action = state.timelineAction(hasActiveStem = activeForSong != null)
     val trackRes = when {
         activeForSong?.lastPathSegment?.endsWith(".vocals.wav") == true -> R.string.stem_vocals
         activeForSong?.lastPathSegment?.endsWith(".accompaniment.wav") == true -> R.string.stem_accompaniment
@@ -270,10 +369,13 @@ internal fun PlayerStemControls(
     else stringResource(R.string.stem_quality_option, stringResource(trackQuality.labelRes), stringResource(trackRes))
     val runningTask = state.runningTask
     val label = when {
-        runningTask != null -> runningTask.progress?.let { stringResource(R.string.stem_progress_label, (it * 100).toInt()) }
-            ?: stringResource(R.string.stem_processing)
-        failedTask != null && results.isEmpty() && activeForSong == null -> stringResource(R.string.stem_failed_label)
-        else -> stringResource(R.string.stem_track_label, trackName)
+        runningTask?.stage == StemStage.SEPARATING && runningTask.progress != null ->
+            stringResource(R.string.stem_progress_label, (runningTask.progress * 100).toInt())
+        runningTask != null -> stringResource(runningTask.stage.labelRes)
+        action == StemTimelineAction.START -> stringResource(R.string.stem_separate)
+        action == StemTimelineAction.RETRY -> stringResource(R.string.stem_retry)
+        failedTask != null -> stringResource(R.string.stem_failed_label)
+        else -> stringResource(R.string.stem_track_label, stringResource(trackRes))
     }
     val shape = RoundedCornerShape(999.dp)
     Surface(
@@ -282,14 +384,21 @@ internal fun PlayerStemControls(
         color = color.copy(alpha = 0.14f),
         contentColor = color,
     ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelSmall,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button) { onShowSheetChange(true) }
+        Row(
+            modifier = Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button) {
+                when (action) {
+                    StemTimelineAction.START -> onRequestSeparation(null)
+                    StemTimelineAction.RETRY -> onRequestSeparation(failedTask?.quality)
+                    StemTimelineAction.SHOW_SHEET -> onShowSheetChange(true)
+                }
+            }
                 .padding(horizontal = 10.dp, vertical = 4.dp),
-        )
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Icon(painterResource(R.drawable.rounded_keyboard_arrow_down_24), null, Modifier.size(14.dp))
+        }
     }
     if (showSheet) {
         val context = LocalContext.current
@@ -312,7 +421,7 @@ internal fun PlayerStemControls(
                     Text(stringResource(R.string.stem_failed), color = MaterialTheme.colorScheme.error)
                     TextButton(onClick = {
                         onShowSheetChange(false)
-                        onRetry(failedTask.quality)
+                        onRequestSeparation(failedTask.quality)
                     }) { Text(stringResource(R.string.stem_retry)) }
                 }
                 if (results.isNotEmpty() || activeForSong != null) {
@@ -366,17 +475,9 @@ private fun StemTrackOption(label: String, selected: Boolean, onChoose: () -> Un
 
 @Composable
 private fun StemProgress(task: StemTask, cancel: () -> Unit) {
-    val stage = when (task.stage) {
-        StemStage.IMPORTING -> R.string.stem_importing
-        StemStage.DECODING -> R.string.stem_decoding
-        StemStage.SEPARATING -> R.string.stem_processing
-        StemStage.SAVING -> R.string.stem_saving
-        StemStage.CANCELLING -> R.string.stem_cancelling
-        StemStage.FAILED -> R.string.stem_failed
-    }
     Text(stringResource(task.quality.labelRes), style = MaterialTheme.typography.titleSmall)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(stringResource(stage))
+        Text(stringResource(task.stage.labelRes))
         task.progress?.let { Text(stringResource(R.string.stem_percent, (it * 100).toInt())) }
     }
     val fraction = task.progress

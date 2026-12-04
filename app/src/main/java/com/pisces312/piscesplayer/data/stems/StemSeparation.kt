@@ -39,7 +39,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 
-internal enum class StemStage { IMPORTING, DECODING, SEPARATING, SAVING, CANCELLING, FAILED }
+internal enum class StemStage { IMPORTING, DECODING, LOADING_MODEL, SEPARATING, SAVING, CANCELLING, FAILED }
 
 internal data class StemTask(
     val uri: String,
@@ -56,6 +56,11 @@ internal data class StemSongState(
 ) {
     val runningTask get() = task?.takeUnless { it.stage == StemStage.FAILED }
 }
+
+internal data class StemModelStorage(
+    val bytes: Map<StemQuality, Long>,
+    val busy: Boolean,
+)
 
 @Singleton
 class StemSeparation @Inject constructor(
@@ -84,6 +89,18 @@ class StemSeparation @Inject constructor(
     internal val lastQuality = combine(preferences.lastStemQualityFlow, lastConfirmedQuality) { saved, confirmed ->
         confirmed ?: saved
     }.distinctUntilChanged()
+
+    internal val modelStorage = combine(
+        revision.map {
+            buildMap {
+                for (quality in StemQuality.entries) {
+                    val files = modelDirectory(quality).walkTopDown().filter(File::isFile).toList()
+                    if (files.isNotEmpty()) put(quality, files.sumOf(File::length))
+                }
+            }
+        }.flowOn(Dispatchers.IO),
+        task,
+    ) { bytes, current -> StemModelStorage(bytes, busy = current != null) }
 
     init {
         scope.launch {
@@ -152,8 +169,9 @@ class StemSeparation @Inject constructor(
                 val pcm = RhythmPcmDecoder.decodeToFile(
                     context, MediaItemBuilder.playbackUri(song), song.mimeType, decodedFile, checkCancellation,
                 )
-                updateProgress(StemStage.SEPARATING, 0f)
+                updateProgress(StemStage.LOADING_MODEL)
                 val modelFiles = models.getValue(quality).map { File(modelDirectory(quality), it.name) }
+                val onModelLoaded = { updateProgress(StemStage.SEPARATING) }
                 val onProgress: (Float) -> Unit = { progress ->
                     if (progress >= 1f) updateProgress(StemStage.SAVING)
                     else updateProgress(StemStage.SEPARATING, progress)
@@ -161,11 +179,11 @@ class StemSeparation @Inject constructor(
                 val frames = when (quality) {
                     StemQuality.FAST -> separateStems(
                         pcm, modelFiles[0], modelFiles[1], output.vocals, output.accompaniment,
-                        checkCancellation, onProgress,
+                        checkCancellation, onProgress, onModelLoaded,
                     )
                     StemQuality.HIGH -> separateRoFormerStems(
                         pcm, modelFiles.single(), output.vocals, output.accompaniment,
-                        checkCancellation, onProgress,
+                        checkCancellation, onProgress, onModelLoaded,
                     )
                 }
                 if (!decodedFile.delete()) throw IOException("Cannot remove intermediate PCM")
@@ -215,8 +233,17 @@ class StemSeparation @Inject constructor(
         synchronized(lock) {
             val running = task.value ?: return
             if (running.uri != song.contentUriString) return
-            task.value = running.copy(stage = StemStage.CANCELLING)
+            task.value = running.copy(stage = StemStage.CANCELLING, progress = null)
             job?.cancel()
+        }
+    }
+
+    internal suspend fun removeModel(quality: StemQuality): Boolean = withContext(Dispatchers.IO) {
+        synchronized(lock) {
+            if (job != null) return@synchronized false
+            val removed = modelDirectory(quality).deleteRecursively()
+            revision.update { it + 1 }
+            removed
         }
     }
 

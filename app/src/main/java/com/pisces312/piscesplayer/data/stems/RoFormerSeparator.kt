@@ -31,6 +31,7 @@ internal fun separateRoFormerStems(
     accompanimentWav: File,
     checkCancellation: () -> Unit,
     onProgress: (Float) -> Unit,
+    onModelLoaded: () -> Unit = {},
 ): Long {
     checkCancellation()
     val environment = OrtEnvironment.getEnvironment()
@@ -41,6 +42,7 @@ internal fun separateRoFormerStems(
         options.addConfigEntry("session.intra_op.allow_spinning", "0")
         environment.createSession(model.absolutePath, options).use { session ->
             checkCancellation()
+            onModelLoaded()
             val mixShape = longArrayOf(1, 2, BLOCK_FRAMES.toLong())
             val sourcesShape = longArrayOf(1, 2, 2, BLOCK_FRAMES.toLong())
             return writeRoFormerPcm(pcm, vocalsWav, accompanimentWav, checkCancellation, onProgress) { mix, sources ->

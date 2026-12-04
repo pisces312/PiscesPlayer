@@ -37,6 +37,7 @@ internal fun separateStems(
     accompanimentWav: File,
     checkCancellation: () -> Unit,
     onProgress: (Float) -> Unit,
+    onModelLoaded: () -> Unit = {},
 ): Long {
     val environment = OrtEnvironment.getEnvironment()
     checkCancellation()
@@ -47,6 +48,8 @@ internal fun separateStems(
         environment.createSession(vocalsModel.absolutePath, options).use { vocals ->
             checkCancellation()
             environment.createSession(accompanimentModel.absolutePath, options).use { accompaniment ->
+                checkCancellation()
+                onModelLoaded()
                 return writeSeparatedPcm(
                     pcm, vocalsWav, accompanimentWav, checkCancellation, onProgress,
                 ) { magnitude, mask ->

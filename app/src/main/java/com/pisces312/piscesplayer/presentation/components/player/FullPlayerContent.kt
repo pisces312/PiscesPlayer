@@ -606,7 +606,7 @@ fun FullPlayerContent(
                         state = state,
                         showSheet = showStemSheet,
                         onShowSheetChange = { showStemSheet = it },
-                        onRetry = { quality ->
+                        onRequestSeparation = { quality ->
                             stemRetryQuality = quality
                             stemRequestSong = stemSong
                         },
@@ -917,35 +917,16 @@ fun FullPlayerContent(
                                     onDismissRequest = { showPlayerOverflowMenu = false }
                                 ) {
                                     val state = stemState?.value
-                                    if (stemSong != null && state != null) {
-                                        if (state.runningTask != null || state.results.isNotEmpty()) {
-                                            DropdownMenuItem(
-                                                text = {
-                                                    val label = if (state.runningTask != null) R.string.stem_show_progress
-                                                    else R.string.stem_switch_track
-                                                    Text(stringResource(label))
-                                                },
-                                                leadingIcon = { Icon(Icons.Rounded.Mic, contentDescription = null) },
-                                                onClick = {
-                                                    showPlayerOverflowMenu = false
-                                                    showStemSheet = true
-                                                },
-                                            )
-                                        }
-                                        if (state.runningTask == null) {
-                                            val failure = state.task?.takeIf { it.stage == StemStage.FAILED }
-                                            DropdownMenuItem(
-                                                text = { Text(stringResource(
-                                                    if (failure != null) R.string.stem_retry else R.string.stem_separate_menu,
-                                                )) },
-                                                leadingIcon = { Icon(Icons.Rounded.Mic, contentDescription = null) },
-                                                onClick = {
-                                                    showPlayerOverflowMenu = false
-                                                    stemRetryQuality = failure?.quality
-                                                    stemRequestSong = stemSong
-                                                },
-                                            )
-                                        }
+                                    if (stemSong != null && state != null && state.runningTask == null) {
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.stem_separate_menu)) },
+                                            leadingIcon = { Icon(Icons.Rounded.Mic, contentDescription = null) },
+                                            onClick = {
+                                                showPlayerOverflowMenu = false
+                                                stemRetryQuality = state.task?.takeIf { it.stage == StemStage.FAILED }?.quality
+                                                stemRequestSong = stemSong
+                                            },
+                                        )
                                     }
                                     DropdownMenuItem(
                                         text = { Text(stringResource(R.string.audio_bookmarks_cd_add)) },
@@ -1555,6 +1536,12 @@ private fun SongMetadataDisplaySection(
     modifier: Modifier = Modifier,
     isPlayingProvider: () -> Boolean = { true }
 ) {
+    val actions: @Composable () -> Unit = {
+        SongMetadataActions(
+            playerViewModel, chipColor, chipContentColor,
+            showQueueButton, onClickLyrics, onClickRhythmGame, onClickQueue,
+        )
+    }
     Row(
         modifier
             .fillMaxWidth()
@@ -1575,13 +1562,29 @@ private fun SongMetadataDisplaySection(
                 playerViewModel = playerViewModel,
                 onClickTitle = onClickTitle,
                 onClickArtist = onClickArtist,
+                artistActions = if (showQueueButton) null else actions,
                 modifier = Modifier
                     .weight(1f)
                     .align(Alignment.CenterVertically),
                 isPlayingProvider = isPlayingProvider
             )
         }
-        
+        if (showQueueButton) actions()
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
+@Composable
+private fun SongMetadataActions(
+    playerViewModel: PlayerViewModel,
+    chipColor: Color,
+    chipContentColor: Color,
+    showQueueButton: Boolean,
+    onClickLyrics: () -> Unit,
+    onClickRhythmGame: () -> Unit,
+    onClickQueue: () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
         val stablePlayerState by playerViewModel.stablePlayerState.collectAsStateWithLifecycle()
         val isBuffering = stablePlayerState.isBuffering
 
@@ -1713,19 +1716,24 @@ private fun SongMetadataDisplaySection(
                         contentDescription = stringResource(R.string.presentation_batch_g_player_cd_lyrics)
                     )
                 }
-                FilledIconButton(
-                    modifier = Modifier
-                        .size(width = 48.dp, height = 48.dp),
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = chipColor,
-                        contentColor = chipContentColor
-                    ),
+                Surface(
                     onClick = onClickRhythmGame,
+                    shape = CircleShape,
+                    color = chipColor,
+                    contentColor = chipContentColor,
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Piano,
-                        contentDescription = stringResource(R.string.song_info_rhythm_game)
-                    )
+                    Row(
+                        modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(Icons.Rounded.Piano, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text(
+                            stringResource(R.string.song_info_rhythm_game),
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
@@ -2174,6 +2182,7 @@ private fun PlayerSongInfo(
     playerViewModel: PlayerViewModel,
     onClickTitle: () -> Unit,
     onClickArtist: () -> Unit,
+    artistActions: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
     isPlayingProvider: () -> Boolean = { true }
 ) {
@@ -2193,71 +2202,85 @@ private fun PlayerSongInfo(
         color = artistTextColor
     )
 
+    val artistText: @Composable (Modifier) -> Unit = { placement ->
+        val artistModifier = placement.combinedClickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            onClick = {
+                if (isNavigatingToArtist) return@combinedClickable
+                coroutineScope.launch {
+                    isNavigatingToArtist = true
+                    try {
+                        onClickArtist()
+                    } finally {
+                        isNavigatingToArtist = false
+                    }
+                }
+            },
+            onLongClick = {
+                if (isNavigatingToArtist) return@combinedClickable
+                coroutineScope.launch {
+                    isNavigatingToArtist = true
+                    try {
+                        playerViewModel.triggerArtistNavigationFromPlayer(resolvedArtistId)
+                    } finally {
+                        isNavigatingToArtist = false
+                    }
+                }
+            },
+        )
+        if (artistActions != null) {
+            Text(artist, modifier = artistModifier, style = artistStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        } else {
+            AutoScrollingTextOnDemand(
+                text = artist,
+                style = artistStyle,
+                gradientEdgeColor = gradientEdgeColor,
+                expansionFractionProvider = expansionFractionProvider,
+                modifier = artistModifier,
+                canScroll = isPlayingProvider(),
+            )
+        }
+    }
+
     Column(
         horizontalAlignment = Alignment.Start,
-            modifier = modifier
-                .padding(vertical = 4.dp)
-                .fillMaxWidth()
+        modifier = modifier
+            .padding(vertical = 4.dp)
+            .fillMaxWidth()
             .graphicsLayer {
                 val fraction = expansionFractionProvider()
                 alpha = fraction
                 translationY = (1f - fraction) * 24f
             }
     ) {
-        AutoScrollingTextOnDemand(
-            text = title,
-            style = titleStyle,
-            gradientEdgeColor = gradientEdgeColor,
-            expansionFractionProvider = expansionFractionProvider,
-            modifier = Modifier
-                .fillMaxWidth()
-                .combinedClickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = { onClickTitle() }
-                ),
-            canScroll = isPlayingProvider()
+        val titleModifier = Modifier.fillMaxWidth().combinedClickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            onClick = onClickTitle,
         )
-        Spacer(modifier = Modifier.height(2.dp))
-
-
-
-        AutoScrollingTextOnDemand(
-            text = artist,
-            style = artistStyle,
-            gradientEdgeColor = gradientEdgeColor,
-            expansionFractionProvider = expansionFractionProvider,
-            modifier = Modifier
-                .fillMaxWidth()
-                .combinedClickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {
-                        if (isNavigatingToArtist) return@combinedClickable
-                        coroutineScope.launch {
-                            isNavigatingToArtist = true
-                            try {
-                                onClickArtist()
-                            } finally {
-                                isNavigatingToArtist = false
-                            }
-                        }
-                    },
-
-                onLongClick = {
-                    if (isNavigatingToArtist) return@combinedClickable
-                    coroutineScope.launch {
-                        isNavigatingToArtist = true
-                        try {
-                            playerViewModel.triggerArtistNavigationFromPlayer(resolvedArtistId)
-                        } finally {
-                            isNavigatingToArtist = false
-                        }
-                    }
-                }
-            ),
-            canScroll = isPlayingProvider()
-        )
+        if (artistActions != null) {
+            Text(title, modifier = titleModifier, style = titleStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                artistText(Modifier.weight(1f))
+                artistActions()
+            }
+        } else {
+            AutoScrollingTextOnDemand(
+                text = title,
+                style = titleStyle,
+                gradientEdgeColor = gradientEdgeColor,
+                expansionFractionProvider = expansionFractionProvider,
+                modifier = titleModifier,
+                canScroll = isPlayingProvider(),
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            artistText(Modifier.fillMaxWidth())
+        }
     }
 }
 

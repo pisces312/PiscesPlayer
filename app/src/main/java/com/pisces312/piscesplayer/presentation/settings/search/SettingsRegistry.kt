@@ -647,6 +647,17 @@ object SettingsRegistry {
                 onAction = { navController -> navController.navigateSafely(Screen.ThirdPartyImport.route) }
             ),
 
+            SettingSpec(
+                id = "ai_stem_models",
+                itemKey = "item_ai_stem_models",
+                titleRes = R.string.stem_model_manage,
+                subtitleRes = R.string.stem_model_manage_subtitle,
+                category = SettingsCategory.AI,
+                subscreenRoute = Screen.SettingsCategory.createRoute(SettingsCategory.AI.id),
+                type = SettingType.ACTION,
+                keywordsStatic = listOf("vocal separation", "model", "storage", "Spleeter", "RoFormer", "人声分离", "模型", "占用空间")
+            ),
+
             // --- DEVELOPER CATEGORY ---
             SettingSpec(
                 id = "developer_experimental",
