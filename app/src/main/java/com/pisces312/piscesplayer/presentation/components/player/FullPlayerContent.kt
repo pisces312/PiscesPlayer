@@ -921,17 +921,6 @@ fun FullPlayerContent(
                                     expanded = showPlayerOverflowMenu,
                                     onDismissRequest = { showPlayerOverflowMenu = false }
                                 ) {
-                                    val state = stemState?.value
-                                    if (stemSong != null && state != null && state.runningTask == null) {
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.stem_separate)) },
-                                            leadingIcon = { Icon(Icons.Rounded.Mic, contentDescription = null) },
-                                            onClick = {
-                                                showPlayerOverflowMenu = false
-                                                requestStemSeparation()
-                                            },
-                                        )
-                                    }
                                     DropdownMenuItem(
                                         text = { Text(stringResource(R.string.audio_bookmarks_cd_add)) },
                                         leadingIcon = {
