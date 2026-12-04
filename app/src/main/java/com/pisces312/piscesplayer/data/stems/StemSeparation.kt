@@ -6,6 +6,7 @@ import android.provider.MediaStore
 import android.provider.OpenableColumns
 import androidx.documentfile.provider.DocumentFile
 import com.pisces312.piscesplayer.data.model.Song
+import com.pisces312.piscesplayer.data.preferences.UserPreferencesRepository
 import com.pisces312.piscesplayer.data.rhythm.RhythmPcmDecoder
 import com.pisces312.piscesplayer.data.service.player.DualPlayerEngine
 import com.pisces312.piscesplayer.di.AppScope
@@ -18,6 +19,7 @@ import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -28,6 +30,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -37,33 +41,65 @@ import timber.log.Timber
 
 internal enum class StemStage { IMPORTING, DECODING, SEPARATING, SAVING, CANCELLING, FAILED }
 
-internal data class StemTask(val uri: String, val stage: StemStage, val progress: Float? = null)
+internal data class StemTask(
+    val uri: String,
+    val quality: StemQuality,
+    val stage: StemStage,
+    val progress: Float? = null,
+)
 
 internal data class StemSongState(
-    val result: StemResult? = null,
+    val results: Map<StemQuality, StemResult> = emptyMap(),
     val task: StemTask? = null,
     val anotherSongRunning: Boolean = false,
-    val modelsReady: Boolean = false,
-)
+    val installedModels: Set<StemQuality> = emptySet(),
+) {
+    val runningTask get() = task?.takeUnless { it.stage == StemStage.FAILED }
+}
 
 @Singleton
 class StemSeparation @Inject constructor(
     @ApplicationContext private val context: Context,
     @AppScope private val scope: CoroutineScope,
     private val player: DualPlayerEngine,
+    private val preferences: UserPreferencesRepository,
 ) {
-    private data class Model(val name: String, val bytes: Long, val sha256: String)
+    private data class Model(val name: String, val bytes: Long)
 
-    private val models = listOf(
-        Model("vocals.fp16.onnx", 19_681_017, "24cef84aedcd1fe87c0b743ef3370ad34dc1fabf6c9014d6128a75a538c7b668"),
-        Model("accompaniment.fp16.onnx", 19_681_024, "d14cea55793cc531a5875f5f4da08207d1c5ab9292e8e0099a104eecb014fcc0"),
+    private val models = mapOf(
+        StemQuality.FAST to listOf(
+            Model("vocals.fp16.onnx", 19_681_017),
+            Model("accompaniment.fp16.onnx", 19_681_024),
+        ),
+        StemQuality.HIGH to listOf(Model("melband_roformer_vocals.onnx", 953_292_899)),
     )
-    private val modelDirectory = File(context.noBackupFilesDir, "models/$STEM_MODEL_VERSION")
     private val store = StemStore(File(context.noBackupFilesDir, "stems"))
     private val lock = Any()
     private val revision = MutableStateFlow(0)
     private val task = MutableStateFlow<StemTask?>(null)
+    private val failedTasks = MutableStateFlow<Map<String, StemTask>>(emptyMap())
+    private val lastConfirmedQuality = MutableStateFlow<StemQuality?>(null)
     private var job: Job? = null
+
+    internal val lastQuality = combine(preferences.lastStemQualityFlow, lastConfirmedQuality) { saved, confirmed ->
+        confirmed ?: saved
+    }.distinctUntilChanged()
+
+    init {
+        scope.launch {
+            lastConfirmedQuality.filterNotNull().collect { quality ->
+                try {
+                    preferences.saveLastStemQuality(quality)
+                } catch (error: IOException) {
+                    Timber.w(error, "Cannot persist the selected separation quality")
+                }
+            }
+        }
+    }
+
+    internal fun rememberQuality(quality: StemQuality) {
+        lastConfirmedQuality.value = quality
+    }
 
     internal fun supports(song: Song): Boolean {
         val uri = Uri.parse(song.contentUriString)
@@ -74,19 +110,24 @@ class StemSeparation @Inject constructor(
 
     internal fun observe(song: Song): Flow<StemSongState> {
         val files = revision.map {
-            val result = if (supports(song)) runCatching { store.find(source(song)) }.getOrNull() else null
-            StemSongState(result = result, modelsReady = modelsReady())
+            val source = if (supports(song)) runCatching { source(song) }.getOrNull() else null
+            val results = if (source == null) emptyMap() else buildMap {
+                StemQuality.entries.forEach { quality -> store.find(source, quality)?.let { put(quality, it) } }
+            }
+            StemSongState(results = results, installedModels = StemQuality.entries.filterTo(mutableSetOf(), ::modelsReady))
         }.flowOn(Dispatchers.IO)
-        return combine(files, task) { state, current ->
+        return combine(files, task, failedTasks) { state, current, failures ->
             state.copy(
-                task = current?.takeIf { it.uri == song.contentUriString },
-                anotherSongRunning = current != null && current.uri != song.contentUriString && current.stage != StemStage.FAILED,
+                task = current?.takeIf { it.uri == song.contentUriString } ?: failures[song.contentUriString],
+                anotherSongRunning = current != null && current.uri != song.contentUriString,
             )
         }
     }
 
-    internal fun start(song: Song, modelFolder: Uri? = null): Boolean = synchronized(lock) {
+    internal fun start(song: Song, quality: StemQuality, modelFolder: Uri? = null): Boolean = synchronized(lock) {
         if (!supports(song) || job != null) return false
+        val installed = modelsReady(quality)
+        if (!installed && modelFolder == null) return false
         val uri = song.contentUriString
         val work = scope.launch(start = CoroutineStart.LAZY) {
             var output: StemOutput? = null
@@ -94,63 +135,75 @@ class StemSeparation @Inject constructor(
             var failed = false
             val coroutine = currentCoroutineContext()
             val checkCancellation = { coroutine.ensureActive() }
+            val started = TimeSource.Monotonic.markNow()
             try {
                 val source = source(song)
+                // A just-replaced generation remains selectable until the new result reaches the UI.
                 prune(source)
-                if (!modelsReady()) {
-                    importModels(requireNotNull(modelFolder), checkCancellation) { progress ->
-                        updateProgress(uri, StemStage.IMPORTING, progress)
+                if (!installed) {
+                    importModels(quality, requireNotNull(modelFolder), checkCancellation) { progress ->
+                        updateProgress(StemStage.IMPORTING, progress)
                     }
                     revision.update { it + 1 }
                 }
-                updateProgress(uri, StemStage.DECODING)
-                output = store.createOutput(source)
+                updateProgress(StemStage.DECODING)
+                output = store.createOutput(source, quality)
                 val decodedFile = File(output.directory, "input.pcm")
                 val pcm = RhythmPcmDecoder.decodeToFile(
                     context, MediaItemBuilder.playbackUri(song), song.mimeType, decodedFile, checkCancellation,
                 )
-                updateProgress(uri, StemStage.SEPARATING, 0f)
-                val frames = separateStems(
-                    pcm = pcm,
-                    vocalsModel = File(modelDirectory, models[0].name),
-                    accompanimentModel = File(modelDirectory, models[1].name),
-                    vocalsWav = output.vocals,
-                    accompanimentWav = output.accompaniment,
-                    checkCancellation = checkCancellation,
-                    onProgress = { progress ->
-                        if (progress >= 1f) updateProgress(uri, StemStage.SAVING)
-                        else updateProgress(uri, StemStage.SEPARATING, progress)
-                    },
-                )
+                updateProgress(StemStage.SEPARATING, 0f)
+                val modelFiles = models.getValue(quality).map { File(modelDirectory(quality), it.name) }
+                val onProgress: (Float) -> Unit = { progress ->
+                    if (progress >= 1f) updateProgress(StemStage.SAVING)
+                    else updateProgress(StemStage.SEPARATING, progress)
+                }
+                val frames = when (quality) {
+                    StemQuality.FAST -> separateStems(
+                        pcm, modelFiles[0], modelFiles[1], output.vocals, output.accompaniment,
+                        checkCancellation, onProgress,
+                    )
+                    StemQuality.HIGH -> separateRoFormerStems(
+                        pcm, modelFiles.single(), output.vocals, output.accompaniment,
+                        checkCancellation, onProgress,
+                    )
+                }
                 if (!decodedFile.delete()) throw IOException("Cannot remove intermediate PCM")
                 check(source == source(song)) { "The source audio changed during separation" }
                 synchronized(lock) {
                     checkCancellation()
-                    store.publish(source, output, frames)
+                    store.publish(source, output, frames, quality)
                     published = true
-                    task.value = null
                 }
-                prune(source)
+                val segmentation = when (quality) {
+                    StemQuality.FAST -> spleeterSegmentation
+                    StemQuality.HIGH -> roFormerSegmentation
+                }
+                Timber.d("Separated %s with %s on CPU in %s (%d frames, %s)",
+                    quality, quality.modelId, started.elapsedNow(), frames, segmentation)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 failed = true
-                Timber.w(error, "Stem separation failed")
+                Timber.w(error, "Stem separation failed: %s", quality.modelId)
             } finally {
                 if (!published) output?.directory?.deleteRecursively()
                 revision.update { it + 1 }
                 synchronized(lock) {
-                    task.value = if (failed) StemTask(uri, StemStage.FAILED) else null
+                    if (failed) {
+                        failedTasks.update { it + (uri to StemTask(uri, quality, StemStage.FAILED)) }
+                    }
                 }
             }
         }
         job = work
-        task.value = StemTask(uri, if (modelsReady()) StemStage.DECODING else StemStage.IMPORTING)
+        failedTasks.update { it - uri }
+        task.value = StemTask(uri, quality, if (installed) StemStage.DECODING else StemStage.IMPORTING)
         work.invokeOnCompletion {
             synchronized(lock) {
                 if (job == work) {
                     job = null
-                    if (task.value?.stage != StemStage.FAILED) task.value = null
+                    task.value = null
                 }
             }
         }
@@ -161,7 +214,7 @@ class StemSeparation @Inject constructor(
     internal fun cancel(song: Song) {
         synchronized(lock) {
             val running = task.value ?: return
-            if (running.uri != song.contentUriString || running.stage == StemStage.FAILED) return
+            if (running.uri != song.contentUriString) return
             task.value = running.copy(stage = StemStage.CANCELLING)
             job?.cancel()
         }
@@ -171,14 +224,17 @@ class StemSeparation @Inject constructor(
         synchronized(lock) {
             if (job != null && task.value?.uri == song.contentUriString) return@synchronized false
             val removed = runCatching { store.remove(source(song)) }.getOrDefault(false)
-            if (removed) revision.update { it + 1 }
+            if (removed) {
+                failedTasks.update { it - song.contentUriString }
+                revision.update { it + 1 }
+            }
             removed
         }
     }
 
-    private fun updateProgress(uri: String, stage: StemStage, progress: Float? = null) {
+    private fun updateProgress(stage: StemStage, progress: Float? = null) {
         task.update { current ->
-            if (current?.stage == StemStage.CANCELLING) current else StemTask(uri, stage, progress)
+            if (current?.stage == StemStage.CANCELLING) current else current?.copy(stage = stage, progress = progress)
         }
     }
 
@@ -200,21 +256,27 @@ class StemSeparation @Inject constructor(
         return StemSource(song.contentUriString, name, bytes, song.dateModified)
     }
 
-    private fun modelsReady() = models.all { File(modelDirectory, it.name).length() == it.bytes }
+    private fun modelDirectory(quality: StemQuality) = File(context.noBackupFilesDir, "models/${quality.modelId}")
+
+    private fun modelsReady(quality: StemQuality) = models.getValue(quality).all {
+        File(modelDirectory(quality), it.name).length() == it.bytes
+    }
 
     private fun prune(source: StemSource) {
         val playingDirectory = player.activeStemUri.value?.path?.let(::File)?.parentFile
         store.prune(source, playingDirectory)
     }
 
-    private fun importModels(folder: Uri, checkCancellation: () -> Unit, onProgress: (Float) -> Unit) {
+    private fun importModels(quality: StemQuality, folder: Uri, checkCancellation: () -> Unit, onProgress: (Float) -> Unit) {
+        val models = models.getValue(quality)
+        val modelDirectory = modelDirectory(quality)
         val files = requireNotNull(DocumentFile.fromTreeUri(context, folder)).listFiles().associateBy { it.name }
         check(modelDirectory.isDirectory || modelDirectory.mkdirs())
         val staging = Files.createTempDirectory(modelDirectory.toPath(), "import-").toFile()
         try {
             val total = models.sumOf { it.bytes }
             var copied = 0L
-            for (model in models) {
+            for ((model, expectedHash) in models.zip(quality.weightsSha256)) {
                 val doc = requireNotNull(files[model.name]) { "Missing ${model.name}" }
                 val digest = MessageDigest.getInstance("SHA-256")
                 var size = 0L
@@ -234,8 +296,8 @@ class StemSeparation @Inject constructor(
                         }
                     }
                 }
-                check(size == model.bytes && digest.digest().stemHex() == model.sha256) {
-                    "Unexpected Spleeter model: ${model.name}"
+                check(size == model.bytes && digest.digest().stemHex() == expectedHash) {
+                    "Unexpected model: ${model.name}"
                 }
             }
             checkCancellation()

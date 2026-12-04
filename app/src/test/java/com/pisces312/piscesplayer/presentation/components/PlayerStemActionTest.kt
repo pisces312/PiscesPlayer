@@ -1,6 +1,7 @@
 package com.pisces312.piscesplayer.presentation.components
 
 import com.pisces312.piscesplayer.data.stems.StemResult
+import com.pisces312.piscesplayer.data.stems.StemQuality
 import com.pisces312.piscesplayer.data.stems.StemSongState
 import com.pisces312.piscesplayer.data.stems.StemStage
 import com.pisces312.piscesplayer.data.stems.StemTask
@@ -12,32 +13,42 @@ class PlayerStemActionTest {
     private val uri = "content://media/1"
 
     @Test
-    fun startsImmediatelyWithModelsAndRequestsSetupWithoutThem() {
-        val state = StemSongState()
-        assertEquals(PlayerStemAction.SET_UP_MODEL, state.playerAction())
-        assertEquals(PlayerStemAction.START, state.copy(modelsReady = true).playerAction())
+    fun usesInstallationStatusOfTheChosenModel() {
+        val state = StemSongState(installedModels = setOf(StemQuality.FAST))
+        assertEquals(PlayerStemAction.START, state.separationAction(StemQuality.FAST))
+        assertEquals(PlayerStemAction.SET_UP_MODEL, state.separationAction(StemQuality.HIGH))
     }
 
     @Test
-    fun failedTaskCanBeRetriedOrSetUpAgain() {
-        val state = StemSongState(task = StemTask(uri, StemStage.FAILED), modelsReady = true)
-        assertEquals(PlayerStemAction.START, state.playerAction())
-        assertEquals(PlayerStemAction.SET_UP_MODEL, state.copy(modelsReady = false).playerAction())
+    fun retriesOnlyUseTheChosenQuality() {
+        val state = StemSongState(
+            task = StemTask(uri, StemQuality.HIGH, StemStage.FAILED),
+            installedModels = setOf(StemQuality.FAST),
+        )
+        assertEquals(PlayerStemAction.START, state.separationAction(StemQuality.FAST))
+        assertEquals(PlayerStemAction.SET_UP_MODEL, state.separationAction(StemQuality.HIGH))
     }
 
     @Test
-    fun activeTaskOffersProgressEvenWhileModelsAreImportingOrCancellationIsPending() {
+    fun activeTaskCannotBeReplacedByASecondTask() {
         for (stage in listOf(StemStage.IMPORTING, StemStage.SEPARATING, StemStage.CANCELLING)) {
-            val state = StemSongState(task = StemTask(uri, stage))
-            assertEquals(PlayerStemAction.PROGRESS, state.playerAction())
+            val state = StemSongState(task = StemTask(uri, StemQuality.HIGH, stage))
+            assertEquals(PlayerStemAction.BUSY, state.separationAction(StemQuality.FAST))
         }
     }
 
     @Test
-    fun existingTracksAreSelectableEvenWhileAnotherSongIsSeparating() {
-        val state = StemSongState(anotherSongRunning = true)
+    fun cachedQualityIsReusableAndRerunIsExplicit() {
         val result = StemResult(File("vocals.wav"), File("accompaniment.wav"), 1)
-        assertEquals(PlayerStemAction.BUSY, state.playerAction())
-        assertEquals(PlayerStemAction.SWITCH_TRACK, state.copy(result = result).playerAction())
+        val state = StemSongState(
+            results = mapOf(StemQuality.HIGH to result),
+            installedModels = setOf(StemQuality.HIGH),
+        )
+        assertEquals(PlayerStemAction.USE_CACHED, state.separationAction(StemQuality.HIGH))
+        assertEquals(PlayerStemAction.START, state.separationAction(StemQuality.HIGH, rerun = true))
+        assertEquals(PlayerStemAction.SET_UP_MODEL, state.separationAction(StemQuality.FAST))
+        val busy = state.copy(anotherSongRunning = true)
+        assertEquals(PlayerStemAction.USE_CACHED, busy.separationAction(StemQuality.HIGH))
+        assertEquals(PlayerStemAction.BUSY, busy.separationAction(StemQuality.HIGH, rerun = true))
     }
 }

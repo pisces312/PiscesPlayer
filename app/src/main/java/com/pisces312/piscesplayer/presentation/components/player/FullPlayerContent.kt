@@ -125,6 +125,7 @@ import com.pisces312.piscesplayer.data.model.Song
 import com.pisces312.piscesplayer.data.preferences.AlbumArtQuality
 import com.pisces312.piscesplayer.data.preferences.CarouselStyle
 import com.pisces312.piscesplayer.data.preferences.FullPlayerLoadingTweaks
+import com.pisces312.piscesplayer.data.stems.StemQuality
 import com.pisces312.piscesplayer.data.stems.StemStage
 import com.pisces312.piscesplayer.presentation.components.AlbumCarouselSection
 import com.pisces312.piscesplayer.presentation.components.AutoScrollingTextOnDemand
@@ -133,7 +134,7 @@ import com.pisces312.piscesplayer.presentation.components.LyricsSheet
 import com.pisces312.piscesplayer.presentation.components.PlayerStemAction
 import com.pisces312.piscesplayer.presentation.components.PlayerStemControls
 import com.pisces312.piscesplayer.presentation.components.StemModelSetupDialog
-import com.pisces312.piscesplayer.presentation.components.playerAction
+import com.pisces312.piscesplayer.presentation.components.StemQualityDialog
 import com.pisces312.piscesplayer.presentation.components.scoped.rememberSmoothProgress
 import com.pisces312.piscesplayer.presentation.components.subcomps.FetchLyricsDialog
 import com.pisces312.piscesplayer.presentation.viewmodel.LyricsSearchUiState
@@ -291,22 +292,43 @@ fun FullPlayerContent(
         }
     }
     var showStemSheet by remember(stemSong?.contentUriString) { mutableStateOf(false) }
-    var stemModelSong by rememberSaveable { mutableStateOf<Song?>(null) }
-    val onStemAction: (Song, PlayerStemAction) -> Unit = { target, action ->
-        when (action) {
-            PlayerStemAction.START -> {
-                if (!stemSeparation.start(target)) playerViewModel.sendToast(context.getString(R.string.stem_busy))
+    var stemRequestSong by rememberSaveable { mutableStateOf<Song?>(null) }
+    var stemModelQuality by rememberSaveable { mutableStateOf<StemQuality?>(null) }
+    var stemRetryQuality by rememberSaveable { mutableStateOf<StemQuality?>(null) }
+    val clearStemRequest = {
+        stemRequestSong = null
+        stemModelQuality = null
+        stemRetryQuality = null
+    }
+    val stemTarget = stemRequestSong
+    if (stemTarget != null && stemModelQuality == null) {
+        StemQualityDialog(stemTarget, stemSeparation, stemRetryQuality, clearStemRequest) { quality, action ->
+            if (action != PlayerStemAction.BUSY) stemSeparation.rememberQuality(quality)
+            when (action) {
+                PlayerStemAction.START -> {
+                    clearStemRequest()
+                    if (!stemSeparation.start(stemTarget, quality)) {
+                        playerViewModel.sendToast(context.getString(R.string.stem_busy))
+                    }
+                }
+                PlayerStemAction.SET_UP_MODEL -> stemModelQuality = quality
+                PlayerStemAction.USE_CACHED -> {
+                    clearStemRequest()
+                    if (stemTarget.contentUriString == stemSong?.contentUriString) showStemSheet = true
+                    else playerViewModel.sendToast(context.getString(R.string.stem_return_to_song, stemTarget.title))
+                }
+                PlayerStemAction.BUSY -> playerViewModel.sendToast(context.getString(R.string.stem_busy))
             }
-            PlayerStemAction.SET_UP_MODEL -> stemModelSong = target
-            PlayerStemAction.PROGRESS, PlayerStemAction.SWITCH_TRACK -> showStemSheet = true
-            PlayerStemAction.BUSY -> playerViewModel.sendToast(context.getString(R.string.stem_busy))
         }
     }
     StemModelSetupDialog(
-        song = stemModelSong,
-        onDismiss = { stemModelSong = null },
-        onFolderSelected = { target, folder ->
-            if (!stemSeparation.start(target, folder)) playerViewModel.sendToast(context.getString(R.string.stem_busy))
+        song = stemTarget,
+        quality = stemModelQuality,
+        onDismiss = clearStemRequest,
+        onFolderSelected = { target, quality, folder ->
+            if (!stemSeparation.start(target, quality, folder)) {
+                playerViewModel.sendToast(context.getString(R.string.stem_busy))
+            }
         },
     )
 
@@ -584,7 +606,10 @@ fun FullPlayerContent(
                         state = state,
                         showSheet = showStemSheet,
                         onShowSheetChange = { showStemSheet = it },
-                        onRetry = { onStemAction(stemSong, state.playerAction()) },
+                        onRetry = { quality ->
+                            stemRetryQuality = quality
+                            stemRequestSong = stemSong
+                        },
                         color = playerOnBaseColor,
                         modifier = modifier,
                     )
@@ -893,24 +918,34 @@ fun FullPlayerContent(
                                 ) {
                                     val state = stemState?.value
                                     if (stemSong != null && state != null) {
-                                        val action = state.playerAction()
-                                        val label = when (action) {
-                                            PlayerStemAction.PROGRESS -> R.string.stem_show_progress
-                                            PlayerStemAction.SWITCH_TRACK -> R.string.stem_switch_track
-                                            else -> if (state.task?.stage == StemStage.FAILED) {
-                                                R.string.stem_retry
-                                            } else {
-                                                R.string.stem_separate
-                                            }
+                                        if (state.runningTask != null || state.results.isNotEmpty()) {
+                                            DropdownMenuItem(
+                                                text = {
+                                                    val label = if (state.runningTask != null) R.string.stem_show_progress
+                                                    else R.string.stem_switch_track
+                                                    Text(stringResource(label))
+                                                },
+                                                leadingIcon = { Icon(Icons.Rounded.Mic, contentDescription = null) },
+                                                onClick = {
+                                                    showPlayerOverflowMenu = false
+                                                    showStemSheet = true
+                                                },
+                                            )
                                         }
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(label)) },
-                                            leadingIcon = { Icon(Icons.Rounded.Mic, contentDescription = null) },
-                                            onClick = {
-                                                showPlayerOverflowMenu = false
-                                                onStemAction(stemSong, action)
-                                            },
-                                        )
+                                        if (state.runningTask == null) {
+                                            val failure = state.task?.takeIf { it.stage == StemStage.FAILED }
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(
+                                                    if (failure != null) R.string.stem_retry else R.string.stem_separate_menu,
+                                                )) },
+                                                leadingIcon = { Icon(Icons.Rounded.Mic, contentDescription = null) },
+                                                onClick = {
+                                                    showPlayerOverflowMenu = false
+                                                    stemRetryQuality = failure?.quality
+                                                    stemRequestSong = stemSong
+                                                },
+                                            )
+                                        }
                                     }
                                     DropdownMenuItem(
                                         text = { Text(stringResource(R.string.audio_bookmarks_cd_add)) },

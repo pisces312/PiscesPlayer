@@ -25,7 +25,9 @@ private const val BATCH_FRAMES = 512
 private const val CHANNELS = 2
 private const val MODEL_CHANNEL_SIZE = BATCH_FRAMES * MODEL_BINS
 private const val MODEL_SIZE = CHANNELS * MODEL_CHANNEL_SIZE
-private const val PCM_FRAME_BYTES = CHANNELS * 2
+
+internal val spleeterSegmentation get() = "fft=$FFT_SIZE hop=$HOP batch=$BATCH_FRAMES"
+internal const val PCM_FRAME_BYTES = CHANNELS * 2
 
 internal fun separateStems(
     pcm: RhythmPcmFile,
@@ -99,13 +101,18 @@ internal fun writeSeparatedPcm(
     checkCancellation: () -> Unit,
     onProgress: (Float) -> Unit,
     estimateMask: (magnitude: FloatArray, mask: FloatArray) -> Unit,
-): Long = RandomAccessFile(pcm.file, "r").use { file ->
-    val reader = PcmFileReader(file)
-    val input = SeparationPcm(pcm.sampleRate, pcm.channels, pcm.frames) { frame, channel ->
-        reader.sample((frame * pcm.channels + channel) * 2)
-    }
+): Long = withSeparationPcm(pcm) { input ->
     writeSeparatedPcm(input, vocalsWav, accompanimentWav, checkCancellation, onProgress, estimateMask)
 }
+
+internal fun <T> withSeparationPcm(pcm: RhythmPcmFile, read: (SeparationPcm) -> T): T =
+    RandomAccessFile(pcm.file, "r").use { file ->
+        val reader = PcmFileReader(file)
+        val input = SeparationPcm(pcm.sampleRate, pcm.channels, pcm.frames) { frame, channel ->
+            reader.sample((frame * pcm.channels + channel) * 2)
+        }
+        read(input)
+    }
 
 private fun writeSeparatedPcm(
     input: SeparationPcm,
@@ -257,11 +264,11 @@ private class SeparationStft(private val input: SeparationPcm) {
     private fun ringIndex(frame: Long) = frame.toInt() and (FFT_SIZE - 1)
 }
 
-private fun interface SourceSample {
+internal fun interface SourceSample {
     fun read(frame: Long, channel: Int): Float
 }
 
-private class SeparationPcm(
+internal class SeparationPcm(
     private val sourceRate: Int,
     private val sourceChannels: Int,
     private val sourceFrames: Long,
@@ -381,7 +388,7 @@ private class SeparationFft {
     }
 }
 
-private fun wavHeader(frames: Long): ByteArray {
+internal fun wavHeader(frames: Long): ByteArray {
     val size = frames * PCM_FRAME_BYTES
     require(size <= 0xffffffffL - 36) { "Audio is too long for PCM WAV" }
     return ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
@@ -392,9 +399,9 @@ private fun wavHeader(frames: Long): ByteArray {
         .put("data".toByteArray(Charsets.US_ASCII)).putInt(size.toInt()).array()
 }
 
-private fun pcm16(sample: Float) = (sample * 32768f).roundToInt().coerceIn(-32768, 32767)
+internal fun pcm16(sample: Float) = (sample * 32768f).roundToInt().coerceIn(-32768, 32767)
 
-private fun putSample(bytes: ByteArray, index: Int, sample: Int) {
+internal fun putSample(bytes: ByteArray, index: Int, sample: Int) {
     bytes[index] = sample.toByte()
     bytes[index + 1] = (sample shr 8).toByte()
 }
