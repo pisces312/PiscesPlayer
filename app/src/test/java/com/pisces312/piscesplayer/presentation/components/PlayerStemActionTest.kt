@@ -1,7 +1,6 @@
 package com.pisces312.piscesplayer.presentation.components
 
 import com.pisces312.piscesplayer.data.stems.StemResult
-import com.pisces312.piscesplayer.data.stems.StemQuality
 import com.pisces312.piscesplayer.data.stems.StemSongState
 import com.pisces312.piscesplayer.data.stems.StemStage
 import com.pisces312.piscesplayer.data.stems.StemTask
@@ -13,49 +12,45 @@ class PlayerStemActionTest {
     private val uri = "content://media/1"
 
     @Test
-    fun usesInstallationStatusOfTheChosenModel() {
-        val state = StemSongState(installedModels = setOf(StemQuality.FAST))
-        assertEquals(PlayerStemAction.START, state.separationAction(StemQuality.FAST))
-        assertEquals(PlayerStemAction.SET_UP_MODEL, state.separationAction(StemQuality.HIGH))
+    fun startsImmediatelyIfSpleeterIsInstalledAndOtherwiseOpensSetup() {
+        val state = StemSongState(modelInstalled = true)
+        assertEquals(PlayerStemAction.START, state.separationAction())
+        assertEquals(PlayerStemAction.SET_UP_MODEL, state.copy(modelInstalled = false).separationAction())
     }
 
     @Test
-    fun retriesOnlyUseTheChosenQuality() {
+    fun failedTaskCanBeRetriedImmediately() {
         val state = StemSongState(
-            task = StemTask(uri, StemQuality.HIGH, StemStage.FAILED),
-            installedModels = setOf(StemQuality.FAST),
+            task = StemTask(uri, StemStage.FAILED),
+            modelInstalled = true,
         )
-        assertEquals(PlayerStemAction.START, state.separationAction(StemQuality.FAST))
-        assertEquals(PlayerStemAction.SET_UP_MODEL, state.separationAction(StemQuality.HIGH))
+        assertEquals(PlayerStemAction.START, state.separationAction())
     }
 
     @Test
     fun activeTaskCannotBeReplacedByASecondTask() {
         for (stage in listOf(StemStage.IMPORTING, StemStage.SEPARATING, StemStage.CANCELLING)) {
-            val state = StemSongState(task = StemTask(uri, StemQuality.HIGH, stage))
-            assertEquals(PlayerStemAction.BUSY, state.separationAction(StemQuality.FAST))
+            val state = StemSongState(task = StemTask(uri, stage))
+            assertEquals(PlayerStemAction.BUSY, state.separationAction())
         }
     }
 
     @Test
-    fun cachedQualityIsReusableAndRerunIsExplicit() {
+    fun separationStillStartsDirectlyWhenAnExistingTrackIsCached() {
         val result = StemResult(File("vocals.wav"), File("accompaniment.wav"), 1)
         val state = StemSongState(
-            results = mapOf(StemQuality.HIGH to result),
-            installedModels = setOf(StemQuality.HIGH),
+            result = result,
+            modelInstalled = true,
         )
-        assertEquals(PlayerStemAction.USE_CACHED, state.separationAction(StemQuality.HIGH))
-        assertEquals(PlayerStemAction.START, state.separationAction(StemQuality.HIGH, rerun = true))
-        assertEquals(PlayerStemAction.SET_UP_MODEL, state.separationAction(StemQuality.FAST))
-        val busy = state.copy(anotherSongRunning = true)
-        assertEquals(PlayerStemAction.USE_CACHED, busy.separationAction(StemQuality.HIGH))
-        assertEquals(PlayerStemAction.BUSY, busy.separationAction(StemQuality.HIGH, rerun = true))
+        assertEquals(PlayerStemAction.START, state.separationAction())
+        assertEquals(StemTimelineAction.SHOW_SHEET, state.timelineAction(hasActiveStem = false))
+        assertEquals(PlayerStemAction.BUSY, state.copy(anotherSongRunning = true).separationAction())
     }
 
     @Test
     fun timelineCanStartBeforeSeparationAndKeepsOlderTracksAccessibleAfterFailure() {
         val empty = StemSongState()
-        val failure = StemTask(uri, StemQuality.HIGH, StemStage.FAILED)
+        val failure = StemTask(uri, StemStage.FAILED)
         val failed = empty.copy(task = failure)
         val result = StemResult(File("vocals.wav"), File("accompaniment.wav"), 1)
 
@@ -63,7 +58,7 @@ class PlayerStemActionTest {
         assertEquals(StemTimelineAction.RETRY, failed.timelineAction(hasActiveStem = false))
         assertEquals(StemTimelineAction.SHOW_SHEET, failed.timelineAction(hasActiveStem = true))
         assertEquals(StemTimelineAction.SHOW_SHEET,
-            failed.copy(results = mapOf(StemQuality.FAST to result)).timelineAction(hasActiveStem = false))
+            failed.copy(result = result).timelineAction(hasActiveStem = false))
         assertEquals(StemTimelineAction.SHOW_SHEET,
             empty.copy(task = failure.copy(stage = StemStage.SEPARATING)).timelineAction(hasActiveStem = false))
     }

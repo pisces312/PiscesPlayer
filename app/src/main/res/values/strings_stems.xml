@@ -1,28 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="stem_separate">Separate vocals</string>
-    <string name="stem_separate_menu">Separate vocals…</string>
-    <string name="stem_start">Start separation</string>
-    <string name="stem_rerun">Separate again</string>
-    <string name="stem_quality_fast">Fast</string>
-    <string name="stem_quality_high">High quality</string>
-    <string name="stem_quality_option">%1$s · %2$s</string>
-    <string name="stem_model_installed">Model installed</string>
-    <string name="stem_model_not_installed">Model required</string>
-    <string name="stem_result_ready">Tracks available</string>
     <string name="stem_previous_track">Previous result · %1$s</string>
-    <string name="stem_return_to_song">Return to %1$s to listen to the separated tracks.</string>
     <string name="stem_retry">Retry vocal separation</string>
     <string name="stem_failed">Vocal separation failed. Check the source audio, model files and available space.</string>
     <string name="stem_busy">Another separation is running.</string>
     <string name="stem_remove">Remove separated tracks</string>
-    <string name="stem_remove_description">This removes the saved vocal and accompaniment tracks for this song in both quality modes.</string>
+    <string name="stem_remove_description">This removes the saved vocal and accompaniment tracks for this song.</string>
     <string name="stem_remove_failed">Could not remove separated tracks.</string>
     <string name="stem_remove_confirm">Remove</string>
     <string name="stem_model_title">Set up vocal separation</string>
     <string name="stem_model_song">Song to separate: %1$s</string>
     <string name="stem_model_description">Select the extracted Spleeter FP16 two-stem folder containing vocals.fp16.onnx and accompaniment.fp16.onnx. Separation then runs on this device.</string>
-    <string name="stem_roformer_description">Download the Mel-Band RoFormer model (953 MB), then select the folder containing melband_roformer_vocals.onnx. This model uses significantly more memory and takes longer to run.</string>
     <string name="stem_model_download">Download model</string>
     <string name="stem_model_select">Select folder</string>
     <string name="stem_cancel">Cancel</string>
@@ -34,7 +23,6 @@
     <string name="stem_processing">Separating the whole song</string>
     <string name="stem_track_label">Track · %1$s</string>
     <string name="stem_select_track">Playback track</string>
-    <string name="stem_switch_track">Switch audio track</string>
     <string name="stem_switch_failed">Could not switch tracks.</string>
     <string name="stem_importing">Importing models</string>
     <string name="stem_decoding">Decoding the original track</string>
@@ -42,13 +30,15 @@
     <string name="stem_saving">Saving separated tracks</string>
     <string name="stem_cancelling">Cancelling separation</string>
     <string name="stem_cancel_separation">Cancel separation</string>
+    <string name="stem_model_spleeter">Spleeter FP16</string>
+    <string name="stem_model_legacy">Mel-Band RoFormer (previously imported)</string>
     <string name="stem_model_manage">Manage separation models</string>
     <string name="stem_local_separation">On-device vocal separation</string>
     <string name="stem_model_manage_subtitle">View storage use and delete imported models</string>
     <string name="stem_model_manage_close">Close</string>
     <string name="stem_model_storage_empty">No separation models are stored on this device.</string>
     <string name="stem_model_delete_action">Delete model</string>
-    <string name="stem_model_delete_description">Delete the %1$s model from app storage? Saved tracks will still be playable. To separate another song with this quality, import the model again.</string>
+    <string name="stem_model_delete_description">Delete %1$s from app storage? Saved tracks will be kept.</string>
     <string name="stem_model_delete_busy">Wait for separation to finish or cancel it before deleting a model.</string>
     <string name="stem_model_delete_failed">Could not delete the model. Try again.</string>
     <string name="stem_failed_label">Separation failed</string>

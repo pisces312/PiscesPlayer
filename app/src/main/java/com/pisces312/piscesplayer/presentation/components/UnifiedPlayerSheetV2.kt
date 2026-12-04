@@ -32,6 +32,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -83,6 +84,7 @@ import com.pisces312.piscesplayer.presentation.components.scoped.rememberSheetVi
 import com.pisces312.piscesplayer.presentation.model.SettingsCategory
 import com.pisces312.piscesplayer.presentation.navigation.Screen
 import com.pisces312.piscesplayer.presentation.navigation.navigateSafely
+import com.pisces312.piscesplayer.presentation.rhythm.PlayerRhythmQuickDialog
 import com.pisces312.piscesplayer.presentation.viewmodel.AiSongQaPreset
 import com.pisces312.piscesplayer.presentation.viewmodel.PlayerSheetState
 import com.pisces312.piscesplayer.presentation.viewmodel.PlayerViewModel
@@ -382,6 +384,7 @@ fun UnifiedPlayerSheetV2(
     val onQueueSheetHeightPxChange = queueSheetState.onQueueSheetHeightPxChange
 
     var showAiQaSheet by remember { mutableStateOf(false) }
+    var rhythmQuickSong by rememberSaveable { mutableStateOf<Song?>(null) }
     var aiQaInitialSong by remember { mutableStateOf<Song?>(null) }
     var aiQaPreset by remember { mutableStateOf<AiSongQaPreset?>(null) }
     // Snapshot the song at tap time: playback may advance while the picker is open.
@@ -701,19 +704,7 @@ fun UnifiedPlayerSheetV2(
                                 )
                             },
                             onOpenRhythmGame = {
-                                val songId = infrequentPlayerState.currentSong?.id
-                                if (songId != null) {
-                                    scope.launch {
-                                        // Snap rather than animate: the setup screen is drawn
-                                        // underneath this overlay, so an animated collapse would
-                                        // show the player sitting on top of it for a few frames.
-                                        sheetMotionController.snapCollapsed(sheetCollapsedTargetY)
-                                        playerViewModel.collapsePlayerSheet()
-                                        navController.navigateSafely(
-                                            Screen.RhythmSetup.createRoute(songId)
-                                        )
-                                    }
-                                }
+                                rhythmQuickSong = infrequentPlayerState.currentSong
                             },
                             onSongTitleClick = {
                                 sheetModalOverlayController.updateSelectedSongForInfo(
@@ -831,4 +822,20 @@ fun UnifiedPlayerSheetV2(
         pendingOverlay = pendingSaveQueueOverlay,
         onDismissOverlay = { sheetModalOverlayController.dismissSaveQueueOverlay() }
     )
+
+    rhythmQuickSong?.let { song ->
+        PlayerRhythmQuickDialog(
+            song = song,
+            playerViewModel = playerViewModel,
+            onDismiss = { rhythmQuickSong = null },
+            onStart = { chartId ->
+                rhythmQuickSong = null
+                scope.launch {
+                    sheetMotionController.snapCollapsed(sheetCollapsedTargetY)
+                    playerViewModel.collapsePlayerSheet()
+                    navController.navigateSafely(Screen.RhythmGame.createRoute(song.id, chartId))
+                }
+            },
+        )
+    }
 }

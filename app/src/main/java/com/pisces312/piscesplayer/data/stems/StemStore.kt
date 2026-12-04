@@ -9,23 +9,15 @@ import org.json.JSONObject
 
 internal const val STEM_SAMPLE_RATE = 44_100
 
-internal enum class StemQuality(val modelId: String, val weightsSha256: List<String>, val pipelineVersion: Int) {
-    FAST(
-        "sherpa-spleeter-2stems-fp16",
-        listOf(
-            "24cef84aedcd1fe87c0b743ef3370ad34dc1fabf6c9014d6128a75a538c7b668",
-            "d14cea55793cc531a5875f5f4da08207d1c5ab9292e8e0099a104eecb014fcc0",
-        ),
-        1,
-    ),
-    HIGH(
-        "mel-band-roformer-kj-60cb6b4",
-        listOf("64a4f3bee48fbe7d971b23875adc924ed004c3533f49672592641dddc0f6f561"),
-        1,
-    );
-
-    val generationPrefix: String get() = if (this == HIGH) "result-high-" else "result-"
-}
+internal const val SPLEETER_MODEL_ID = "sherpa-spleeter-2stems-fp16"
+internal val spleeterWeightsSha256 = listOf(
+    "24cef84aedcd1fe87c0b743ef3370ad34dc1fabf6c9014d6128a75a538c7b668",
+    "d14cea55793cc531a5875f5f4da08207d1c5ab9292e8e0099a104eecb014fcc0",
+)
+private const val SPLEETER_PIPELINE_VERSION = 1
+private const val MANIFEST = "manifest.json"
+private const val LEGACY_MANIFEST = "manifest-high.json"
+private const val GENERATION_PREFIX = "result-"
 
 internal data class StemSource(val uri: String, val fileName: String, val size: Long, val modified: Long) {
     val key: String = MessageDigest.getInstance("SHA-256").digest(uri.toByteArray()).stemHex()
@@ -36,26 +28,26 @@ internal data class StemOutput(val directory: File, val vocals: File, val accomp
 internal data class StemResult(val vocals: File, val accompaniment: File, val frames: Long)
 
 internal class StemStore(private val root: File) {
-    fun createOutput(source: StemSource, quality: StemQuality = StemQuality.FAST): StemOutput {
+    fun createOutput(source: StemSource): StemOutput {
         val parent = File(root, source.key)
         check(parent.isDirectory || parent.mkdirs()) { "Cannot create song stem directory" }
-        val directory = Files.createTempDirectory(parent.toPath(), quality.generationPrefix).toFile()
+        val directory = Files.createTempDirectory(parent.toPath(), GENERATION_PREFIX).toFile()
         val prefix = source.fileName.replace(Regex("""[\p{Cntrl}/\\:*?"<>|]"""), "_")
             .take(50).trim('.', ' ').ifBlank { "audio" }
         return StemOutput(directory, File(directory, "$prefix.vocals.wav"), File(directory, "$prefix.accompaniment.wav"))
     }
 
-    fun find(source: StemSource, quality: StemQuality = StemQuality.FAST): StemResult? = runCatching {
+    fun find(source: StemSource): StemResult? = runCatching {
         val parent = File(root, source.key)
-        val manifest = JSONObject(File(parent, quality.manifestName).readText())
+        val manifest = JSONObject(File(parent, MANIFEST).readText())
         if (manifest.getString("uri") != source.uri || manifest.getLong("size") != source.size ||
             manifest.getLong("modified") != source.modified ||
-            manifest.getString("model") != quality.modelId ||
+            manifest.getString("model") != SPLEETER_MODEL_ID ||
             manifest.getInt("sampleRate") != STEM_SAMPLE_RATE
         ) return null
-        if (!matchesProfile(manifest, quality)) return null
+        if (!matchesProfile(manifest)) return null
         val generation = manifest.getString("generation")
-        if (!quality.matchesGeneration(generation)) return null
+        if (!matchesGeneration(generation)) return null
         val directory = File(parent, generation)
         val vocals = manifest.getString("vocals")
         val accompaniment = manifest.getString("accompaniment")
@@ -70,20 +62,19 @@ internal class StemStore(private val root: File) {
         source: StemSource,
         output: StemOutput,
         frames: Long,
-        quality: StemQuality = StemQuality.FAST,
     ): StemResult {
         val result = StemResult(output.vocals, output.accompaniment, frames)
         check(isComplete(result)) { "Incomplete stem WAV files" }
-        check(quality.matchesGeneration(output.directory.name)) { "Stem output belongs to a different quality" }
+        check(matchesGeneration(output.directory.name)) { "Unexpected stem output directory" }
         val parent = File(root, source.key)
         val manifest = JSONObject()
             .put("uri", source.uri)
             .put("size", source.size)
             .put("modified", source.modified)
-            .put("profile", quality.name)
-            .put("model", quality.modelId)
-            .put("weightsSha256", JSONArray(quality.weightsSha256))
-            .put("pipelineVersion", quality.pipelineVersion)
+            .put("profile", "FAST")
+            .put("model", SPLEETER_MODEL_ID)
+            .put("weightsSha256", JSONArray(spleeterWeightsSha256))
+            .put("pipelineVersion", SPLEETER_PIPELINE_VERSION)
             .put("sampleRate", STEM_SAMPLE_RATE)
             .put("originMs", 0)
             .put("frames", frames)
@@ -93,7 +84,7 @@ internal class StemStore(private val root: File) {
         val staging = File.createTempFile("manifest-", ".json", parent)
         try {
             staging.writeText(manifest.toString())
-            Files.move(staging.toPath(), File(parent, quality.manifestName).toPath(),
+            Files.move(staging.toPath(), File(parent, MANIFEST).toPath(),
                 StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
         } finally {
             staging.delete()
@@ -103,40 +94,34 @@ internal class StemStore(private val root: File) {
 
     fun remove(source: StemSource): Boolean = File(root, source.key).deleteRecursively()
 
+    fun hasLegacyTracks(source: StemSource): Boolean = File(root, "${source.key}/$LEGACY_MANIFEST").isFile
+
     fun prune(source: StemSource, playingDirectory: File?) {
         val parent = File(root, source.key)
         val files = parent.listFiles() ?: return
-        val keep = buildSet {
-            for (quality in StemQuality.entries) {
-                add(quality.manifestName)
-                runCatching { JSONObject(File(parent, quality.manifestName).readText()).getString("generation") }
-                    .getOrNull()?.let(::add)
-            }
-        }
+        val currentGeneration = runCatching { JSONObject(File(parent, MANIFEST).readText()).getString("generation") }
+            .getOrNull()
         files.forEach { file ->
-            if (file == playingDirectory || file.name in keep) return@forEach
-            if (file.name.startsWith("result-") || file.name.startsWith("manifest-")) file.deleteRecursively()
+            if (file == playingDirectory || file.name == currentGeneration || file.name == LEGACY_MANIFEST) return@forEach
+            if (matchesGeneration(file.name) || file.name.startsWith("manifest-")) file.deleteRecursively()
         }
     }
 
-    private val StemQuality.manifestName: String
-        get() = if (this == StemQuality.HIGH) "manifest-high.json" else "manifest.json"
-
-    private fun StemQuality.matchesGeneration(name: String): Boolean {
-        val suffix = name.removePrefix(generationPrefix)
+    private fun matchesGeneration(name: String): Boolean {
+        val suffix = name.removePrefix(GENERATION_PREFIX)
         return suffix.length < name.length && suffix.isNotEmpty() && suffix.all { it in '0'..'9' }
     }
 
-    private fun matchesProfile(manifest: JSONObject, quality: StemQuality): Boolean {
-        if (quality == StemQuality.FAST && quality.pipelineVersion == 1 &&
+    private fun matchesProfile(manifest: JSONObject): Boolean {
+        if (SPLEETER_PIPELINE_VERSION == 1 &&
             !manifest.has("profile") && !manifest.has("weightsSha256") && !manifest.has("pipelineVersion")
         ) return true
-        if (manifest.getString("profile") != quality.name ||
-            manifest.getInt("pipelineVersion") != quality.pipelineVersion
+        if (manifest.getString("profile") != "FAST" ||
+            manifest.getInt("pipelineVersion") != SPLEETER_PIPELINE_VERSION
         ) return false
         val weights = manifest.getJSONArray("weightsSha256")
-        return weights.length() == quality.weightsSha256.size &&
-            quality.weightsSha256.indices.all { weights.getString(it) == quality.weightsSha256[it] }
+        return weights.length() == spleeterWeightsSha256.size &&
+            spleeterWeightsSha256.indices.all { weights.getString(it) == spleeterWeightsSha256[it] }
     }
 
     private fun isComplete(result: StemResult): Boolean {

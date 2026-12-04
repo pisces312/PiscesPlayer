@@ -72,7 +72,6 @@ class StemStoreTest {
             }""".trimIndent(),
         )
         assertEquals(expected, store.find(song))
-        assertNull(store.find(song, StemQuality.HIGH))
     }
 
     @Test
@@ -90,7 +89,7 @@ class StemStoreTest {
     }
 
     @Test
-    fun pruneKeepsHighManifestAndItsGeneration() {
+    fun legacyFilesArePreservedAndCanBeExplicitlyRemoved() {
         val store = StemStore(temp.root)
         val song = StemSource("content://media/1", "Track", 1200, 1)
         val parent = temp.root.resolve(song.key).apply { mkdir() }
@@ -103,68 +102,49 @@ class StemStoreTest {
 
         assertTrue(manifest.isFile)
         assertTrue(high.isDirectory)
-    }
-
-    @Test
-    fun profilesKeepIndependentResultsForTheSameSong() {
-        val store = StemStore(temp.root)
-        val song = StemSource("content://media/1", "Track", 1200, 1)
-        val fast = store.createOutput(song, StemQuality.FAST).also { writeTracks(it, 50) }
-        val fastResult = store.publish(song, fast, 50, StemQuality.FAST)
-        assertNull(store.find(song, StemQuality.HIGH))
-
-        val high = store.createOutput(song, StemQuality.HIGH).also { writeTracks(it, 60) }
-        val highResult = store.publish(song, high, 60, StemQuality.HIGH)
-
-        assertTrue(high.directory.name.matches(Regex("result-high-[0-9]+")))
-        assertEquals(fastResult, store.find(song, StemQuality.FAST))
-        assertEquals(highResult, store.find(song, StemQuality.HIGH))
-        assertNull(store.find(song.copy(modified = 2), StemQuality.HIGH))
+        assertTrue(store.hasLegacyTracks(song))
+        assertNull(store.find(song))
         assertTrue(store.remove(song))
-        assertNull(store.find(song, StemQuality.FAST))
-        assertNull(store.find(song, StemQuality.HIGH))
+        assertFalse(manifest.exists())
+        assertFalse(high.exists())
     }
 
     @Test
     fun retryPrunesOldGenerationsOnlyAfterPlaybackStops() {
         val store = StemStore(temp.root)
         val song = StemSource("content://media/1", "Track", 1200, 1)
-        val fast = store.createOutput(song).also { writeTracks(it, 50) }
-        val fastResult = store.publish(song, fast, 50)
-        val oldHigh = store.createOutput(song, StemQuality.HIGH).also { writeTracks(it, 60) }
-        store.publish(song, oldHigh, 60, StemQuality.HIGH)
-        val retry = store.createOutput(song, StemQuality.HIGH).also { writeTracks(it, 70) }
-        val retryResult = store.publish(song, retry, 70, StemQuality.HIGH)
+        val old = store.createOutput(song).also { writeTracks(it, 60) }
+        store.publish(song, old, 60)
+        val retry = store.createOutput(song).also { writeTracks(it, 70) }
+        val retryResult = store.publish(song, retry, 70)
 
-        store.prune(song, oldHigh.directory)
+        store.prune(song, old.directory)
 
-        assertTrue(oldHigh.directory.isDirectory)
-        assertEquals(fastResult, store.find(song))
-        assertEquals(retryResult, store.find(song, StemQuality.HIGH))
+        assertTrue(old.directory.isDirectory)
+        assertEquals(retryResult, store.find(song))
 
         store.prune(song, null)
-        assertFalse(oldHigh.directory.exists())
+        assertFalse(old.directory.exists())
     }
 
     @Test
-    fun highCacheRequiresMatchingProfileModelWeightsPipelineAndGeneration() {
+    fun cacheRequiresMatchingProfileModelWeightsPipelineAndGeneration() {
         val store = StemStore(temp.root)
         val song = StemSource("content://media/1", "Track", 1200, 1)
-        val high = store.createOutput(song, StemQuality.HIGH).also { writeTracks(it, 60) }
-        store.publish(song, high, 60, StemQuality.HIGH)
-        val manifest = high.directory.resolveSibling("manifest-high.json")
+        val output = store.createOutput(song).also { writeTracks(it, 60) }
+        store.publish(song, output, 60)
+        val manifest = output.directory.resolveSibling("manifest.json")
         val original = manifest.readText()
-        val fast = store.createOutput(song).also { writeTracks(it, 60) }
 
         for ((field, invalid) in mapOf(
-            "profile" to "FAST",
+            "profile" to "HIGH",
             "model" to "obsolete-model",
             "weightsSha256" to JSONArray(listOf("obsolete-digest")),
             "pipelineVersion" to 0,
-            "generation" to fast.directory.name,
+            "generation" to "result-high-42",
         )) {
             manifest.writeText(JSONObject(original).put(field, invalid).toString())
-            assertNull(field, store.find(song, StemQuality.HIGH))
+            assertNull(field, store.find(song))
         }
     }
 

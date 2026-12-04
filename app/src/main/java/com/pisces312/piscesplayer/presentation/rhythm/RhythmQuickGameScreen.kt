@@ -45,10 +45,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.pisces312.piscesplayer.R
 import com.pisces312.piscesplayer.data.model.Song
+import com.pisces312.piscesplayer.data.rhythm.RhythmChartMeta
+import com.pisces312.piscesplayer.data.rhythm.RhythmLatencyStore
 import com.pisces312.piscesplayer.data.rhythm.RhythmRepository
 import com.pisces312.piscesplayer.presentation.navigation.Screen
 import com.pisces312.piscesplayer.presentation.navigation.navigateSafelyReplacing
@@ -80,12 +84,59 @@ fun RhythmQuickGameScreen(
     navController: NavHostController,
     playerViewModel: PlayerViewModel,
 ) {
+    val song by playerViewModel.observeSong(songId)
+        .collectAsStateWithLifecycle(initialValue = null)
+    RhythmQuickGameContent(
+        song = song,
+        difficulty = difficulty,
+        playerViewModel = playerViewModel,
+        onDismiss = { navController.popBackStack() },
+        onStart = { chartId ->
+            navController.navigateSafelyReplacing(
+                Screen.RhythmGame.createRoute(songId, chartId),
+                Screen.RhythmQuick.route,
+            )
+        },
+        onManage = {
+            navController.navigateSafelyReplacing(
+                Screen.RhythmSetup.createRoute(songId),
+                Screen.RhythmQuick.route,
+            )
+        },
+    )
+}
+
+@Composable
+internal fun PlayerRhythmQuickDialog(
+    song: Song,
+    playerViewModel: PlayerViewModel,
+    onDismiss: () -> Unit,
+    onStart: (String) -> Unit,
+) {
+    RhythmQuickGameContent(
+        song = song,
+        difficulty = Screen.RhythmQuick.DIFFICULTY_PREPARE,
+        playerViewModel = playerViewModel,
+        onDismiss = onDismiss,
+        onStart = onStart,
+        onManage = null,
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun RhythmQuickGameContent(
+    song: Song?,
+    difficulty: String,
+    playerViewModel: PlayerViewModel,
+    onDismiss: () -> Unit,
+    onStart: (String) -> Unit,
+    onManage: (() -> Unit)?,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repository = remember { RhythmRepository(context.applicationContext) }
-    val song by playerViewModel.observeSong(songId)
-        .collectAsStateWithLifecycle(initialValue = null)
-
+    val fromPlayer = onManage == null
     // Three fields drive the flow: what to start (null = prepare only, then show the chooser),
     // whether a run is in flight and the last failure.
     var targetKey by rememberSaveable {
@@ -103,17 +154,57 @@ fun RhythmQuickGameScreen(
     }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var retryTick by rememberSaveable { mutableStateOf(0) }
-    var phase by remember { mutableStateOf(RhythmQuickPhase.ANALYZING) }
+    var phase by remember { mutableStateOf<RhythmQuickPhase?>(null) }
     var progress by remember { mutableFloatStateOf(0f) }
     var prepared by remember { mutableStateOf<RhythmQuickCharts?>(null) }
     var job by remember { mutableStateOf<Job?>(null) }
+    var calibratingChartId by rememberSaveable { mutableStateOf<String?>(null) }
+    var cancelling by remember { mutableStateOf(false) }
+    val preparing = working || (fromPlayer && prepared == null && error == null && calibratingChartId == null)
+
+    fun dismiss() {
+        if (cancelling) return
+        if (calibratingChartId != null) {
+            calibratingChartId = null
+            return
+        }
+        if (job?.isActive == true) {
+            cancelling = true
+            val running = job
+            scope.launch {
+                running?.cancelAndJoin()
+                onDismiss()
+            }
+        } else {
+            onDismiss()
+        }
+    }
+
+    fun start(chart: RhythmChartMeta) {
+        if (fromPlayer && !RhythmLatencyStore.resolve(context).hasRecord) {
+            calibratingChartId = chart.chartId
+        } else {
+            onStart(chart.chartId)
+        }
+    }
+
+    fun choose(key: String) {
+        val chart = prepared?.target(key)
+        if (fromPlayer && chart != null) {
+            start(chart)
+        } else {
+            error = null
+            targetKey = key
+            working = true
+        }
+    }
 
     DisposableEffect(Unit) {
         onDispose { job?.cancel() }
     }
 
-    LaunchedEffect(song, targetKey, working, retryTick) {
-        if (!working) return@LaunchedEffect
+    LaunchedEffect(song, targetKey, preparing, retryTick) {
+        if (!preparing) return@LaunchedEffect
         val current = song ?: return@LaunchedEffect
         if (job?.isActive == true) return@LaunchedEffect
         job = scope.launch {
@@ -123,7 +214,12 @@ fun RhythmQuickGameScreen(
                         phase = p
                         progress = f
                     }
-                    .also { prepared = it }
+                    .also {
+                        check(!fromPlayer || (it.easy != null && it.hard != null)) {
+                            context.getString(R.string.rhythm_quick_no_chart)
+                        }
+                        prepared = it
+                    }
                 val key = targetKey
                 if (key == null) {
                     // Prepare-only run: hand over to the chooser.
@@ -133,10 +229,7 @@ fun RhythmQuickGameScreen(
                         ?: throw IllegalArgumentException(
                             context.getString(R.string.rhythm_quick_no_chart),
                         )
-                    navController.navigateSafelyReplacing(
-                        Screen.RhythmGame.createRoute(songId, target.chartId),
-                        Screen.RhythmQuick.route,
-                    )
+                    start(target)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -147,10 +240,69 @@ fun RhythmQuickGameScreen(
         }
     }
 
+    val content: @Composable () -> Unit = {
+        val calibrationTarget = calibratingChartId
+        if (calibrationTarget != null) {
+            val setting = remember(calibrationTarget) { RhythmLatencyStore.resolve(context) }
+            RhythmCalibrationOverlay(
+                currentOffsetMs = setting.offsetMs,
+                currentSigmaMs = setting.sigmaMs,
+                playerViewModel = playerViewModel,
+                onApplied = { _, _, _ -> onStart(calibrationTarget) },
+                onDismiss = { calibratingChartId = null },
+            )
+        } else if (!(fromPlayer && preparing && phase == null)) {
+            RhythmQuickGameCard(
+                song = song,
+                fromPlayer = fromPlayer,
+                working = preparing,
+                cancelling = cancelling,
+                phase = phase,
+                progress = progress,
+                error = error,
+                onDismiss = ::dismiss,
+                onRetry = {
+                    error = null
+                    phase = null
+                    progress = 0f
+                    working = true
+                    retryTick++
+                },
+                onChoose = ::choose,
+                onManage = onManage,
+            )
+        }
+    }
+    if (fromPlayer) {
+        Dialog(
+            onDismissRequest = ::dismiss,
+            properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
+            content = content,
+        )
+    } else {
+        content()
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun RhythmQuickGameCard(
+    song: Song?,
+    fromPlayer: Boolean,
+    working: Boolean,
+    cancelling: Boolean,
+    phase: RhythmQuickPhase?,
+    progress: Float,
+    error: String?,
+    onDismiss: () -> Unit,
+    onRetry: () -> Unit,
+    onChoose: (String) -> Unit,
+    onManage: (() -> Unit)?,
+) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.5f)),
+            .background(if (fromPlayer) Color.Transparent else Color.Black.copy(alpha = 0.5f)),
         contentAlignment = Alignment.Center,
     ) {
         Card(
@@ -173,17 +325,11 @@ fun RhythmQuickGameScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.End,
                         ) {
-                            TextButton(onClick = { navController.popBackStack() }) {
+                            TextButton(onClick = onDismiss) {
                                 Text(stringResource(R.string.cancel))
                             }
                             Spacer(Modifier.width(8.dp))
-                            Button(
-                                onClick = {
-                                    error = null
-                                    working = true
-                                    retryTick++
-                                },
-                            ) {
+                            Button(onClick = onRetry) {
                                 Text(stringResource(R.string.rhythm_quick_retry))
                             }
                         }
@@ -196,10 +342,9 @@ fun RhythmQuickGameScreen(
                         )
                         Text(
                             text = stringResource(
-                                if (phase == RhythmQuickPhase.ANALYZING) {
-                                    R.string.rhythm_quick_phase_analyze
-                                } else {
-                                    R.string.rhythm_quick_phase_derive
+                                when (phase) {
+                                    RhythmQuickPhase.DERIVING -> R.string.rhythm_quick_phase_derive
+                                    else -> R.string.rhythm_quick_phase_analyze
                                 },
                             ),
                             style = MaterialTheme.typography.bodySmall,
@@ -217,17 +362,7 @@ fun RhythmQuickGameScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.End,
                         ) {
-                            TextButton(
-                                onClick = {
-                                    val running = job
-                                    scope.launch {
-                                        // Wait out the cancellation cleanup so a fresh run
-                                        // cannot race it, then leave.
-                                        running?.cancelAndJoin()
-                                        navController.popBackStack()
-                                    }
-                                },
-                            ) {
+                            TextButton(enabled = !cancelling, onClick = onDismiss) {
                                 Text(stringResource(R.string.cancel))
                             }
                         }
@@ -251,30 +386,17 @@ fun RhythmQuickGameScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         QuickDifficultyRow(
-                            label = stringResource(R.string.rhythm_quick_easy),
-                            onClick = {
-                                error = null
-                                targetKey = Screen.RhythmQuick.DIFFICULTY_EASY
-                                working = true
-                            },
+                            label = stringResource(if (fromPlayer) R.string.rhythm_quick_normal else R.string.rhythm_quick_easy),
+                            onClick = { onChoose(Screen.RhythmQuick.DIFFICULTY_EASY) },
                         )
                         QuickDifficultyRow(
                             label = stringResource(R.string.rhythm_quick_hard),
-                            onClick = {
-                                error = null
-                                targetKey = Screen.RhythmQuick.DIFFICULTY_HARD
-                                working = true
-                            },
+                            onClick = { onChoose(Screen.RhythmQuick.DIFFICULTY_HARD) },
                         )
-                        TextButton(
-                            onClick = {
-                                navController.navigateSafelyReplacing(
-                                    Screen.RhythmSetup.createRoute(songId),
-                                    Screen.RhythmQuick.route,
-                                )
-                            },
-                        ) {
-                            Text(stringResource(R.string.rhythm_quick_manage))
+                        if (onManage != null) {
+                            TextButton(onClick = onManage) {
+                                Text(stringResource(R.string.rhythm_quick_manage))
+                            }
                         }
                     }
                 }

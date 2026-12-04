@@ -508,6 +508,7 @@
     <string name="rhythm_quick_pick_title">Quick start</string>
     <string name="rhythm_quick_pick_hint">Choose a difficulty to play</string>
     <string name="rhythm_quick_easy">Easy</string>
+    <string name="rhythm_quick_normal">Normal</string>
     <string name="rhythm_quick_hard">Hard</string>
     <string name="rhythm_quick_manage">Custom difficulty</string>
     <string name="rhythm_quick_start_cd">Quick start game</string>

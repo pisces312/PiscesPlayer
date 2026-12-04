@@ -6,6 +6,9 @@
 package com.pisces312.piscesplayer.data.rhythm
 
 import android.content.Context
+import com.pisces312.piscesplayer.data.model.Song
+import com.pisces312.piscesplayer.presentation.rhythm.RhythmQuickPhase
+import com.pisces312.piscesplayer.presentation.rhythm.RhythmQuickPlay
 import io.mockk.every
 import io.mockk.mockk
 import java.io.File
@@ -86,6 +89,23 @@ class RhythmRepositoryDeriveTest {
         onsetSelection = OnsetSelection.BALANCED,
         options = options,
     )
+
+    @Test
+    fun quickPlayUsesBothSavedDifficultiesWithoutPreparingAMaster() = runBlocking {
+        val store = RhythmLibraryStore(File(context.filesDir, RhythmLibraryStore.ROOT_DIR))
+        val chart = master(times = listOf(1_500, 2_000, 2_500, 3_000))
+        val easy = store.importChart(SONG, chart.copy(difficultyName = "Easy"), difficultyKey = "easy")
+        val hard = store.importChart(SONG, chart.copy(difficultyName = "Hard"), difficultyKey = "hard")
+        val song = Song.emptySong().copy(id = SONG, path = "song.mp3", contentUriString = "file:///song.mp3")
+        val phases = mutableListOf<RhythmQuickPhase>()
+
+        val result = RhythmQuickPlay(context, repository).ensure(song) { phase, _ -> phases += phase }
+
+        assertEquals(easy.chartId, result.easy?.chartId)
+        assertEquals(hard.chartId, result.hard?.chartId)
+        assertTrue(phases.isEmpty())
+        assertEquals(setOf(easy.chartId, hard.chartId), repository.chartsForSong(SONG).map { it.chartId }.toSet())
+    }
 
     @Test
     fun loudnessUsesTheStoredCutoffNotAnOnsetPercentile() = runBlocking {

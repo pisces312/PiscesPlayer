@@ -93,13 +93,15 @@ class RhythmQuickPlay(
     ): RhythmQuickCharts = withCreatedCleanup(song) {
         requireUsable(song)
         if (song.isRhythmMidiSong()) return@withCreatedCleanup ensureMidi(song, onPhase)
-        requireAnalysisLength(song)
-        val uri = playbackUri(song)
         var charts = repository.chartsForSong(song.id)
+        val cached = quickCharts(charts)
+        if (cached.easy != null && cached.hard != null) return@withCreatedCleanup cached
+        requireAnalysisLength(song)
         if (charts.none { it.difficultyKey == RhythmChart.DIFFICULTY_RAW }) {
+            onPhase(RhythmQuickPhase.ANALYZING, 0f)
             repository.generateMaster(
                 songId = song.id,
-                uri = uri,
+                uri = playbackUri(song),
                 params = RhythmAnalysisParams(),
                 onProgress = { onPhase(RhythmQuickPhase.ANALYZING, it) },
             )
@@ -138,11 +140,13 @@ class RhythmQuickPlay(
                 charts = repository.chartsForSong(song.id)
             }
         }
-        RhythmQuickCharts(
-            easy = charts.lastOrNull { it.difficultyKey == DspDifficultySpec.EASY.key },
-            hard = charts.lastOrNull { it.difficultyKey == DspDifficultySpec.HARD.key },
-        )
+        quickCharts(charts)
     }
+
+    private fun quickCharts(charts: List<RhythmChartMeta>) = RhythmQuickCharts(
+        easy = charts.lastOrNull { it.difficultyKey == DspDifficultySpec.EASY.key },
+        hard = charts.lastOrNull { it.difficultyKey == DspDifficultySpec.HARD.key },
+    )
 
     /** MIDI songs skip the DSP master entirely: the note tracks are the chart source. */
     private suspend fun ensureMidi(
@@ -150,21 +154,23 @@ class RhythmQuickPlay(
         onPhase: (RhythmQuickPhase, Float) -> Unit,
     ): RhythmQuickCharts {
         var charts = repository.chartsForSong(song.id)
-        if (charts.isEmpty()) {
+        val difficulties = defaultMidiDifficulties(context)
+        // One chart per playable track per rung, named "<track> · <difficulty label>".
+        fun byLabel(label: String): RhythmChartMeta? =
+            charts.lastOrNull { it.difficultyName.endsWith("· $label") }
+                ?: charts.lastOrNull { it.difficultyName == label }
+        val missing = difficulties.filter { byLabel(it.label) == null }
+        if (missing.isNotEmpty()) {
             onPhase(RhythmQuickPhase.DERIVING, 0f)
             repository.importMidiCharts(
                 songId = song.id,
                 uri = playbackUri(song),
-                options = MidiChartOptions(difficulties = defaultMidiDifficulties(context)),
+                options = MidiChartOptions(difficulties = missing),
             )
             charts = repository.chartsForSong(song.id)
         }
-        // One chart per playable track per rung, named "<track> · <difficulty label>".
         val easyLabel = context.getString(R.string.rhythm_midi_diff_easy)
         val hardLabel = context.getString(R.string.rhythm_midi_diff_hard)
-        fun byLabel(label: String): RhythmChartMeta? =
-            charts.lastOrNull { it.difficultyName.endsWith("· $label") }
-                ?: charts.lastOrNull { it.difficultyName == label }
         return RhythmQuickCharts(easy = byLabel(easyLabel), hard = byLabel(hardLabel))
     }
 

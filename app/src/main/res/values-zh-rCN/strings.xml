@@ -506,6 +506,7 @@
     <string name="rhythm_quick_pick_title">快速开始</string>
     <string name="rhythm_quick_pick_hint">选择难度开始游戏</string>
     <string name="rhythm_quick_easy">简单</string>
+    <string name="rhythm_quick_normal">普通</string>
     <string name="rhythm_quick_hard">困难</string>
     <string name="rhythm_quick_manage">自定义难度</string>
     <string name="rhythm_quick_start_cd">快速开始游戏</string>

@@ -23,7 +23,6 @@ import com.pisces312.piscesplayer.data.model.TransitionSettings
 import com.pisces312.piscesplayer.data.equalizer.EqualizerPreset
 import com.pisces312.piscesplayer.data.model.StorageFilter
 import com.pisces312.piscesplayer.data.model.PlaylistSourceFilter
-import com.pisces312.piscesplayer.data.stems.StemQuality
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.text.get
@@ -104,7 +103,6 @@ constructor(
     )
 
     private object PreferencesKeys {
-        val LAST_STEM_QUALITY = stringPreferencesKey("last_stem_quality")
         val APP_REBRAND_DIALOG_SHOWN = booleanPreferencesKey("app_rebrand_dialog_shown")
         val ALLOWED_DIRECTORIES = stringSetPreferencesKey("allowed_directories")
         val BLOCKED_DIRECTORIES = stringSetPreferencesKey("blocked_directories")
@@ -1385,15 +1383,6 @@ constructor(
         if (preferences[key] != resolved.storageKey) {
             preferences[key] = resolved.storageKey
         }
-    }
-
-    internal val lastStemQualityFlow: Flow<StemQuality> = dataStore.data.map { preferences ->
-        val stored = preferences[PreferencesKeys.LAST_STEM_QUALITY]
-        StemQuality.entries.firstOrNull { it.name == stored } ?: StemQuality.FAST
-    }.distinctUntilChanged()
-
-    internal suspend fun saveLastStemQuality(quality: StemQuality) {
-        dataStore.edit { it[PreferencesKeys.LAST_STEM_QUALITY] = quality.name }
     }
 
     val lastLibraryTabIndexFlow: Flow<Int> =

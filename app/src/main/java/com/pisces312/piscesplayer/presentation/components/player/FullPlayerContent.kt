@@ -47,9 +47,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
@@ -125,8 +124,6 @@ import com.pisces312.piscesplayer.data.model.Song
 import com.pisces312.piscesplayer.data.preferences.AlbumArtQuality
 import com.pisces312.piscesplayer.data.preferences.CarouselStyle
 import com.pisces312.piscesplayer.data.preferences.FullPlayerLoadingTweaks
-import com.pisces312.piscesplayer.data.stems.StemQuality
-import com.pisces312.piscesplayer.data.stems.StemStage
 import com.pisces312.piscesplayer.presentation.components.AlbumCarouselSection
 import com.pisces312.piscesplayer.presentation.components.AutoScrollingTextOnDemand
 import com.pisces312.piscesplayer.presentation.components.LocalMaterialTheme
@@ -134,8 +131,8 @@ import com.pisces312.piscesplayer.presentation.components.LyricsSheet
 import com.pisces312.piscesplayer.presentation.components.PlayerStemAction
 import com.pisces312.piscesplayer.presentation.components.PlayerStemControls
 import com.pisces312.piscesplayer.presentation.components.StemModelSetupDialog
-import com.pisces312.piscesplayer.presentation.components.StemQualityDialog
 import com.pisces312.piscesplayer.presentation.components.scoped.rememberSmoothProgress
+import com.pisces312.piscesplayer.presentation.components.separationAction
 import com.pisces312.piscesplayer.presentation.components.subcomps.FetchLyricsDialog
 import com.pisces312.piscesplayer.presentation.viewmodel.LyricsSearchUiState
 import com.pisces312.piscesplayer.presentation.viewmodel.PlayerSheetState
@@ -292,41 +289,30 @@ fun FullPlayerContent(
         }
     }
     var showStemSheet by remember(stemSong?.contentUriString) { mutableStateOf(false) }
-    var stemRequestSong by rememberSaveable { mutableStateOf<Song?>(null) }
-    var stemModelQuality by rememberSaveable { mutableStateOf<StemQuality?>(null) }
-    var stemRetryQuality by rememberSaveable { mutableStateOf<StemQuality?>(null) }
-    val clearStemRequest = {
-        stemRequestSong = null
-        stemModelQuality = null
-        stemRetryQuality = null
-    }
-    val stemTarget = stemRequestSong
-    if (stemTarget != null && stemModelQuality == null) {
-        StemQualityDialog(stemTarget, stemSeparation, stemRetryQuality, clearStemRequest) { quality, action ->
-            if (action != PlayerStemAction.BUSY) stemSeparation.rememberQuality(quality)
-            when (action) {
+    var stemSetupSong by rememberSaveable { mutableStateOf<Song?>(null) }
+    val requestStemSeparation: () -> Unit = {
+        val state = stemState?.value
+        if (stemSong != null && state != null) {
+            when (state.separationAction()) {
                 PlayerStemAction.START -> {
-                    clearStemRequest()
-                    if (!stemSeparation.start(stemTarget, quality)) {
-                        playerViewModel.sendToast(context.getString(R.string.stem_busy))
-                    }
+                    if (stemSeparation.start(stemSong)) showStemSheet = true
+                    else playerViewModel.sendToast(context.getString(R.string.stem_busy))
                 }
-                PlayerStemAction.SET_UP_MODEL -> stemModelQuality = quality
-                PlayerStemAction.USE_CACHED -> {
-                    clearStemRequest()
-                    if (stemTarget.contentUriString == stemSong?.contentUriString) showStemSheet = true
-                    else playerViewModel.sendToast(context.getString(R.string.stem_return_to_song, stemTarget.title))
+                PlayerStemAction.SET_UP_MODEL -> stemSetupSong = stemSong
+                PlayerStemAction.BUSY -> {
+                    if (state.runningTask != null) showStemSheet = true
+                    else playerViewModel.sendToast(context.getString(R.string.stem_busy))
                 }
-                PlayerStemAction.BUSY -> playerViewModel.sendToast(context.getString(R.string.stem_busy))
             }
         }
     }
     StemModelSetupDialog(
-        song = stemTarget,
-        quality = stemModelQuality,
-        onDismiss = clearStemRequest,
-        onFolderSelected = { target, quality, folder ->
-            if (!stemSeparation.start(target, quality, folder)) {
+        song = stemSetupSong,
+        onDismiss = { stemSetupSong = null },
+        onFolderSelected = { target, folder ->
+            if (stemSeparation.start(target, folder)) {
+                if (target.contentUriString == stemSong?.contentUriString) showStemSheet = true
+            } else {
                 playerViewModel.sendToast(context.getString(R.string.stem_busy))
             }
         },
@@ -606,10 +592,7 @@ fun FullPlayerContent(
                         state = state,
                         showSheet = showStemSheet,
                         onShowSheetChange = { showStemSheet = it },
-                        onRequestSeparation = { quality ->
-                            stemRetryQuality = quality
-                            stemRequestSong = stemSong
-                        },
+                        onRequestSeparation = requestStemSeparation,
                         color = playerOnBaseColor,
                         modifier = modifier,
                     )
@@ -919,12 +902,11 @@ fun FullPlayerContent(
                                     val state = stemState?.value
                                     if (stemSong != null && state != null && state.runningTask == null) {
                                         DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.stem_separate_menu)) },
+                                            text = { Text(stringResource(R.string.stem_separate)) },
                                             leadingIcon = { Icon(Icons.Rounded.Mic, contentDescription = null) },
                                             onClick = {
                                                 showPlayerOverflowMenu = false
-                                                stemRetryQuality = state.task?.takeIf { it.stage == StemStage.FAILED }?.quality
-                                                stemRequestSong = stemSong
+                                                requestStemSeparation()
                                             },
                                         )
                                     }
@@ -1698,42 +1680,30 @@ private fun SongMetadataActions(
                 }
             }
         } else {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                FilledIconButton(
-                    modifier = Modifier
-                        .size(width = 48.dp, height = 48.dp),
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = chipColor,
-                        contentColor = chipContentColor
-                    ),
-                    onClick = onClickLyrics,
+            IconButton(onClick = onClickLyrics, modifier = Modifier.size(48.dp)) {
+                Box(
+                    modifier = Modifier.size(36.dp).background(chipColor, CircleShape),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.rounded_lyrics_24),
-                        contentDescription = stringResource(R.string.presentation_batch_g_player_cd_lyrics)
+                        contentDescription = stringResource(R.string.presentation_batch_g_player_cd_lyrics),
+                        modifier = Modifier.size(20.dp),
+                        tint = chipContentColor,
                     )
                 }
-                Surface(
-                    onClick = onClickRhythmGame,
-                    shape = CircleShape,
-                    color = chipColor,
-                    contentColor = chipContentColor,
+            }
+            IconButton(onClick = onClickRhythmGame, modifier = Modifier.size(48.dp)) {
+                Box(
+                    modifier = Modifier.size(36.dp).background(chipColor, CircleShape),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Row(
-                        modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(Icons.Rounded.Piano, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Text(
-                            stringResource(R.string.song_info_rhythm_game),
-                            style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1,
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Rounded.Piano,
+                        contentDescription = stringResource(R.string.song_info_rhythm_game),
+                        modifier = Modifier.size(20.dp),
+                        tint = chipContentColor,
+                    )
                 }
             }
         }
@@ -2262,7 +2232,7 @@ private fun PlayerSongInfo(
         if (artistActions != null) {
             Text(title, modifier = titleModifier, style = titleStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
