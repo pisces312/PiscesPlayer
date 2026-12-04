@@ -1,0 +1,6 @@
+PiscesPlayer 1.0.9:
+
+* Sing with synced lyrics, separate backing and guide levels, and key changes in full-screen Karaoke. Review your take and export MP3 or WAV.
+* Karaoke appears below Rhythm Game on the default Home grid.
+* Listen to the original track, vocals, or accompaniment after offline vocal separation.
+* Start the metronome from tempo cards. Rhythm Game improves timing, calibration, and slow-song charts.

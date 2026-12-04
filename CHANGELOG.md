@@ -5,12 +5,28 @@ PixelPlayerOSS; versions up to and including 0.4.3 were published under the upst
 
 ## [Unreleased]
 
+## [1.0.9] - 2026-12-04
+
 ### Added
+- Full-screen karaoke from Home, Music Games, or the current song. Follow synced lyrics,
+  adjust backing and guide vocals, change key by up to four semitones, and record a take.
+  Keep one private draft for playback and remixing, then export to MP3 or WAV.
+- On-device vocal separation lets you switch between the original song, vocals alone,
+  and accompaniment alone in the full player.
 - Music Learning: a metronome with tap tempo, a 20–300 BPM range, and a mechanical click.
   Common presets prioritize practice tempos by default. Long-press to reorder either preset
-  or saved tempos; saved tempos can be removed with undo.
+  or saved tempos. Tap a tempo card to start playing it, and remove saved tempos with undo.
 - The metronome screen hides the mini-player without interrupting music. Starting the
   metronome pauses music; stopping it does not resume music automatically.
+
+### Changed
+- The default Home grid places Karaoke directly below Rhythm Game. Customized Home layouts
+  keep their saved cards and order. The Music Games tab hides the experimental GAME
+  transcription test.
+- Rhythm Game streamlines Quick Play and improves chart derivation and difficulty for slow songs.
+
+### Fixed
+- Rhythm Game playback timing and audio output calibration are more accurate.
 
 ## [1.0.8] - 2026-11-27
 
