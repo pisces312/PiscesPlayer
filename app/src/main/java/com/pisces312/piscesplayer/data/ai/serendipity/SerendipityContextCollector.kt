@@ -189,7 +189,13 @@ constructor(
                         ?: return null
         val location =
                 LOCATION_PROVIDERS.mapNotNull { provider ->
-                            runCatching { manager.getLastKnownLocation(provider) }.getOrNull()
+                            try {
+                                manager.getLastKnownLocation(provider)
+                            } catch (_: SecurityException) {
+                                null
+                            } catch (_: IllegalArgumentException) {
+                                null
+                            }
                         }
                         .maxByOrNull { it.time } ?: return null
         val nearest = cityCatalog.nearest(location.latitude, location.longitude)

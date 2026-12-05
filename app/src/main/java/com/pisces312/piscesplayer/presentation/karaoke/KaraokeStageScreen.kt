@@ -30,6 +30,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,8 +64,6 @@ import com.pisces312.piscesplayer.presentation.components.OptimizedAlbumArt
 import com.pisces312.piscesplayer.presentation.components.StemModelSetupDialog
 import com.pisces312.piscesplayer.presentation.components.StemProgress
 import com.pisces312.piscesplayer.presentation.viewmodel.PlayerViewModel
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 
 internal val KaraokeStageBackground = Color(0xFF15131D)
 private val StageColors = darkColorScheme(
@@ -92,9 +91,10 @@ internal fun KaraokeStageScreen(
     val state by session.state.collectAsStateWithLifecycle()
     val player by playerViewModel.stablePlayerState.collectAsStateWithLifecycle()
     val songs by playerViewModel.allSongsFlow.collectAsStateWithLifecycle()
-    val loadingLibrary by remember(playerViewModel) {
-        playerViewModel.playerUiState.map { it.isLoadingInitialSongs }.distinctUntilChanged()
-    }.collectAsStateWithLifecycle(initialValue = playerViewModel.playerUiState.value.isLoadingInitialSongs)
+    val playerUiState = playerViewModel.playerUiState.collectAsStateWithLifecycle()
+    val loadingLibrary by remember(playerUiState) {
+        derivedStateOf { playerUiState.value.isLoadingInitialSongs }
+    }
     val separation = playerViewModel.stemSeparation
     val song = remember(songId, songs, player.currentSong) {
         songId?.let { id -> player.currentSong?.takeIf { it.id == id } ?: songs.firstOrNull { it.id == id } }

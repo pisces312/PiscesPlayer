@@ -11,6 +11,8 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -277,6 +279,7 @@ object RhythmPcmDecoder {
      * then streams from the buffer while the render keeps filling it (see [RhythmPcmFill]).
      * The MediaCodec path stays one-shot (hardware decode, seconds at most).
      */
+    @OptIn(UnstableApi::class)
     fun decodeStreaming(
         context: Context,
         uri: Uri,
@@ -300,6 +303,7 @@ object RhythmPcmDecoder {
         return audio
     }
 
+    @OptIn(UnstableApi::class)
     private fun decodeMidi(context: Context, uri: Uri): RhythmPcmAudio {
         val bytes = readMidiBytes(context, uri)
         try {

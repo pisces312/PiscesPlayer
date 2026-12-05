@@ -53,6 +53,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -101,7 +102,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.time.format.TextStyle
-import java.util.Locale
 import kotlin.math.roundToInt
 
 private enum class HomeSheet { None, Add, PickPlaylist, Help, Changelog }
@@ -254,7 +254,7 @@ fun HomeScreen(
         serendipityChips +=
                 stringResource(
                         R.string.ai_serendipity_chip_time,
-                        serendipityContext.weekday.getDisplayName(TextStyle.FULL, Locale.getDefault()),
+                        serendipityContext.weekday.getDisplayName(TextStyle.FULL, LocalLocale.current.platformLocale),
                         serendipityContext.clockTime,
                         stringResource(serendipityTimeOfDayLabelRes(serendipityContext.timeOfDay))
                 )

@@ -30,6 +30,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,8 +47,6 @@ import com.pisces312.piscesplayer.R
 import com.pisces312.piscesplayer.data.model.Song
 import com.pisces312.piscesplayer.presentation.components.OptimizedAlbumArt
 import com.pisces312.piscesplayer.presentation.viewmodel.PlayerViewModel
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -58,9 +57,10 @@ internal fun KaraokePickerScreen(
     onDraft: () -> Unit,
 ) {
     val songs by playerViewModel.allSongsFlow.collectAsStateWithLifecycle()
-    val loadingLibrary by remember(playerViewModel) {
-        playerViewModel.playerUiState.map { it.isLoadingInitialSongs }.distinctUntilChanged()
-    }.collectAsStateWithLifecycle(initialValue = playerViewModel.playerUiState.value.isLoadingInitialSongs)
+    val playerUiState = playerViewModel.playerUiState.collectAsStateWithLifecycle()
+    val loadingLibrary by remember(playerUiState) {
+        derivedStateOf { playerUiState.value.isLoadingInitialSongs }
+    }
     val separation = playerViewModel.stemSeparation
     val draftFlow = remember(playerViewModel) { playerViewModel.karaokeStage.state }
     val draft = draftFlow.collectAsStateWithLifecycle().value.draft

@@ -1,6 +1,8 @@
 package com.pisces312.piscesplayer.data.service.player
 
+import androidx.annotation.OptIn
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import com.pisces312.piscesplayer.data.model.SyncedLine
 import com.pisces312.piscesplayer.data.preferences.UserPreferencesRepository
 import com.pisces312.piscesplayer.data.repository.MusicRepository
@@ -217,6 +219,7 @@ class CarLyricTitleController(
         signal()
     }
 
+    @OptIn(UnstableApi::class)
     private suspend fun tick() = withContext(Dispatchers.Main.immediate) {
         val player = playerProvider()
         if (player == null) {

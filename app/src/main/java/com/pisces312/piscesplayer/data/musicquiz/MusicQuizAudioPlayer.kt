@@ -2,11 +2,13 @@ package com.pisces312.piscesplayer.data.musicquiz
 
 import android.content.Context
 import android.net.Uri
+import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.ResolvingDataSource
@@ -18,6 +20,7 @@ import java.io.File
 import java.io.IOException
 
 /** A screen-owned player: no service, MediaSession, notification, queue, or listening statistics. */
+@OptIn(UnstableApi::class)
 internal class MusicQuizAudioPlayer(
     context: Context,
     private val callbacks: Callbacks,
