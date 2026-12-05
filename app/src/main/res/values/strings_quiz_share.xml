@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="quiz_share_title">Share quiz score</string>
+    <string name="quiz_share_clip_hint">10-second clip · which song is it?</string>
+    <string name="quiz_share_tagline">10 seconds. Name that tune.</string>
+    <string name="quiz_share_answer_sheet">Answer sheet</string>
+    <string name="quiz_share_sheet_summary">%1$d correct · %2$d wrong · %3$d timed out</string>
+    <string name="quiz_share_sheet_more">+%1$d more</string>
+    <string name="quiz_share_song_list">Songs in this run</string>
+    <string name="quiz_share_correct">Correct</string>
+    <string name="quiz_share_wrong">Wrong</string>
+    <string name="quiz_share_timeout">Timed out</string>
+    <string name="quiz_share_streak">Best streak</string>
+    <string name="quiz_share_average_time">Avg. answer time</string>
+    <string name="quiz_share_all_correct">Perfect round</string>
+    <string name="quiz_share_show_sheet">Show answer sheet</string>
+    <string name="quiz_share_show_songs">Show song titles</string>
+</resources>

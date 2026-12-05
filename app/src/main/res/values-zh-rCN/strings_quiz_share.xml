@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="quiz_share_title">分享猜歌成绩</string>
+    <string name="quiz_share_clip_hint">10 秒片段 · 这是哪首歌？</string>
+    <string name="quiz_share_tagline">听 10 秒，猜猜这是哪首歌</string>
+    <string name="quiz_share_answer_sheet">答题卡</string>
+    <string name="quiz_share_sheet_summary">答对 %1$d · 答错 %2$d · 超时 %3$d</string>
+    <string name="quiz_share_sheet_more">另有 %1$d 题</string>
+    <string name="quiz_share_song_list">本局歌单</string>
+    <string name="quiz_share_correct">答对</string>
+    <string name="quiz_share_wrong">答错</string>
+    <string name="quiz_share_timeout">超时</string>
+    <string name="quiz_share_streak">最长连对</string>
+    <string name="quiz_share_average_time">答对平均用时</string>
+    <string name="quiz_share_all_correct">全对</string>
+    <string name="quiz_share_show_sheet">显示答题卡</string>
+    <string name="quiz_share_show_songs">显示本局歌名</string>
+</resources>

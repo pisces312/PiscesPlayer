@@ -1,7 +1,6 @@
 package com.pisces312.piscesplayer.presentation.gameshare
 
 import com.pisces312.piscesplayer.R
-import com.pisces312.piscesplayer.data.musicquiz.MusicQuizRunSummary
 import com.pisces312.piscesplayer.presentation.rhythm.RhythmJudgement
 import com.pisces312.piscesplayer.presentation.rhythm.RhythmSessionResult
 import java.util.Locale
@@ -57,24 +56,5 @@ class GameResultShareTest {
 
         assertNull(poster.song)
         assertEquals("Hard", poster.mode)
-    }
-
-    @Test
-    fun `empty quiz run omits accuracy and average time`() {
-        val poster = MusicQuizRunSummary(0, 0, 0, 0, 0, emptyList())
-            .toShareResult("Endless", newRecord = false, newStreak = false, Locale.US)
-
-        assertEquals(listOf(R.string.game_share_streak), poster.stats.map { it.label })
-        assertEquals(emptyList<ShareMetric>(), poster.details)
-    }
-
-    @Test
-    fun `quiz shows the answered fraction and real correct answer time`() {
-        val poster = MusicQuizRunSummary(820, 2, 3, 2, 1_240, emptyList())
-            .toShareResult("Classic", newRecord = true, newStreak = true, Locale.US)
-
-        assertEquals(listOf("2 / 3", "2"), poster.stats.map { it.value })
-        assertEquals("1.2", poster.details.single().value)
-        assertEquals(listOf(R.string.game_share_new_record, R.string.music_quiz_new_streak_record), poster.badges)
     }
 }

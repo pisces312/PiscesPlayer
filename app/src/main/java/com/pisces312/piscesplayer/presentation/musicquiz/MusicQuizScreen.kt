@@ -74,7 +74,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -98,8 +97,8 @@ import com.pisces312.piscesplayer.data.musicquiz.MusicQuizTrack
 import com.pisces312.piscesplayer.presentation.components.PlaylistBottomSheet
 import com.pisces312.piscesplayer.presentation.components.SmartImage
 import com.pisces312.piscesplayer.presentation.components.SmartImageListTargetSize
-import com.pisces312.piscesplayer.presentation.gameshare.GameResultShareSheet
-import com.pisces312.piscesplayer.presentation.gameshare.toShareResult
+import com.pisces312.piscesplayer.presentation.musicquiz.share.MusicQuizShareSheet
+import com.pisces312.piscesplayer.presentation.musicquiz.share.toQuizShareResult
 import com.pisces312.piscesplayer.presentation.viewmodel.PlayerViewModel
 import com.pisces312.piscesplayer.data.classical.ClassicalDisplay
 import com.pisces312.piscesplayer.data.classical.ClassicalLibrary
@@ -1130,7 +1129,7 @@ private fun MusicQuizResultContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             OutlinedButton(onClick = { showResultShare = true }, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.game_share_title))
+                Text(stringResource(R.string.quiz_share_title))
             }
             Spacer(Modifier.height(8.dp))
             Text(
@@ -1177,12 +1176,11 @@ private fun MusicQuizResultContent(
         }
     }
     if (showResultShare) {
-        GameResultShareSheet(
-            result = summary.toShareResult(
+        MusicQuizShareSheet(
+            result = summary.toQuizShareResult(
                 mode = stringResource(musicQuizModeLabel(state.mode)),
                 newRecord = state.isNewBestScore,
                 newStreak = state.isNewBestStreak,
-                locale = LocalLocale.current.platformLocale,
             ),
             recordPending = state.isRecordingResult,
             onDismiss = { showResultShare = false },
