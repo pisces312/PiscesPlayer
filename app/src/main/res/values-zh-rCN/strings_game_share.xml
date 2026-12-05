@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_share_title">分享成绩</string>
+    <string name="game_share_score">得分</string>
+    <string name="game_share_full_combo">全连</string>
+    <string name="game_share_new_record">个人新纪录</string>
+    <string name="game_share_unfinished">未打完</string>
+    <string name="game_share_accuracy">准确率</string>
+    <string name="game_share_combo">最大连击</string>
+    <string name="game_share_correct">答对题数</string>
+    <string name="game_share_streak">最长连对</string>
+    <string name="game_share_average_time">答对平均用时（秒）</string>
+    <string name="game_share_perfect">完美</string>
+    <string name="game_share_great">优秀</string>
+    <string name="game_share_good">良好</string>
+    <string name="game_share_miss">漏击</string>
+    <string name="game_share_tagline">用你的歌，打一局</string>
+    <string name="game_share_scan_to_download">扫码下载安卓版</string>
+    <string name="game_share_show_qr">显示下载二维码</string>
+    <string name="game_share_show_song">显示曲名与歌手</string>
+    <string name="game_share_save">保存到相册</string>
+    <string name="game_share_send">分享图片</string>
+    <string name="game_share_copy_link">复制下载链接</string>
+    <string name="game_share_link_copied">已复制下载链接</string>
+    <string name="game_share_saving_record">正在确认个人纪录…</string>
+    <string name="game_share_saved">已保存到 Pictures/PiscesPlayer</string>
+    <string name="game_share_render_failed">无法生成成绩图片。</string>
+    <string name="game_share_save_failed">无法保存图片，请重试。</string>
+    <string name="game_share_send_failed">无法分享图片，请重试。</string>
+</resources>

@@ -276,6 +276,7 @@ internal fun RhythmNeonResultOverlay(
     driftReport: RhythmDriftReport?,
     onRetry: () -> Unit,
     onExit: () -> Unit,
+    onShare: () -> Unit,
     onExportDiagnostics: () -> Unit,
 ) {
     val rollout = rememberRollout()
@@ -370,6 +371,9 @@ internal fun RhythmNeonResultOverlay(
                     OutlinedButton(onClick = onExit) {
                         Text(stringResource(R.string.rhythm_exit))
                     }
+                }
+                OutlinedButton(onClick = onShare, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.game_share_title), color = NEON_HUD_ACCENT)
                 }
                 TextButton(onClick = onExportDiagnostics) {
                     Text(stringResource(R.string.rhythm_export_diagnostics), color = NEON_HUD_SECONDARY)

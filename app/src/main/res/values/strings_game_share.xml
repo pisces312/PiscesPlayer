@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_share_title">Share score</string>
+    <string name="game_share_score">Score</string>
+    <string name="game_share_full_combo">Full combo</string>
+    <string name="game_share_new_record">Personal best</string>
+    <string name="game_share_unfinished">Unfinished run</string>
+    <string name="game_share_accuracy">Accuracy</string>
+    <string name="game_share_combo">Max combo</string>
+    <string name="game_share_correct">Correct answers</string>
+    <string name="game_share_streak">Best streak</string>
+    <string name="game_share_average_time">Avg. answer time (s)</string>
+    <string name="game_share_perfect">Perfect</string>
+    <string name="game_share_great">Great</string>
+    <string name="game_share_good">Good</string>
+    <string name="game_share_miss">Miss</string>
+    <string name="game_share_tagline">Play a game with your music</string>
+    <string name="game_share_scan_to_download">Scan to download for Android</string>
+    <string name="game_share_show_qr">Show download QR code</string>
+    <string name="game_share_show_song">Show song title and artist</string>
+    <string name="game_share_save">Save to gallery</string>
+    <string name="game_share_send">Share image</string>
+    <string name="game_share_copy_link">Copy download link</string>
+    <string name="game_share_link_copied">Download link copied</string>
+    <string name="game_share_saving_record">Checking for a personal best…</string>
+    <string name="game_share_saved">Saved to Pictures/PiscesPlayer</string>
+    <string name="game_share_render_failed">Couldn’t create the score image.</string>
+    <string name="game_share_save_failed">Couldn’t save the image. Try again.</string>
+    <string name="game_share_send_failed">Couldn’t share the image. Try again.</string>
+</resources>

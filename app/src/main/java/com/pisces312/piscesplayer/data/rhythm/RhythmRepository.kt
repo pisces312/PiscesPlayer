@@ -15,6 +15,8 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** The freshly written master chart plus what the analysis found, for the result dialog. */
@@ -137,7 +139,7 @@ class RhythmRepository @Inject constructor(
     }
 
     suspend fun recordScore(chartId: String, score: Int): Boolean = withContext(Dispatchers.IO) {
-        store().recordScore(chartId, score)
+        scoreWriteMutex.withLock { store().recordScore(chartId, score) }
     }
 
     suspend fun loadSettings(chartId: String): RhythmChartSettings = withContext(Dispatchers.IO) {
@@ -418,6 +420,8 @@ class RhythmRepository @Inject constructor(
     )
 
     companion object {
+        private val scoreWriteMutex = Mutex()
+
         /** Above this the one-shot PCM buffer becomes a real OOM risk on low-end devices. */
         const val MAX_ANALYSIS_DURATION_MS = 12 * 60 * 1000L
 

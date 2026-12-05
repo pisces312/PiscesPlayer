@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -78,17 +79,22 @@ import com.pisces312.piscesplayer.data.rhythm.RhythmRepository
 import com.pisces312.piscesplayer.data.rhythm.RhythmUiPreferences
 import com.pisces312.piscesplayer.data.rhythm.RhythmUiStyle
 import com.pisces312.piscesplayer.data.rhythm.delayAfterTap
+import com.pisces312.piscesplayer.presentation.gameshare.GameResultShareSheet
+import com.pisces312.piscesplayer.presentation.gameshare.ShareSong
+import com.pisces312.piscesplayer.presentation.gameshare.toShareResult
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import timber.log.Timber
 
 /** m:ss.d at 100ms granularity, monospace-width so the HUD time does not wiggle. */
 internal fun formatHudClock(ms: Double): String {
@@ -133,6 +139,10 @@ fun RhythmGameScreen(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var playbackIssue by remember { mutableStateOf<Int?>(null) }
     var result by remember { mutableStateOf<RhythmSessionResult?>(null) }
+    var shareSong by remember(songId, chartId) { mutableStateOf<ShareSong?>(null) }
+    var completedRun by remember { mutableStateOf(false) }
+    var personalBest by remember { mutableStateOf<Boolean?>(null) }
+    var showResultShare by remember { mutableStateOf(false) }
     var paused by remember { mutableStateOf(false) }
     var inputReady by remember { mutableStateOf(false) }
     var countdown by remember { mutableIntStateOf(3) }
@@ -235,6 +245,7 @@ fun RhythmGameScreen(
                 if (CloudOfflineRepository.isCloudSong(song)) {
                     error(cloudUnavailableMessage)
                 }
+                shareSong = ShareSong(song.title, song.artist)
                 val playbackUri = song.contentUriString.takeIf { it.isNotBlank() }?.let(Uri::parse)
                     ?: Uri.fromFile(File(song.path))
                 val pcm = RhythmPcmDecoder.decodeStreaming(context, playbackUri, song.mimeType)
@@ -286,11 +297,31 @@ fun RhythmGameScreen(
 
     fun retryRun() {
         playbackIssue = null
+        showResultShare = false
         result = null
         paused = false
         inputReady = false
         countdown = 3
         runId += 1
+    }
+
+    fun finishRun(currentSession: RhythmPlaySession, completed: Boolean) {
+        val sessionResult = currentSession.settle()
+        driftReport = driftRecorder.analyze(currentSession.chart.notes)
+        completedRun = completed
+        personalBest = null
+        result = sessionResult
+        scope.launch {
+            val newRecord = try {
+                repository.recordScore(chartId, sessionResult.score)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Timber.e(error, "Unable to save rhythm score")
+                false
+            }
+            if (result === sessionResult) personalBest = newRecord
+        }
     }
 
     // Background pause, including system back during gameplay.
@@ -418,12 +449,7 @@ fun RhythmGameScreen(
                 if (currentSession.isFinished(expiryTime, allowAudioEnd)) {
                     inputReady = false
                     runningAudio.stop()
-                    val sessionResult = currentSession.settle()
-                    result = sessionResult
-                    driftReport = driftRecorder.analyze(currentSession.chart.notes)
-                    withContext(Dispatchers.IO) {
-                        repository.recordScore(chartId, sessionResult.score)
-                    }
+                    finishRun(currentSession, completed = true)
                     break
                 }
             } else {
@@ -442,15 +468,8 @@ fun RhythmGameScreen(
     fun exitGame() {
         val currentSession = session
         if (currentSession != null && result == null && playbackIssue == null && countdown == 0) {
-            val sessionResult = currentSession.settle()
-            result = sessionResult
-            driftReport = driftRecorder.analyze(currentSession.chart.notes)
             currentSession.clock.stop()
-            scope.launch {
-                withContext(Dispatchers.IO) {
-                    repository.recordScore(chartId, sessionResult.score)
-                }
-            }
+            finishRun(currentSession, completed = false)
             return
         }
         session?.clock?.stop()
@@ -681,6 +700,7 @@ fun RhythmGameScreen(
                     driftReport = driftReport,
                     onRetry = ::retryRun,
                     onExit = ::exitGame,
+                    onShare = { showResultShare = true },
                     onExportDiagnostics = ::exportDiagnostics,
                 )
             } else {
@@ -689,7 +709,20 @@ fun RhythmGameScreen(
                     driftReport = driftReport,
                     onRetry = ::retryRun,
                     onExit = ::exitGame,
+                    onShare = { showResultShare = true },
                     onExportDiagnostics = ::exportDiagnostics,
+                )
+            }
+            if (showResultShare) {
+                GameResultShareSheet(
+                    result = sessionResult.toShareResult(
+                        shareSong,
+                        completed = completedRun,
+                        newRecord = personalBest == true,
+                        locale = LocalLocale.current.platformLocale,
+                    ),
+                    recordPending = completedRun && personalBest == null,
+                    onDismiss = { showResultShare = false },
                 )
             }
         }
@@ -938,6 +971,7 @@ private fun RhythmResultOverlay(
     driftReport: RhythmDriftReport?,
     onRetry: () -> Unit,
     onExit: () -> Unit,
+    onShare: () -> Unit,
     onExportDiagnostics: () -> Unit,
 ) {
     Box(
@@ -1015,6 +1049,9 @@ private fun RhythmResultOverlay(
                     OutlinedButton(onClick = onExit) {
                         Text(stringResource(R.string.rhythm_exit))
                     }
+                }
+                OutlinedButton(onClick = onShare, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.game_share_title), color = HUD_ACCENT)
                 }
                 TextButton(onClick = onExportDiagnostics) {
                     Text(stringResource(R.string.rhythm_export_diagnostics), color = HUD_SECONDARY)

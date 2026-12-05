@@ -78,6 +78,7 @@ data class MusicQuizUiState(
     val remainingMs: Long = MUSIC_QUIZ_CLIP_DURATION_MS,
     val resolution: MusicQuizResolution? = null,
     val summary: MusicQuizRunSummary? = null,
+    val isRecordingResult: Boolean = false,
     val isNewBestScore: Boolean = false,
     val isNewBestStreak: Boolean = false,
     val showExitConfirmation: Boolean = false,
@@ -239,6 +240,7 @@ class MusicQuizViewModel @Inject constructor(
                 currentQuestion = null,
                 resolution = null,
                 summary = null,
+                isRecordingResult = false,
                 isNewBestScore = false,
                 isNewBestStreak = false,
                 showExitConfirmation = false,
@@ -302,6 +304,7 @@ class MusicQuizViewModel @Inject constructor(
                 remainingMs = MUSIC_QUIZ_CLIP_DURATION_MS,
                 resolution = null,
                 summary = null,
+                isRecordingResult = false,
                 isNewBestScore = false,
                 isNewBestStreak = false,
                 showExitConfirmation = false,
@@ -709,6 +712,8 @@ class MusicQuizViewModel @Inject constructor(
     }
 
     private fun finishRun(currentEngine: MusicQuizGameEngine) {
+        if (resultRecorded) return
+        resultRecorded = true
         val summary = currentEngine.summary()
         val mode = _uiState.value.mode
         _uiState.update {
@@ -716,28 +721,28 @@ class MusicQuizViewModel @Inject constructor(
                 phase = MusicQuizPhase.FINISHED,
                 currentQuestion = null,
                 summary = summary,
+                isRecordingResult = true,
                 isNewBestScore = false,
                 isNewBestStreak = false,
                 showExitConfirmation = false,
             )
         }
-        if (resultRecorded) return
-        resultRecorded = true
         viewModelScope.launch {
-            runCatching {
+            val record = runCatching {
                 withContext(NonCancellable) { statsRepository.recordRun(mode, summary) }
+            }.onFailure { error ->
+                Timber.e(error, "Unable to save music quiz result")
+            }.getOrNull()
+            _uiState.update {
+                if (it.summary !== summary || it.mode != mode) return@update it
+                it.copy(
+                    isRecordingResult = false,
+                    stats = record?.stats ?: it.stats,
+                    bestRounds = record?.bestRounds ?: it.bestRounds,
+                    isNewBestScore = record?.isNewBestScore == true,
+                    isNewBestStreak = record?.isNewBestStreak == true,
+                )
             }
-                .onSuccess { result ->
-                    _uiState.update {
-                        it.copy(
-                            stats = result.stats,
-                            bestRounds = result.bestRounds,
-                            isNewBestScore = result.isNewBestScore,
-                            isNewBestStreak = result.isNewBestStreak,
-                        )
-                    }
-                }
-                .onFailure { error -> Timber.e(error, "Unable to save music quiz result") }
         }
     }
 
