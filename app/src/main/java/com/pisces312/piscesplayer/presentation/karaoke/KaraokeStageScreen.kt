@@ -286,10 +286,19 @@ private fun KaraokePreparation(song: Song, state: StemSongState?, separation: St
     val failed = state?.task?.stage == StemStage.FAILED
     val busy = state?.anotherSongRunning == true
 
-    StemModelSetupDialog(song = song.takeIf { showModelSetup }, onDismiss = { showModelSetup = false }) { target, folder ->
-        showModelSetup = false
-        startFailed = !separation.start(target, folder)
-    }
+    StemModelSetupDialog(
+        song = song.takeIf { showModelSetup },
+        separation = separation,
+        onDismiss = { showModelSetup = false },
+        onFolderSelected = { target, folder ->
+            showModelSetup = false
+            startFailed = !separation.start(target, folder)
+        },
+        onModelReady = { target ->
+            showModelSetup = false
+            startFailed = !separation.start(target)
+        },
+    )
     Box(Modifier.fillMaxSize().padding(horizontal = 26.dp), contentAlignment = Alignment.Center) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,

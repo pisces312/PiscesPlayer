@@ -13,6 +13,7 @@ import com.pisces312.piscesplayer.utils.MediaItemBuilder
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
@@ -28,6 +29,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -64,11 +67,20 @@ internal data class StemModelStorage(
     val busy: Boolean,
 )
 
+internal enum class StemModelInstallStage { DOWNLOADING, EXTRACTING, INSTALLING, CANCELLING }
+
+internal sealed interface StemModelInstall {
+    data object Idle : StemModelInstall
+    data class Running(val stage: StemModelInstallStage, val progress: Float? = null) : StemModelInstall
+    data class Failed(val failure: StemModelInstallFailure) : StemModelInstall
+}
+
 @Singleton
 class StemSeparation @Inject constructor(
     @ApplicationContext private val context: Context,
     @AppScope private val scope: CoroutineScope,
     private val player: DualPlayerEngine,
+    private val installer: StemModelInstaller,
 ) {
     private data class Model(val name: String, val bytes: Long)
 
@@ -83,6 +95,11 @@ class StemSeparation @Inject constructor(
     private val failedTasks = MutableStateFlow<Map<String, StemTask>>(emptyMap())
     private var job: Job? = null
 
+    private val install = MutableStateFlow<StemModelInstall>(StemModelInstall.Idle)
+    private var installJob: Job? = null
+
+    internal val modelInstall: StateFlow<StemModelInstall> = install.asStateFlow()
+
     internal val modelStorage = combine(
         revision.map {
             buildMap {
@@ -93,7 +110,10 @@ class StemSeparation @Inject constructor(
             }
         }.flowOn(Dispatchers.IO),
         task,
-    ) { bytes, current -> StemModelStorage(bytes, busy = current != null) }
+        install,
+    ) { bytes, current, installing ->
+        StemModelStorage(bytes, busy = current != null || installing is StemModelInstall.Running)
+    }
 
     internal fun supports(song: Song): Boolean {
         val uri = Uri.parse(song.contentUriString)
@@ -120,7 +140,7 @@ class StemSeparation @Inject constructor(
     }
 
     internal fun start(song: Song, modelFolder: Uri? = null): Boolean = synchronized(lock) {
-        if (!supports(song) || job != null) return false
+        if (!supports(song) || job != null || installJob?.isActive == true) return false
         val installed = modelsReady()
         if (!installed && modelFolder == null) return false
         val uri = song.contentUriString
@@ -206,9 +226,100 @@ class StemSeparation @Inject constructor(
         }
     }
 
+    internal fun isModelInstalled(): Boolean = modelsReady()
+
+    /**
+     * Downloads and installs the Spleeter weights into app storage. Refused while a separation
+     * or another install is running; cancelling removes every temporary file.
+     */
+    internal fun downloadModel(): Boolean = synchronized(lock) {
+        if (job != null || installJob?.isActive == true) return false
+        val work = scope.launch(start = CoroutineStart.LAZY) {
+            var extracted: File? = null
+            val coroutine = currentCoroutineContext()
+            val checkCancellation = { coroutine.ensureActive() }
+            try {
+                updateInstall(StemModelInstallStage.DOWNLOADING, 0f)
+                installer.requireFreeSpace()
+                extracted = installer.fetchModels(
+                    names = models.map { it.name },
+                    expectedBytes = models.map { it.bytes },
+                    checkCancellation = checkCancellation,
+                    onDownload = { progress -> updateInstall(StemModelInstallStage.DOWNLOADING, progress) },
+                    onExtract = { progress -> updateInstall(StemModelInstallStage.EXTRACTING, progress) },
+                )
+                val source = requireNotNull(extracted)
+                updateInstall(StemModelInstallStage.INSTALLING)
+                installModels(
+                    openModel = { name -> File(source, name).takeIf(File::isFile)?.inputStream() },
+                    checkCancellation = checkCancellation,
+                ) { progress -> updateInstall(StemModelInstallStage.INSTALLING, progress) }
+                revision.update { it + 1 }
+                synchronized(lock) { if (installJob === coroutine[Job]) installJob = null }
+                install.value = StemModelInstall.Idle
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                coroutine.ensureActive()
+                val failure = when (error) {
+                    is StemModelInstallException -> error.failure
+                    is IllegalStateException -> StemModelInstallFailure.MISMATCH
+                    else -> StemModelInstallFailure.UNKNOWN
+                }
+                Timber.w(error, "Stem model download failed: %s", failure)
+                synchronized(lock) { if (installJob === coroutine[Job]) installJob = null }
+                install.value = StemModelInstall.Failed(failure)
+            } finally {
+                extracted?.deleteRecursively()
+            }
+        }
+        installJob = work
+        work.invokeOnCompletion {
+            synchronized(lock) {
+                if (installJob === work) {
+                    installJob = null
+                    install.value = StemModelInstall.Idle
+                }
+            }
+        }
+        work.start()
+        true
+    }
+
+    internal fun cancelModelDownload() {
+        synchronized(lock) {
+            val running = installJob ?: return
+            if (!running.isActive) return
+            val current = install.value
+            if (current is StemModelInstall.Running) {
+                install.value = current.copy(stage = StemModelInstallStage.CANCELLING, progress = null)
+            }
+            installer.cancel()
+            running.cancel()
+        }
+    }
+
+    /** Clears a previous failure so a reopened dialog starts from a clean state. */
+    internal fun resetModelInstall() {
+        synchronized(lock) {
+            if (installJob?.isActive == true) return
+            install.value = StemModelInstall.Idle
+        }
+    }
+
+    private fun updateInstall(stage: StemModelInstallStage, progress: Float? = null) {
+        install.update { current ->
+            if (current is StemModelInstall.Running && current.stage == StemModelInstallStage.CANCELLING) {
+                current
+            } else {
+                StemModelInstall.Running(stage, progress)
+            }
+        }
+    }
+
     internal suspend fun removeModel(model: StoredStemModel): Boolean = withContext(Dispatchers.IO) {
         synchronized(lock) {
-            if (job != null) return@synchronized false
+            if (job != null || installJob?.isActive == true) return@synchronized false
             val removed = modelDirectory(model).deleteRecursively()
             revision.update { it + 1 }
             removed
@@ -264,23 +375,39 @@ class StemSeparation @Inject constructor(
     }
 
     private fun importModels(folder: Uri, checkCancellation: () -> Unit, onProgress: (Float) -> Unit) {
-        val modelDirectory = modelDirectory()
         val files = requireNotNull(DocumentFile.fromTreeUri(context, folder)).listFiles().associateBy { it.name }
+        installModels(
+            openModel = { name -> files[name]?.let { context.contentResolver.openInputStream(it.uri) } },
+            checkCancellation = checkCancellation,
+            onProgress = onProgress,
+        )
+    }
+
+    /**
+     * Single verification and installation path for both sources: the folder the user picks and
+     * the archive this app downloads. [openModel] only supplies bytes for one weight by name.
+     */
+    private fun installModels(
+        openModel: (String) -> InputStream?,
+        checkCancellation: () -> Unit,
+        onProgress: (Float) -> Unit,
+    ) {
+        val modelDirectory = modelDirectory()
         check(modelDirectory.isDirectory || modelDirectory.mkdirs())
         val staging = Files.createTempDirectory(modelDirectory.toPath(), "import-").toFile()
         try {
             val total = models.sumOf { it.bytes }
             var copied = 0L
             for ((model, expectedHash) in models.zip(spleeterWeightsSha256)) {
-                val doc = requireNotNull(files[model.name]) { "Missing ${model.name}" }
+                val input = requireNotNull(openModel(model.name)) { "Missing ${model.name}" }
                 val digest = MessageDigest.getInstance("SHA-256")
                 var size = 0L
-                requireNotNull(context.contentResolver.openInputStream(doc.uri)).use { input ->
+                input.use { stream ->
                     File(staging, model.name).outputStream().buffered().use { output ->
                         val buffer = ByteArray(65_536)
                         while (true) {
                             checkCancellation()
-                            val count = input.read(buffer)
+                            val count = stream.read(buffer)
                             if (count == -1) break
                             size += count
                             check(size <= model.bytes) { "Unexpected model size: ${model.name}" }

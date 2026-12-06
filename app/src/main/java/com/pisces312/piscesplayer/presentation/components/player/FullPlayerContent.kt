@@ -276,9 +276,17 @@ fun FullPlayerContent(
     }
     StemModelSetupDialog(
         song = stemSetupSong,
+        separation = stemSeparation,
         onDismiss = { stemSetupSong = null },
         onFolderSelected = { target, folder ->
             if (stemSeparation.start(target, folder)) {
+                if (target.contentUriString == stemSong?.contentUriString) showStemSheet = true
+            } else {
+                playerViewModel.sendToast(context.getString(R.string.stem_busy))
+            }
+        },
+        onModelReady = { target ->
+            if (stemSeparation.start(target)) {
                 if (target.contentUriString == stemSong?.contentUriString) showStemSheet = true
             } else {
                 playerViewModel.sendToast(context.getString(R.string.stem_busy))

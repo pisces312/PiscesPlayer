@@ -11,9 +11,22 @@
     <string name="stem_remove_confirm">移除</string>
     <string name="stem_model_title">设置人声分离模型</string>
     <string name="stem_model_song">将分离《%1$s》</string>
-    <string name="stem_model_description">请选择解压后的 Spleeter FP16 双轨文件夹，其中应包含 vocals.fp16.onnx 和 accompaniment.fp16.onnx。导入后，分离在本机离线完成。</string>
+    <string name="stem_model_description">可直接下载 Spleeter FP16 双轨模型（约 35 MB），应用会自动解压并校验；也可以选择已解压的文件夹，其中应直接包含 vocals.fp16.onnx 和 accompaniment.fp16.onnx。导入后，分离在本机离线完成。</string>
     <string name="stem_model_download">下载模型</string>
+    <string name="stem_model_copy_link">复制下载链接</string>
+    <string name="stem_model_copy_hint">复制链接后可自行下载并解压，再用「选择文件夹」选中直接包含两个 .onnx 文件的那一层目录。</string>
+    <string name="stem_model_link_copied">链接已复制</string>
     <string name="stem_model_select">选择文件夹</string>
+    <string name="stem_model_downloading">正在下载模型</string>
+    <string name="stem_model_extracting">正在解压压缩包</string>
+    <string name="stem_model_verifying">正在校验并保存模型</string>
+    <string name="stem_model_cancel_download">取消下载</string>
+    <string name="stem_model_cancelling_download">正在取消下载</string>
+    <string name="stem_model_busy_hint">下载进行中，如需选择文件夹请先取消下载。</string>
+    <string name="stem_model_failed_network">下载失败，请检查网络后重试，或复制链接自行下载。</string>
+    <string name="stem_model_failed_space">可用空间不足，安装模型期间约需 200 MB。</string>
+    <string name="stem_model_failed_mismatch">下载到的文件与预期模型不一致，可复制链接自行下载后选择文件夹导入。</string>
+    <string name="stem_model_failed_unknown">无法安装模型，请重试，或选择已解压的文件夹导入。</string>
     <string name="stem_cancel">取消</string>
     <string name="stem_original">原曲</string>
     <string name="stem_vocals">人声</string>
@@ -39,7 +52,7 @@
     <string name="stem_model_storage_empty">本机尚未存放分离模型。</string>
     <string name="stem_model_delete_action">删除模型</string>
     <string name="stem_model_delete_description">从应用存储中删除 %1$s？已保存的音轨会保留。</string>
-    <string name="stem_model_delete_busy">请等待分离结束，或取消分离后再删除模型。</string>
+    <string name="stem_model_delete_busy">请等待分离或模型下载结束，或先取消，再删除模型。</string>
     <string name="stem_model_delete_failed">无法删除模型，请重试。</string>
     <string name="stem_failed_label">分离失败</string>
 </resources>

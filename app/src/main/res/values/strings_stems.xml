@@ -11,9 +11,22 @@
     <string name="stem_remove_confirm">Remove</string>
     <string name="stem_model_title">Set up vocal separation</string>
     <string name="stem_model_song">Song to separate: %1$s</string>
-    <string name="stem_model_description">Select the extracted Spleeter FP16 two-stem folder containing vocals.fp16.onnx and accompaniment.fp16.onnx. Separation then runs on this device.</string>
+    <string name="stem_model_description">Download the Spleeter FP16 two-stem model (about 35 MB) and this app unpacks and verifies it, or pick an already extracted folder that directly contains vocals.fp16.onnx and accompaniment.fp16.onnx. Separation then runs on this device.</string>
     <string name="stem_model_download">Download model</string>
+    <string name="stem_model_copy_link">Copy download link</string>
+    <string name="stem_model_copy_hint">Copy the link to download and extract the archive yourself, then use Select folder on the directory that directly contains the two .onnx files.</string>
+    <string name="stem_model_link_copied">Link copied</string>
     <string name="stem_model_select">Select folder</string>
+    <string name="stem_model_downloading">Downloading the model</string>
+    <string name="stem_model_extracting">Unpacking the archive</string>
+    <string name="stem_model_verifying">Verifying and saving the model</string>
+    <string name="stem_model_cancel_download">Cancel download</string>
+    <string name="stem_model_cancelling_download">Cancelling download</string>
+    <string name="stem_model_busy_hint">A download is running. Cancel it to pick a folder instead.</string>
+    <string name="stem_model_failed_network">Download failed. Check the connection and try again, or copy the link to download it yourself.</string>
+    <string name="stem_model_failed_space">Not enough free space. Installing the model needs about 200 MB.</string>
+    <string name="stem_model_failed_mismatch">The downloaded files do not match the expected model. Copy the link, download it yourself and import the extracted folder.</string>
+    <string name="stem_model_failed_unknown">Could not install the model. Try again, or import an extracted folder.</string>
     <string name="stem_cancel">Cancel</string>
     <string name="stem_original">Original</string>
     <string name="stem_vocals">Vocals</string>
@@ -39,7 +52,7 @@
     <string name="stem_model_storage_empty">No separation models are stored on this device.</string>
     <string name="stem_model_delete_action">Delete model</string>
     <string name="stem_model_delete_description">Delete %1$s from app storage? Saved tracks will be kept.</string>
-    <string name="stem_model_delete_busy">Wait for separation to finish or cancel it before deleting a model.</string>
+    <string name="stem_model_delete_busy">Wait for separation or the model download to finish, or cancel it, before deleting a model.</string>
     <string name="stem_model_delete_failed">Could not delete the model. Try again.</string>
     <string name="stem_failed_label">Separation failed</string>
 </resources>

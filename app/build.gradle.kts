@@ -614,6 +614,9 @@ dependencies {
     implementation(libs.converter.gson)
     implementation(libs.okhttp)
     implementation(libs.logging.interceptor)
+    // bzip2 + tar for the on-demand Spleeter model download. Android has no built-in bzip2
+    // decoder and this project ships no native code, so the archive is unpacked on the JVM side.
+    implementation(libs.commons.compress)
     implementation(libs.gson)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.snakeyaml)

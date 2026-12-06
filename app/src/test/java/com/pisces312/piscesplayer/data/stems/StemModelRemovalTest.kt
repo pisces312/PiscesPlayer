@@ -21,6 +21,7 @@ class StemModelRemovalTest {
             mockk<Context> { every { noBackupFilesDir } returns temp.root },
             backgroundScope,
             mockk(),
+            mockk(),
         )
         val fast = temp.root.resolve("models/sherpa-spleeter-2stems-fp16").apply { mkdirs() }
         fast.resolve("vocals.fp16.onnx").writeBytes(ByteArray(2))

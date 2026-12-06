@@ -1,6 +1,10 @@
 package com.pisces312.piscesplayer.presentation.components
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.net.Uri
+import android.os.Build
 import android.text.format.Formatter
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -29,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,7 +44,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,6 +51,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pisces312.piscesplayer.R
 import com.pisces312.piscesplayer.data.model.Song
+import com.pisces312.piscesplayer.data.stems.SPLEETER_MODEL_URL
+import com.pisces312.piscesplayer.data.stems.StemModelInstall
+import com.pisces312.piscesplayer.data.stems.StemModelInstallFailure
+import com.pisces312.piscesplayer.data.stems.StemModelInstallStage
 import com.pisces312.piscesplayer.data.stems.StemSeparation
 import com.pisces312.piscesplayer.data.stems.StemSongState
 import com.pisces312.piscesplayer.data.stems.StemStage
@@ -55,9 +63,6 @@ import com.pisces312.piscesplayer.data.stems.StoredStemModel
 import com.pisces312.piscesplayer.presentation.viewmodel.PlayerViewModel
 import com.pisces312.piscesplayer.presentation.viewmodel.SongInfoBottomSheetViewModel
 import kotlinx.coroutines.launch
-
-private const val SPLEETER_DOWNLOAD =
-    "https://github.com/k2-fsa/sherpa-onnx/releases/download/source-separation-models/sherpa-onnx-spleeter-2stems-fp16.tar.bz2"
 
 internal enum class PlayerStemAction { START, SET_UP_MODEL, BUSY }
 internal enum class StemTimelineAction { START, RETRY, SHOW_SHEET }
@@ -92,6 +97,46 @@ private val StoredStemModel.labelRes: Int
         StoredStemModel.SPLEETER -> R.string.stem_model_spleeter
         StoredStemModel.LEGACY -> R.string.stem_model_legacy
     }
+
+@get:StringRes
+private val StemModelInstallStage.labelRes: Int
+    get() = when (this) {
+        StemModelInstallStage.DOWNLOADING -> R.string.stem_model_downloading
+        StemModelInstallStage.EXTRACTING -> R.string.stem_model_extracting
+        StemModelInstallStage.INSTALLING -> R.string.stem_model_verifying
+        StemModelInstallStage.CANCELLING -> R.string.stem_model_cancelling_download
+    }
+
+@get:StringRes
+private val StemModelInstallFailure.labelRes: Int
+    get() = when (this) {
+        StemModelInstallFailure.NETWORK -> R.string.stem_model_failed_network
+        StemModelInstallFailure.SPACE -> R.string.stem_model_failed_space
+        StemModelInstallFailure.MISMATCH -> R.string.stem_model_failed_mismatch
+        StemModelInstallFailure.UNKNOWN -> R.string.stem_model_failed_unknown
+    }
+
+private fun copyModelLink(context: Context) {
+    val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
+    clipboard.setPrimaryClip(ClipData.newPlainText("Spleeter model", SPLEETER_MODEL_URL))
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        Toast.makeText(context, R.string.stem_model_link_copied, Toast.LENGTH_SHORT).show()
+    }
+}
+
+@Composable
+private fun StemModelInstallProgress(state: StemModelInstall.Running) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(stringResource(state.stage.labelRes))
+        state.progress?.let { Text(stringResource(R.string.stem_percent, (it * 100).toInt())) }
+    }
+    val fraction = state.progress
+    if (fraction != null) {
+        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+    } else {
+        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+    }
+}
 
 @Composable
 internal fun StemModelStorageDialog(separation: StemSeparation, onDismiss: () -> Unit) {
@@ -172,20 +217,39 @@ internal fun StemModelStorageDialog(separation: StemSeparation, onDismiss: () ->
 @Composable
 internal fun StemModelSetupDialog(
     song: Song?,
+    separation: StemSeparation,
     onDismiss: () -> Unit,
     onFolderSelected: (Song, Uri) -> Unit,
+    onModelReady: (Song) -> Unit,
 ) {
-    val uriHandler = LocalUriHandler.current
+    val context = LocalContext.current
+    val install by separation.modelInstall.collectAsStateWithLifecycle()
     var pickingFolder by rememberSaveable { mutableStateOf(false) }
+    var downloadRequested by remember(song?.contentUriString) { mutableStateOf(false) }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { folder ->
         pickingFolder = false
         onDismiss()
         if (song != null && folder != null) onFolderSelected(song, folder)
     }
+    val running = install as? StemModelInstall.Running
+    val cancelling = running?.stage == StemModelInstallStage.CANCELLING
+    val failure = (install as? StemModelInstall.Failed)?.failure
+    val close = {
+        separation.resetModelInstall()
+        onDismiss()
+    }
+
+    LaunchedEffect(install, song?.contentUriString) {
+        val target = song ?: return@LaunchedEffect
+        if (downloadRequested && install is StemModelInstall.Idle && separation.isModelInstalled()) {
+            downloadRequested = false
+            onModelReady(target)
+        }
+    }
 
     if (song != null && !pickingFolder) {
         AlertDialog(
-            onDismissRequest = onDismiss,
+            onDismissRequest = { if (running == null) close() },
             title = { Text(stringResource(R.string.stem_model_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -194,19 +258,59 @@ internal fun StemModelSetupDialog(
                         style = MaterialTheme.typography.titleSmall,
                     )
                     Text(stringResource(R.string.stem_model_description))
-                    TextButton(onClick = { uriHandler.openUri(SPLEETER_DOWNLOAD) }) {
-                        Text(stringResource(R.string.stem_model_download))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(
+                            enabled = running == null,
+                            onClick = { if (separation.downloadModel()) downloadRequested = true },
+                        ) { Text(stringResource(R.string.stem_model_download)) }
+                        TextButton(onClick = { copyModelLink(context) }) {
+                            Text(stringResource(R.string.stem_model_copy_link))
+                        }
+                    }
+                    Text(
+                        stringResource(R.string.stem_model_copy_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    if (running != null) {
+                        StemModelInstallProgress(running)
+                        Text(
+                            stringResource(R.string.stem_model_busy_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    if (failure != null) {
+                        Text(
+                            stringResource(failure.labelRes),
+                            color = MaterialTheme.colorScheme.error,
+                        )
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    pickingFolder = true
-                    folderPicker.launch(null)
-                }) { Text(stringResource(R.string.stem_model_select)) }
+                TextButton(
+                    enabled = running == null,
+                    onClick = {
+                        pickingFolder = true
+                        folderPicker.launch(null)
+                    },
+                ) { Text(stringResource(R.string.stem_model_select)) }
             },
             dismissButton = {
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.stem_cancel)) }
+                if (running != null) {
+                    TextButton(
+                        enabled = !cancelling,
+                        onClick = { separation.cancelModelDownload() },
+                    ) {
+                        Text(
+                            stringResource(
+                                if (cancelling) R.string.stem_model_cancelling_download
+                                else R.string.stem_model_cancel_download,
+                            ),
+                        )
+                    }
+                } else {
+                    TextButton(onClick = close) { Text(stringResource(R.string.stem_cancel)) }
+                }
             },
         )
     }
