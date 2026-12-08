@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="stem_separate">分离人声</string>
+    <string name="stem_separate">分离音轨</string>
     <string name="stem_previous_track">旧结果 · %1$s</string>
-    <string name="stem_retry">重试分离人声</string>
-    <string name="stem_failed">人声分离失败，请检查原曲、模型文件和可用空间。</string>
+    <string name="stem_retry">重试</string>
+    <string name="stem_failed">音轨分离失败，请检查原曲、模型文件和可用空间。</string>
     <string name="stem_busy">另一个分离任务正在进行。</string>
     <string name="stem_remove">移除分离音轨</string>
     <string name="stem_remove_description">将删除这首歌已保存的人声和伴奏音轨。</string>
     <string name="stem_remove_failed">无法移除分离音轨。</string>
     <string name="stem_remove_confirm">移除</string>
-    <string name="stem_model_title">设置人声分离模型</string>
+    <string name="stem_model_title">设置音轨分离模型</string>
     <string name="stem_model_song">将分离《%1$s》</string>
-    <string name="stem_model_description">可直接下载 Spleeter FP16 双轨模型（约 35 MB），应用会自动解压并校验；也可以选择已解压的文件夹，其中应直接包含 vocals.fp16.onnx 和 accompaniment.fp16.onnx。导入后，分离在本机离线完成。</string>
+    <string name="stem_model_description">可直接下载 Spleeter FP16 双轨模型（约 35 MB），应用会自动解压并校验；也可以选择已解压的文件夹，其中应直接包含 vocals.fp16.onnx 和 accompaniment.fp16.onnx。导入后，应用会在本机离线分离出人声和伴奏。</string>
     <string name="stem_model_download">下载模型</string>
     <string name="stem_model_copy_link">复制下载链接</string>
     <string name="stem_model_copy_hint">复制链接后可自行下载并解压，再用「选择文件夹」选中直接包含两个 .onnx 文件的那一层目录。</string>
@@ -46,7 +46,7 @@
     <string name="stem_model_spleeter">Spleeter FP16</string>
     <string name="stem_model_legacy">Mel-Band RoFormer（旧版导入）</string>
     <string name="stem_model_manage">管理分离模型</string>
-    <string name="stem_local_separation">本地人声分离</string>
+    <string name="stem_local_separation">本地音轨分离</string>
     <string name="stem_model_manage_subtitle">查看占用空间，删除已导入的模型</string>
     <string name="stem_model_manage_close">关闭</string>
     <string name="stem_model_storage_empty">本机尚未存放分离模型。</string>

@@ -10,7 +10,7 @@
     <string name="karaoke_prepare">Prepare accompaniment</string>
     <string name="karaoke_prepare_detail">Separate the vocals and accompaniment on this device. The tracks will be ready for next time.</string>
     <string name="karaoke_preparing">Preparing accompaniment</string>
-    <string name="karaoke_unsupported">Karaoke needs a local audio track that supports vocal separation.</string>
+    <string name="karaoke_unsupported">Karaoke needs a local audio track that supports track separation.</string>
     <string name="karaoke_find_lyrics">Find or import lyrics</string>
     <string name="karaoke_no_lyrics">No lyrics for this song</string>
     <string name="karaoke_lyrics_later">Show lyrics 100 milliseconds later</string>

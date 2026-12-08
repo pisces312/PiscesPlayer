@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="stem_separate">Separate vocals</string>
+    <string name="stem_separate">Separate tracks</string>
     <string name="stem_previous_track">Previous result · %1$s</string>
-    <string name="stem_retry">Retry vocal separation</string>
-    <string name="stem_failed">Vocal separation failed. Check the source audio, model files and available space.</string>
+    <string name="stem_retry">Retry</string>
+    <string name="stem_failed">Track separation failed. Check the source audio, model files and available space.</string>
     <string name="stem_busy">Another separation is running.</string>
     <string name="stem_remove">Remove separated tracks</string>
     <string name="stem_remove_description">This removes the saved vocal and accompaniment tracks for this song.</string>
     <string name="stem_remove_failed">Could not remove separated tracks.</string>
     <string name="stem_remove_confirm">Remove</string>
-    <string name="stem_model_title">Set up vocal separation</string>
+    <string name="stem_model_title">Set up track separation</string>
     <string name="stem_model_song">Song to separate: %1$s</string>
-    <string name="stem_model_description">Download the Spleeter FP16 two-stem model (about 35 MB) and this app unpacks and verifies it, or pick an already extracted folder that directly contains vocals.fp16.onnx and accompaniment.fp16.onnx. Separation then runs on this device.</string>
+    <string name="stem_model_description">Download the Spleeter FP16 two-stem model (about 35 MB) and this app unpacks and verifies it, or pick an already extracted folder that directly contains vocals.fp16.onnx and accompaniment.fp16.onnx. The app separates vocals and accompaniment on this device, offline.</string>
     <string name="stem_model_download">Download model</string>
     <string name="stem_model_copy_link">Copy download link</string>
     <string name="stem_model_copy_hint">Copy the link to download and extract the archive yourself, then use Select folder on the directory that directly contains the two .onnx files.</string>
@@ -46,7 +46,7 @@
     <string name="stem_model_spleeter">Spleeter FP16</string>
     <string name="stem_model_legacy">Mel-Band RoFormer (previously imported)</string>
     <string name="stem_model_manage">Manage separation models</string>
-    <string name="stem_local_separation">On-device vocal separation</string>
+    <string name="stem_local_separation">On-device track separation</string>
     <string name="stem_model_manage_subtitle">View storage use and delete imported models</string>
     <string name="stem_model_manage_close">Close</string>
     <string name="stem_model_storage_empty">No separation models are stored on this device.</string>

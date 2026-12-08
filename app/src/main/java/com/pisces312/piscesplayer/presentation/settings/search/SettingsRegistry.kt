@@ -655,7 +655,11 @@ object SettingsRegistry {
                 category = SettingsCategory.AI,
                 subscreenRoute = Screen.SettingsCategory.createRoute(SettingsCategory.AI.id),
                 type = SettingType.ACTION,
-                keywordsStatic = listOf("vocal separation", "model", "storage", "Spleeter", "RoFormer", "人声分离", "模型", "占用空间")
+                keywordsStatic = listOf(
+                    "track separation", "vocal separation", "accompaniment separation",
+                    "model", "storage", "Spleeter", "RoFormer",
+                    "音轨分离", "人声分离", "伴奏分离", "模型", "占用空间"
+                )
             ),
 
             // --- DEVELOPER CATEGORY ---

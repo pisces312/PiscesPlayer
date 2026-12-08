@@ -10,7 +10,7 @@
     <string name="karaoke_prepare">准备伴奏</string>
     <string name="karaoke_prepare_detail">在本机分离原唱和伴奏，下次可以直接使用。</string>
     <string name="karaoke_preparing">正在准备伴奏</string>
-    <string name="karaoke_unsupported">卡拉 OK 需要支持人声分离的本地音频。</string>
+    <string name="karaoke_unsupported">卡拉 OK 需要支持音轨分离的本地音频。</string>
     <string name="karaoke_find_lyrics">搜索或导入歌词</string>
     <string name="karaoke_no_lyrics">这首歌暂无歌词</string>
     <string name="karaoke_lyrics_later">歌词推迟 100 毫秒</string>
