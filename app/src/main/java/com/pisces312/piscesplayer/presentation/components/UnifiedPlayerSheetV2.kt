@@ -709,9 +709,7 @@ fun UnifiedPlayerSheetV2(
                                 rhythmQuickSong = infrequentPlayerState.currentSong
                             },
                             onOpenChordProgression = { song ->
-                                if (navController.navigateSafely(Screen.ChordProgression.createRoute(song.id))) {
-                                    playerViewModel.collapsePlayerSheet()
-                                }
+                                navController.navigateSafely(Screen.ChordProgression.createRoute(song.id))
                             },
                             onOpenKaraoke = { song ->
                                 val startMs = playerViewModel.karaokeSongPosition(song.id)

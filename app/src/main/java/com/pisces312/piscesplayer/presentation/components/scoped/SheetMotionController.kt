@@ -5,6 +5,8 @@ import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.MutatorMutex
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -18,6 +20,8 @@ internal class SheetMotionController(
     private val defaultAnimationSpec: AnimationSpec<Float>,
     private val expandedY: Float = 0f
 ) {
+    private val isAnimating = MutableStateFlow(false)
+
     suspend fun animateTo(
         targetExpanded: Boolean,
         canExpand: Boolean,
@@ -39,21 +43,26 @@ internal class SheetMotionController(
         }
 
         mutex.mutate {
-            coroutineScope {
-                launch {
-                    translationY.animateTo(
-                        targetValue = targetY,
-                        initialVelocity = initialVelocity,
-                        animationSpec = animationSpec
-                    )
+            isAnimating.value = true
+            try {
+                coroutineScope {
+                    launch {
+                        translationY.animateTo(
+                            targetValue = targetY,
+                            initialVelocity = initialVelocity,
+                            animationSpec = animationSpec
+                        )
+                    }
+                    launch {
+                        expansionFraction.animateTo(
+                            targetValue = targetFraction,
+                            initialVelocity = initialVelocity / velocityScale,
+                            animationSpec = animationSpec
+                        )
+                    }
                 }
-                launch {
-                    expansionFraction.animateTo(
-                        targetValue = targetFraction,
-                        initialVelocity = initialVelocity / velocityScale,
-                        animationSpec = animationSpec
-                    )
-                }
+            } finally {
+                isAnimating.value = false
             }
         }
     }
@@ -78,6 +87,8 @@ internal class SheetMotionController(
     }
 
     suspend fun syncToExpansion(collapsedY: Float) {
+        // A layout update must not cancel the animation that settles the sheet.
+        isAnimating.first { !it }
         val adjustedY = collapsedY + (expandedY - collapsedY) * expansionFraction.value
         if (translationY.value == adjustedY && !translationY.isRunning) return
         mutex.mutate {
