@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chord_progression_title">和弦走向</string>
+    <string name="chord_progression_back">返回</string>
+    <string name="chord_progression_play">播放原曲</string>
+    <string name="chord_progression_pause">暂停</string>
+    <string name="chord_progression_unavailable">和弦分析支持本地音频文件。</string>
+    <string name="chord_progression_analyzing">正在分析和弦…</string>
+    <string name="chord_progression_failed">无法分析这首歌曲。</string>
+    <string name="chord_progression_audio_too_long">这首歌太长，当前设备无法完成分析。</string>
+    <string name="chord_progression_retry">重试</string>
+    <string name="chord_progression_stems">已结合伴奏分析</string>
+    <string name="chord_progression_mix">基于原曲分析</string>
+    <string name="chord_progression_minor_key">估计为 %1$s 小调</string>
+    <string name="chord_progression_major_key">估计为 %1$s 大调</string>
+    <string name="chord_progression_transpose_down">降低一个半音</string>
+    <string name="chord_progression_transpose_up">升高一个半音</string>
+    <string name="chord_progression_transpose">%1$s 半音</string>
+    <string name="chord_progression_original_key">原调</string>
+    <string name="chord_progression_other_song">播放这首歌曲即可跟随和弦。</string>
+    <string name="chord_progression_save_failed">无法保存修正，请重新编辑后再试。</string>
+    <string name="chord_progression_no_chord">无和弦</string>
+    <string name="chord_progression_uncertain">待确认</string>
+    <string name="chord_progression_edit_at">修正 %1$s 的和弦</string>
+    <string name="chord_progression_edit">修正和弦</string>
+    <string name="chord_progression_chord_name">和弦名称</string>
+    <string name="chord_progression_chord_example">例如 B♭maj7、F#m/E、N.C.（无和弦）</string>
+    <string name="chord_progression_start">开始时间（秒）</string>
+    <string name="chord_progression_start_range">%1$s–%2$s 秒</string>
+    <string name="chord_progression_save">保存</string>
+    <string name="chord_progression_cancel">取消</string>
+</resources>

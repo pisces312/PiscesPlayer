@@ -758,7 +758,8 @@ class MainActivity : ComponentActivity() {
         }
         val navBackStackEntry by navController.currentBackStackEntryAsState()
         val currentRoute = navBackStackEntry?.destination?.route
-        val isKaraokeStage = currentRoute == Screen.KaraokeStage.route
+        val suppressPlayerSheet = currentRoute == Screen.KaraokeStage.route ||
+            currentRoute == Screen.ChordProgression.route
         var isSearchBarActive by remember { mutableStateOf(false) }
         val windowSizeClass = currentWindowAdaptiveInfo().windowSizeClass
         val useNavigationRail =
@@ -800,6 +801,7 @@ class MainActivity : ComponentActivity() {
                 Screen.RhythmRecord.route,
                 Screen.KaraokePicker.route,
                 Screen.KaraokeStage.route,
+                Screen.ChordProgression.route,
                 Screen.Updates.route,
                 Screen.ClassicalBrowse.route,
                 Screen.ClassicalComposer.route,
@@ -1077,6 +1079,7 @@ class MainActivity : ComponentActivity() {
                                 Screen.RhythmRecord.route,
                                 Screen.KaraokePicker.route,
                                 Screen.KaraokeStage.route,
+                                Screen.ChordProgression.route,
                                 Screen.MusicQuiz.route,
                                 // 入梦 is its own mixer: starting it stops music, so a mini
                                 // player there would be a dead control.
@@ -1124,7 +1127,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         androidx.compose.animation.AnimatedVisibility(
-                            visible = isExpandedOrExpanding && !isKaraokeStage,
+                            visible = isExpandedOrExpanding && !suppressPlayerSheet,
                             enter = fadeIn(animationSpec = tween(durationMillis = 350)),
                             exit = fadeOut(animationSpec = tween(durationMillis = 350)),
                             modifier = Modifier.fillMaxSize()
@@ -1153,7 +1156,7 @@ class MainActivity : ComponentActivity() {
                             containerHeight = containerHeight,
                             navController = navController,
                             isNavBarHidden = isNavBarEffectivelyHidden,
-                            suppressPlayerSheet = isKaraokeStage,
+                            suppressPlayerSheet = suppressPlayerSheet,
                         )
 
                         val dismissUndoBarSlice by remember {
@@ -1174,7 +1177,7 @@ class MainActivity : ComponentActivity() {
                         }
 
                         androidx.compose.animation.AnimatedVisibility(
-                            visible = dismissUndoBarSlice.isVisible && !isKaraokeStage,
+                            visible = dismissUndoBarSlice.isVisible && !suppressPlayerSheet,
                             enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
                             exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
                             modifier = Modifier
@@ -1193,7 +1196,7 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
-                        if (isTemporarySession && !isKaraokeStage) {
+                        if (isTemporarySession && !suppressPlayerSheet) {
                             // Sits above the mini player so it covers neither the navigation bar
                             // (where Settings lives) nor the now-playing controls.
                             TemporarySessionBanner(

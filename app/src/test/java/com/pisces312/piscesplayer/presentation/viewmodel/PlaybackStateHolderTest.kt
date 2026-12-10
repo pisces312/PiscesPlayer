@@ -11,7 +11,10 @@ import io.mockk.every
 import io.mockk.coEvery
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertSame
@@ -54,6 +57,42 @@ class PlaybackStateHolderTest {
     init {
         every { appContext.getSystemService(Context.POWER_SERVICE) } returns powerManager
         every { powerManager.isInteractive } returns true
+    }
+
+    @Test
+    fun `chord timeline samples promptly with the full player collapsed`() = runTest {
+        val holder = createHolder()
+        val controller = mockk<MediaController>(relaxed = true)
+        var position = 0L
+        every { controller.isConnected } returns true
+        every { controller.isPlaying } returns true
+        every { controller.mediaItemCount } returns 1
+        every { controller.currentPosition } answers { position }
+        holder.initialize(this, backgroundScope)
+        holder.setMediaController(controller)
+        backgroundScope.launch { holder.currentPosition.collect {} }
+        holder.startProgressUpdates()
+        runCurrent()
+
+        position = 400L
+        advanceTimeBy(250)
+        runCurrent()
+        assertEquals(0L, holder.currentPosition.value)
+        holder.setChordTimelineMounted(true)
+        runCurrent()
+        assertEquals(400L, holder.currentPosition.value)
+
+        position = 480L
+        advanceTimeBy(100)
+        runCurrent()
+        assertEquals(480L, holder.currentPosition.value)
+        holder.setChordTimelineMounted(false)
+        runCurrent()
+
+        position = 560L
+        advanceTimeBy(100)
+        runCurrent()
+        assertEquals(480L, holder.currentPosition.value)
     }
 
     @Test

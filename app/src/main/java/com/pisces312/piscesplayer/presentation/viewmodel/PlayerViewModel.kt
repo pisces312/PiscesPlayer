@@ -311,6 +311,19 @@ class PlayerViewModel @Inject constructor(
 
     internal fun selectStem(songId: String, uri: Uri?): Boolean = dualPlayerEngine.selectStem(songId, uri)
 
+    internal fun restoreChordOriginal(songId: String) {
+        if (isStemActiveFor(songId)) selectStem(songId, null)
+    }
+
+    internal fun jumpToChord(songId: String, positionMs: Long) =
+        playbackStateHolder.changeChordPlayback(songId, positionMs)
+
+    internal fun toggleChordPlayback(songId: String) =
+        playbackStateHolder.changeChordPlayback(songId, positionMs = null)
+
+    internal fun setChordTimelineMounted(mounted: Boolean) =
+        playbackStateHolder.setChordTimelineMounted(mounted)
+
     private val karaokeSession = lazy {
         KaraokeStageSession(context, viewModelScope, savedStateHandle, dualPlayerEngine::pauseForKaraoke)
     }

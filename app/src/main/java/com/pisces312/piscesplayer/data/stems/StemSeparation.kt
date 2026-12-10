@@ -344,7 +344,7 @@ class StemSeparation @Inject constructor(
         }
     }
 
-    private fun source(song: Song): StemSource {
+    internal fun source(song: Song): StemSource {
         val uri = Uri.parse(song.contentUriString)
         val local = song.path.takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.canRead() && it.isFile }
         val name = (local?.name ?: song.path.substringAfterLast('/').ifBlank { song.title }).substringBeforeLast('.')

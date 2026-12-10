@@ -79,6 +79,7 @@ import com.pisces312.piscesplayer.presentation.screens.SleepSoundscapeScreen
 import com.pisces312.piscesplayer.presentation.metronome.MetronomeScreen
 import com.pisces312.piscesplayer.presentation.rhythm.MusicGameHubScreen
 import com.pisces312.piscesplayer.presentation.karaoke.KaraokePickerScreen
+import com.pisces312.piscesplayer.presentation.chords.ChordProgressionScreen
 import com.pisces312.piscesplayer.presentation.karaoke.KaraokeStageScreen
 import com.pisces312.piscesplayer.presentation.musiclearning.MusicLearningScreen
 import com.pisces312.piscesplayer.presentation.midilibrary.MidiLibraryScreen
@@ -831,6 +832,19 @@ fun AppNavigation(
                                 playerViewModel.expandPlayerSheet()
                             }
                         },
+                    )
+                }
+            }
+            composable(
+                route = Screen.ChordProgression.route,
+                arguments = listOf(navArgument("songId") { type = NavType.StringType }),
+            ) { entry ->
+                ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {
+                    ChordProgressionScreen(
+                        songId = requireNotNull(entry.arguments?.getString("songId")),
+                        playerViewModel = playerViewModel,
+                        viewModel = hiltViewModel(),
+                        onBack = { navController.popBackStack() },
                     )
                 }
             }

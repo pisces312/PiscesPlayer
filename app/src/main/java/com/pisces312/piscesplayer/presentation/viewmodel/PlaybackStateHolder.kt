@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.CoroutineScope
@@ -43,6 +45,7 @@ class PlaybackStateHolder @Inject constructor(
         private const val TAG = "PlaybackStateHolder"
         private const val DURATION_MISMATCH_TOLERANCE_MS = 1500L
         private const val PAUSED_OVERRIDE_MAX_AGE_MS = 4_000L
+        private const val CHORD_TICK_MS = 100L
         private const val SLIDER_TICK_MS = 250L
         private const val MINIPLAYER_TICK_MS = 1000L
         private const val BACKGROUND_TICK_MS = 1000L
@@ -75,8 +78,13 @@ class PlaybackStateHolder @Inject constructor(
     val currentPosition: StateFlow<Long> = _currentPosition.asStateFlow()
 
     private val _sliderUiMounted = MutableStateFlow(false)
+    private val chordTimelineConsumers = MutableStateFlow(0)
     fun setSliderUiMounted(mounted: Boolean) {
         _sliderUiMounted.value = mounted
+    }
+
+    internal fun setChordTimelineMounted(mounted: Boolean) {
+        chordTimelineConsumers.update { if (mounted) it + 1 else (it - 1).coerceAtLeast(0) }
     }
 
     private var isSeeking = false
@@ -396,6 +404,20 @@ class PlaybackStateHolder @Inject constructor(
         player.seekTo(targetPosition)
     }
 
+    internal fun changeChordPlayback(songId: String, positionMs: Long?) {
+        val player = activeLocalPlayer()
+        if (player.currentMediaItem?.mediaId != songId) return
+        if (dualPlayerEngine.isStemActiveFor(songId) && !dualPlayerEngine.selectStem(songId, null)) return
+        if (positionMs != null) {
+            seekTo(positionMs)
+        } else if (player.isPlaying) {
+            player.pause()
+            return
+        }
+        if (player.playbackState == Player.STATE_IDLE) player.prepare()
+        player.play()
+    }
+
     fun previousSong() {
         val controller = activeLocalPlayer()
         if (controller.currentPosition > 10000) {
@@ -487,11 +509,18 @@ class PlaybackStateHolder @Inject constructor(
     fun startProgressUpdates() {
         stopProgressUpdates()
         progressJob = scope?.launch {
-            _currentPosition.subscriptionCount.collectLatest { subscriberCount ->
-                if (subscriberCount == 0) return@collectLatest
+            combine(_currentPosition.subscriptionCount, _sliderUiMounted, chordTimelineConsumers) { count, slider, chords ->
+                when {
+                    count == 0 -> null
+                    chords > 0 -> CHORD_TICK_MS
+                    slider -> SLIDER_TICK_MS
+                    else -> MINIPLAYER_TICK_MS
+                }
+            }.distinctUntilChanged().collectLatest { foregroundTick ->
+                if (foregroundTick == null) return@collectLatest
                 coroutineScope {
                     while (isActive) {
-                        val tickMs = currentProgressTickMs()
+                        val tickMs = if (powerManager.isInteractive) foregroundTick else BACKGROUND_TICK_MS
                         val controller = activeLocalPlayer()
                         if (shouldSampleLocalProgress(controller)) {
                             val visibleSong = _stablePlayerState.value.currentSong
@@ -546,11 +575,6 @@ class PlaybackStateHolder @Inject constructor(
         return controller.playWhenReady &&
             controller.playbackState != Player.STATE_IDLE &&
             controller.playbackState != Player.STATE_ENDED
-    }
-
-    private fun currentProgressTickMs(): Long {
-        if (!powerManager.isInteractive) return BACKGROUND_TICK_MS
-        return if (_sliderUiMounted.value) SLIDER_TICK_MS else MINIPLAYER_TICK_MS
     }
 
     fun stopProgressUpdates() {

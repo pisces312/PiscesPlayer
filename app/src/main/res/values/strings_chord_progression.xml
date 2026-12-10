@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chord_progression_title">Chord progression</string>
+    <string name="chord_progression_back">Back</string>
+    <string name="chord_progression_play">Play original track</string>
+    <string name="chord_progression_pause">Pause</string>
+    <string name="chord_progression_unavailable">Chord analysis is available for local audio files.</string>
+    <string name="chord_progression_analyzing">Analyzing chords…</string>
+    <string name="chord_progression_failed">Couldn’t analyze this track.</string>
+    <string name="chord_progression_audio_too_long">This track is too long to analyze on this device.</string>
+    <string name="chord_progression_retry">Retry</string>
+    <string name="chord_progression_stems">Analyzed with accompaniment</string>
+    <string name="chord_progression_mix">Analyzed from original track</string>
+    <string name="chord_progression_minor_key">Estimated %1$s minor</string>
+    <string name="chord_progression_major_key">Estimated %1$s major</string>
+    <string name="chord_progression_transpose_down">Transpose down one semitone</string>
+    <string name="chord_progression_transpose_up">Transpose up one semitone</string>
+    <string name="chord_progression_transpose">%1$s semitones</string>
+    <string name="chord_progression_original_key">Original key</string>
+    <string name="chord_progression_other_song">Play this track to follow its chords.</string>
+    <string name="chord_progression_save_failed">Couldn’t save the correction. Edit and try again.</string>
+    <string name="chord_progression_no_chord">No chord</string>
+    <string name="chord_progression_uncertain">Uncertain</string>
+    <string name="chord_progression_edit_at">Correct chord at %1$s</string>
+    <string name="chord_progression_edit">Correct chord</string>
+    <string name="chord_progression_chord_name">Chord symbol</string>
+    <string name="chord_progression_chord_example">For example, B♭maj7, F#m/E or N.C.</string>
+    <string name="chord_progression_start">Start time (seconds)</string>
+    <string name="chord_progression_start_range">%1$s–%2$s s</string>
+    <string name="chord_progression_save">Save</string>
+    <string name="chord_progression_cancel">Cancel</string>
+</resources>

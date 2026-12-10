@@ -104,6 +104,7 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Piano
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material3.CircularProgressIndicator
@@ -200,6 +201,7 @@ fun FullPlayerContent(
     onOpenAiSettings: () -> Unit = {},
     onOpenRhythmGame: () -> Unit,
     onOpenKaraoke: (Song) -> Unit,
+    onOpenChordProgression: (Song) -> Unit,
     onSongTitleClick: () -> Unit,
     onQueueDragStart: () -> Unit,
     onQueueDrag: (Float) -> Unit,
@@ -882,6 +884,16 @@ fun FullPlayerContent(
                                     expanded = showPlayerOverflowMenu,
                                     onDismissRequest = { showPlayerOverflowMenu = false }
                                 ) {
+                                    currentSong?.takeIf(playerViewModel.stemSeparation::supports)?.let { chordSong ->
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.chord_progression_title)) },
+                                            leadingIcon = { Icon(Icons.Rounded.MusicNote, contentDescription = null) },
+                                            onClick = {
+                                                showPlayerOverflowMenu = false
+                                                onOpenChordProgression(chordSong)
+                                            },
+                                        )
+                                    }
                                     DropdownMenuItem(
                                         text = { Text(stringResource(R.string.audio_bookmarks_cd_add)) },
                                         leadingIcon = {
