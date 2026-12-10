@@ -36,7 +36,7 @@ internal suspend fun downloadGameModelArchive(client: OkHttpClient, archive: Fil
                 val length = body.contentLength()
                 if (length >= 0L && length != GAME_MODEL_ZIP_BYTES) throw IOException("Unexpected GAME archive length")
                 archive.outputStream().buffered().use { output ->
-                    copyVerifiedGameArchive(
+                    copyVerifiedScoreModel(
                         body.byteStream(), output, GAME_MODEL_ZIP_BYTES, GAME_MODEL_ZIP_SHA256,
                         checkCancellation = { ensureActive() },
                         onProgress = onProgress,
@@ -51,7 +51,7 @@ internal suspend fun downloadGameModelArchive(client: OkHttpClient, archive: Fil
         }
     }
 
-internal fun copyVerifiedGameArchive(
+internal fun copyVerifiedScoreModel(
     input: InputStream,
     output: OutputStream,
     expectedBytes: Long,
@@ -68,7 +68,7 @@ internal fun copyVerifiedGameArchive(
         val count = input.read(buffer)
         if (count < 0) break
         written += count
-        if (written > expectedBytes) throw IOException("Oversized GAME archive")
+        if (written > expectedBytes) throw IOException("Oversized score model download")
         output.write(buffer, 0, count)
         digest.update(buffer, 0, count)
         val percent = (written * 100 / expectedBytes).toInt()
@@ -79,7 +79,7 @@ internal fun copyVerifiedGameArchive(
     }
     checkCancellation()
     if (written != expectedBytes || digest.digest().stemHex() != expectedDigest) {
-        throw IOException("Incomplete or invalid GAME archive")
+        throw IOException("Incomplete or invalid score model download")
     }
     onProgress(1f)
 }

@@ -3,6 +3,7 @@ package com.pisces312.piscesplayer.presentation.score
 import android.graphics.Paint
 import android.graphics.Rect
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -116,7 +117,14 @@ internal fun MelodyScorePreview(
                         Text(label, style = MaterialTheme.typography.labelLarge)
                         Text(formatMelodyTime(measure.startMs), style = MaterialTheme.typography.labelMedium)
                     }
-                    MelodyStaff(measure, score.beatsPerBar, score.key, score.clef)
+                    val scroll = rememberScrollState()
+                    MelodyStaff(measure, score.beatsPerBar, score.key, score.clef, scroll)
+                    if (score.originalAudio) {
+                        val lower = remember(measure) {
+                            measure.copy(events = measure.bassEvents, bassEvents = measure.events, harmonies = emptyList())
+                        }
+                        MelodyStaff(lower, score.beatsPerBar, score.key, MelodyClef.BASS, scroll)
+                    }
                 }
             }
         }
@@ -130,17 +138,26 @@ private val bassFlatPositions = listOf(2, 5, 1, 4, 0, 3, 6)
 private val sharpSteps = "FCGDAEB"
 private val flatSteps = "BEADGCF"
 
-private data class StaffNote(val event: MelodyEvent, val position: Int?, val accidental: String?)
+private data class StaffNote(
+    val event: MelodyEvent,
+    val position: Int?,
+    val accidental: String?,
+    val chord: List<StaffNote> = emptyList(),
+) {
+    fun pitches(): List<StaffNote> = listOf(this) + chord
+}
 private data class StaffAnchor(val tick: Int, val advanceDp: Int)
 private data class BeamStem(val tipY: Float, val down: Boolean)
 
 @Composable
-private fun MelodyStaff(measure: MelodyMeasure, beatsPerBar: Int, key: ChordKey?, clef: MelodyClef) {
+private fun MelodyStaff(
+    measure: MelodyMeasure, beatsPerBar: Int, key: ChordKey?, clef: MelodyClef, scroll: ScrollState,
+) {
     val foreground = androidx.compose.material3.LocalContentColor.current
     val fifths = key?.let(::melodyFifths) ?: 0
     val notes = remember(measure, key, clef) {
         val accidentals = mutableMapOf<Int, Int>()
-        measure.events.map { event ->
+        fun staffNote(event: MelodyEvent): StaffNote =
             if (event.pitch == null) StaffNote(event, null, null) else {
                 val pitch = melodyPitch(event.pitch, key)
                 val position = pitch.octave * 7 + "CDEFGAB".indexOf(pitch.step) - clef.staffBottom
@@ -154,6 +171,10 @@ private fun MelodyStaff(measure: MelodyMeasure, beatsPerBar: Int, key: ChordKey?
                 if (!event.tieStop) accidentals[position] = pitch.alter
                 StaffNote(event, position, accidental)
             }
+        measure.events.map { event ->
+            staffNote(event).copy(chord = event.chord.map { tone ->
+                staffNote(event.copy(pitch = tone.pitch, tieStart = tone.tieStart, tieStop = tone.tieStop))
+            })
         }
     }
     val beamGroups = remember(notes) {
@@ -170,14 +191,18 @@ private fun MelodyStaff(measure: MelodyMeasure, beatsPerBar: Int, key: ChordKey?
     }
     val harmonies = measure.harmonies.associate { it.tick to it.symbol.displayName }
     val anchors = remember(measure) {
-        val ticks = (listOf(0, measure.ticks) + measure.events.map { it.tick } + harmonies.keys).distinct().sorted()
+        val ticks = (listOf(0, measure.ticks) + (measure.events + measure.bassEvents).map { it.tick } + harmonies.keys)
+            .distinct().sorted()
+        val chordTicks = (measure.events + measure.bassEvents).filter { it.chord.isNotEmpty() }.map { it.tick }.toSet()
         ticks.dropLast(1).map { tick ->
             val chord = harmonies[tick]
-            StaffAnchor(tick, maxOf(17, (chord?.length ?: 0) * 8 + 5))
+            val spacing = if (tick in chordTicks) 27 else 17
+            StaffAnchor(tick, maxOf(spacing, (chord?.length ?: 0) * 8 + 5))
         }
     }
-    val topPosition = maxOf(10, notes.maxOfOrNull { it.position ?: 4 } ?: 4)
-    val bottomPosition = minOf(-2, notes.minOfOrNull { it.position ?: 4 } ?: 4)
+    val pitchPositions = remember(notes) { notes.flatMap { it.pitches().mapNotNull(StaffNote::position) } }
+    val topPosition = maxOf(10, pitchPositions.maxOrNull() ?: 4)
+    val bottomPosition = minOf(-2, pitchPositions.minOrNull() ?: 4)
     val chordHeight = if (harmonies.isEmpty()) 0 else 18
     val staffHeight = (topPosition - bottomPosition) * 4 + chordHeight + 66
     val signatureWidth = 8 * abs(fifths)
@@ -187,7 +212,7 @@ private fun MelodyStaff(measure: MelodyMeasure, beatsPerBar: Int, key: ChordKey?
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val width = maxOf(maxWidth, requiredWidth.dp)
         Canvas(
-            Modifier.horizontalScroll(rememberScrollState()).width(width).height(staffHeight.dp)
+            Modifier.horizontalScroll(scroll).width(width).height(staffHeight.dp)
                 .semantics { if (chordDescription.isNotEmpty()) contentDescription = chordDescription },
         ) {
             val gap = 8.dp.toPx()
@@ -259,24 +284,38 @@ private fun MelodyStaff(measure: MelodyMeasure, beatsPerBar: Int, key: ChordKey?
                 if (position == null) {
                     drawRest(note.event.type, x, bottom, gap, foreground)
                 } else {
-                    for (ledger in if (position < 0) (-2 downTo position step 2) else (10..position step 2)) {
-                        val lineY = bottom - ledger * gap / 2
-                        drawLine(foreground, Offset(x - gap, lineY), Offset(x + gap, lineY), 1.dp.toPx())
-                    }
-                    note.accidental?.let {
-                        canvas.drawText(it, x - gap * 1.3f, y + 4.dp.toPx(), symbolPaint)
-                    }
+                    val sounding = note.pitches()
                     val stem = beamStems[note.event.tick]
-                    val stemDown = stem?.down ?: (position >= 4)
-                    drawStaffNote(note.event.type, stemDown, x, y, gap, foreground, stem?.tipY)
-                    if (note.event.tieStart) {
-                        val next = notes.getOrNull(index + 1)
-                        val same = next?.takeIf { it.event.tieStop && it.position == position }
-                        val to = same?.let { positions[it.event.tick] } ?: staffEnd
-                        drawTie(x + gap * 0.42f, to - gap * 0.42f, y, stemDown, gap, foreground)
-                    }
-                    if (note.event.tieStop && notes.getOrNull(index - 1)?.event?.tieStart != true) {
-                        drawTie((45 + signatureWidth).dp.toPx(), x - gap * 0.32f, y, stemDown, gap, foreground)
+                    val stemDown = stem?.down ?: (sounding.mapNotNull(StaffNote::position).average() >= 4)
+                    val outerY = bottom - (sounding.last().position ?: position) * gap / 2
+                    val previous = notes.getOrNull(index - 1)?.pitches().orEmpty()
+                    val next = notes.getOrNull(index + 1)?.pitches().orEmpty()
+                    var displaced = false
+                    for ((toneIndex, tone) in sounding.withIndex()) {
+                        val pitchPosition = requireNotNull(tone.position)
+                        val toneY = bottom - pitchPosition * gap / 2
+                        val preceding = sounding.getOrNull(toneIndex - 1)?.position
+                        displaced = !displaced && preceding != null && pitchPosition - preceding <= 1
+                        val headX = x + if (displaced) (if (stemDown) -1 else 1) * gap * 1.15f else 0f
+                        for (ledger in if (pitchPosition < 0) (-2 downTo pitchPosition step 2) else (10..pitchPosition step 2)) {
+                            val lineY = bottom - ledger * gap / 2
+                            drawLine(foreground, Offset(headX - gap, lineY), Offset(headX + gap, lineY), 1.dp.toPx())
+                        }
+                        tone.accidental?.let {
+                            canvas.drawText(it, x - gap * (1.3f + toneIndex % 2), toneY + 4.dp.toPx(), symbolPaint)
+                        }
+                        drawStaffNote(
+                            tone.event.type, stemDown, headX, toneY, gap, foreground, stem?.tipY,
+                            headOnly = toneIndex > 0, chordEdgeY = outerY,
+                        )
+                        if (tone.event.tieStart) {
+                            val same = next.firstOrNull { it.event.tieStop && it.event.pitch == tone.event.pitch }
+                            val to = same?.let { positions[it.event.tick] } ?: staffEnd
+                            drawTie(headX + gap * 0.42f, to - gap * 0.42f, toneY, stemDown, gap, foreground)
+                        }
+                        if (tone.event.tieStop && previous.none { it.event.tieStart && it.event.pitch == tone.event.pitch }) {
+                            drawTie((45 + signatureWidth).dp.toPx(), headX - gap * 0.32f, toneY, stemDown, gap, foreground)
+                        }
                     }
                 }
                 repeat(note.event.dots) { dot ->
@@ -355,8 +394,9 @@ private fun DrawScope.drawBeams(
     gap: Float,
     color: Color,
 ): List<BeamStem> {
-    val pitchPositions = group.map { requireNotNull(it.position) }
-    val down = pitchPositions.average() >= 4
+    val notePositions = group.map { note -> note.pitches().mapNotNull(StaffNote::position) }
+    val down = notePositions.flatten().average() >= 4
+    val pitchPositions = notePositions.map { if (down) it.first() else it.last() }
     val direction = if (down) 1 else -1
     val xs = group.map { positions.getValue(it.event.tick) - direction * gap * 0.595f }
     val ys = pitchPositions.map { bottom - it * gap / 2 }
@@ -383,6 +423,7 @@ private fun DrawScope.drawBeams(
 
 private fun DrawScope.drawStaffNote(
     type: String, stemDown: Boolean, x: Float, y: Float, gap: Float, color: Color, beamTipY: Float?,
+    headOnly: Boolean = false, chordEdgeY: Float = y,
 ) {
     val whole = type == "whole"
     val half = type == "half"
@@ -393,11 +434,11 @@ private fun DrawScope.drawStaffNote(
         if (whole || half) drawOval(color, origin, headSize, style = Stroke(width = 1.35.dp.toPx()))
         else drawOval(color, origin, headSize)
     }
-    if (whole) return
+    if (whole || headOnly) return
     val direction = if (stemDown) 1 else -1
     val stemX = x - direction * headWidth * 0.85f
-    val tip = beamTipY ?: (y + direction * gap * 3.15f)
-    drawLine(color, Offset(stemX, y), Offset(stemX, tip), 1.25.dp.toPx())
+    val tip = beamTipY ?: ((if (stemDown) y else chordEdgeY) + direction * gap * 3.15f)
+    drawLine(color, Offset(stemX, if (stemDown) chordEdgeY else y), Offset(stemX, tip), 1.25.dp.toPx())
     if (beamTipY != null) return
     repeat(flagCount(type)) { index ->
         val top = tip - direction * gap * 0.75f * index

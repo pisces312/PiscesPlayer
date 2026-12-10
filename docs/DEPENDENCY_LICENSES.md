@@ -42,6 +42,7 @@ python tools/karaoke-mp3/build.py /path/to/android-sdk/ndk/29.0.14206865
 | AndroidX architecture/data | Lifecycle, Navigation, Paging, Room, Hilt integration, Benchmark/profile modules | Apache-2.0, AndroidX source |
 | Media playback | AndroidX Media3 ExoPlayer/session/UI/MIDI/Transformer, Jellyfin FFmpeg decoder | Apache-2.0 for AndroidX; Jellyfin FFmpeg decoder GPL-3.0 |
 | Local melody inference | ONNX Runtime Android | MIT. GAME model files are downloaded from the upstream release on request or imported from a local folder. The APK contains no GAME weights. |
+| Local polyphonic transcription | [Spotify Basic Pitch ICASSP 2022](https://github.com/spotify/basic-pitch/tree/v0.4.0) | Apache-2.0. The official v0.4.0 ONNX file is downloaded on request or imported. The APK contains no Basic Pitch weights. |
 | Dependency injection | Dagger/Hilt and compilers | Apache-2.0 |
 | Kotlin/KSP/serialization | Kotlin stdlib/test, coroutines, serialization, immutable collections, KSP | Apache-2.0 |
 | Networking | Retrofit, Gson converter, OkHttp, logging interceptor, Gson | Apache-2.0 |

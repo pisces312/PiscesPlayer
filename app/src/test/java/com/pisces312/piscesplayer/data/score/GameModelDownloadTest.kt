@@ -17,7 +17,7 @@ class GameModelDownloadTest {
     fun verifiesExactArchiveAndReportsCompletedProgress() {
         val saved = ByteArrayOutputStream()
         val progress = mutableListOf<Float>()
-        copyVerifiedGameArchive(ByteArrayInputStream(letters), saved, 3, lettersHash, {}, progress::add)
+        copyVerifiedScoreModel(ByteArrayInputStream(letters), saved, 3, lettersHash, {}, progress::add)
         assertArrayEquals(letters, saved.toByteArray())
         assertEquals(1f, progress.last())
     }
@@ -27,7 +27,7 @@ class GameModelDownloadTest {
         for (data in listOf("ab", "abcd", "abd")) {
             val saved = ByteArrayOutputStream()
             assertThrows(IOException::class.java) {
-                copyVerifiedGameArchive(ByteArrayInputStream(data.encodeToByteArray()), saved, 3, lettersHash, {}, {})
+                copyVerifiedScoreModel(ByteArrayInputStream(data.encodeToByteArray()), saved, 3, lettersHash, {}, {})
             }
             check(saved.size() <= 3)
         }
@@ -37,7 +37,7 @@ class GameModelDownloadTest {
     fun propagatesCancellationBeforeWriting() {
         val saved = ByteArrayOutputStream()
         assertThrows(CancellationException::class.java) {
-            copyVerifiedGameArchive(ByteArrayInputStream(letters), saved, 3, lettersHash, {
+            copyVerifiedScoreModel(ByteArrayInputStream(letters), saved, 3, lettersHash, {
                 throw CancellationException()
             }, {})
         }

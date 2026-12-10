@@ -36,14 +36,25 @@ internal fun writeMelodyMusicXml(title: String, score: MelodyScore, output: Writ
     output.append("</miscellaneous-field>\n")
     output.append("<miscellaneous-field name=\"piscesplayer-source-notes-ms\">")
     for (measure in score.measures) {
-        for (note in measure.events) {
-            if (note.pitch != null && !note.tieStop) {
-                output.append("${measure.number}:${note.tick}=${note.originalStartMs}-${note.originalEndMs} ")
+        fun appendNote(tick: Int, pitch: Int, from: Long?, to: Long?, staff: Int) {
+            output.append("${measure.number}:$tick")
+            if (score.originalAudio) output.append(":$staff:$pitch")
+            output.append("=$from-$to ")
+        }
+        for ((staff, events) in listOf(measure.events, measure.bassEvents).withIndex()) {
+            for (note in events) {
+                if (note.pitch != null && !note.tieStop) {
+                    appendNote(note.tick, note.pitch, note.originalStartMs, note.originalEndMs, staff + 1)
+                }
+                for (tone in note.chord) {
+                    if (!tone.tieStop) appendNote(note.tick, tone.pitch, tone.originalStartMs, tone.originalEndMs, staff + 1)
+                }
             }
         }
     }
     output.append("</miscellaneous-field>\n</miscellaneous></identification>\n")
-    output.append("<part-list><score-part id=\"P1\"><part-name>Melody</part-name></score-part></part-list>\n")
+    val partName = if (score.originalAudio) "Original audio" else "Melody"
+    output.append("<part-list><score-part id=\"P1\"><part-name>$partName</part-name></score-part></part-list>\n")
     output.append("<part id=\"P1\">\n")
     var previousTempo: Double? = null
     for ((index, measure) in score.measures.withIndex()) {
@@ -62,22 +73,35 @@ internal fun writeMelodyMusicXml(title: String, score: MelodyScore, output: Writ
         }
         if (tempoCursor > 0) output.moveCursor("backup", tempoCursor)
         measure.harmonies.forEach { output.harmony(it, score.key) }
-        val wholeMeasureRest = !measure.implicit && measure.events.all { it.pitch == null }
-        if (wholeMeasureRest) {
-            output.append("<note><rest measure=\"yes\"/><duration>${measure.ticks}</duration><voice>1</voice></note>\n")
-        } else {
-            var tupletTicks = 0
-            for (event in measure.events) {
-                val startsTuplet = event.triplet && tupletTicks == 0
-                if (event.triplet) tupletTicks += event.ticks
-                val endsTuplet = event.triplet && tupletTicks == MELODY_TICKS_PER_BEAT
-                if (endsTuplet) tupletTicks = 0
-                output.note(event, score.key, startsTuplet, endsTuplet)
-            }
+        output.staff(measure, measure.events, score.key, if (score.originalAudio) 1 else null)
+        if (score.originalAudio) {
+            output.moveCursor("backup", measure.ticks)
+            output.staff(measure, measure.bassEvents, score.key, 2)
         }
         output.append("</measure>\n")
     }
     output.append("</part>\n</score-partwise>\n")
+}
+
+private fun Writer.staff(measure: MelodyMeasure, events: List<MelodyEvent>, key: ChordKey?, staff: Int?) {
+    if (!measure.implicit && events.all { it.pitch == null }) {
+        append("<note><rest measure=\"yes\"/><duration>${measure.ticks}</duration><voice>${staff ?: 1}</voice>")
+        staff?.let { append("<staff>$it</staff>") }
+        append("</note>\n")
+        return
+    }
+    var tupletTicks = 0
+    for (event in events) {
+        val startsTuplet = event.triplet && tupletTicks == 0
+        if (event.triplet) tupletTicks += event.ticks
+        val endsTuplet = event.triplet && tupletTicks == MELODY_TICKS_PER_BEAT
+        if (endsTuplet) tupletTicks = 0
+        note(event, key, startsTuplet, endsTuplet, staff)
+        for (tone in event.chord) {
+            note(event.copy(pitch = tone.pitch, tieStart = tone.tieStart, tieStop = tone.tieStop,
+                beams = emptyList(), chord = emptyList()), key, false, false, staff, chordTone = true)
+        }
+    }
 }
 
 private fun Writer.attributes(score: MelodyScore) {
@@ -86,7 +110,13 @@ private fun Writer.attributes(score: MelodyScore) {
         append("<key><fifths>${melodyFifths(key)}</fifths><mode>${if (key.minor) "minor" else "major"}</mode></key>")
     }
     append("<time><beats>${score.beatsPerBar}</beats><beat-type>4</beat-type></time>")
-    append("<clef><sign>${score.clef.sign}</sign><line>${score.clef.line}</line></clef></attributes>\n")
+    if (score.originalAudio) {
+        append("<staves>2</staves><clef number=\"1\"><sign>G</sign><line>2</line></clef>")
+        append("<clef number=\"2\"><sign>F</sign><line>4</line></clef>")
+    } else {
+        append("<clef><sign>${score.clef.sign}</sign><line>${score.clef.line}</line></clef>")
+    }
+    append("</attributes>\n")
 }
 
 private fun Writer.moveCursor(element: String, ticks: Int) {
@@ -101,8 +131,12 @@ private fun Writer.tempo(bpm: Double, visible: Boolean) {
     append("<sound tempo=\"$tempo\"/></direction>\n")
 }
 
-private fun Writer.note(event: MelodyEvent, key: ChordKey?, startsTuplet: Boolean, endsTuplet: Boolean) {
+private fun Writer.note(
+    event: MelodyEvent, key: ChordKey?, startsTuplet: Boolean, endsTuplet: Boolean,
+    staff: Int?, chordTone: Boolean = false,
+) {
     append("<note>")
+    if (chordTone) append("<chord/>")
     val midi = event.pitch
     if (midi == null) {
         append("<rest/>")
@@ -115,12 +149,13 @@ private fun Writer.note(event: MelodyEvent, key: ChordKey?, startsTuplet: Boolea
     append("<duration>${event.ticks}</duration>")
     if (event.tieStop) append("<tie type=\"stop\"/>")
     if (event.tieStart) append("<tie type=\"start\"/>")
-    append("<voice>1</voice><type>${event.type}</type>")
+    append("<voice>${staff ?: 1}</voice><type>${event.type}</type>")
     repeat(event.dots) { append("<dot/>") }
     if (event.triplet) {
         append("<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes>")
         append("<normal-type>eighth</normal-type></time-modification>")
     }
+    staff?.let { append("<staff>$it</staff>") }
     event.beams.forEachIndexed { index, beam ->
         append("<beam number=\"${index + 1}\">${beam.xml}</beam>")
     }

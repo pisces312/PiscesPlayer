@@ -34,4 +34,22 @@
     <string name="melody_score_measure">Bar %1$d</string>
     <string name="melody_score_pickup">Pickup</string>
     <string name="melody_score_play_measure">Play original track from this bar</string>
+    <string name="original_score_title">Original audio score</string>
+    <string name="original_score_unavailable">Original audio scores are available for local audio files.</string>
+    <string name="original_score_inference">Transcribing pitches in the original audio…</string>
+    <string name="original_score_draft">Review this draft against the recording. The two staves group pitches by range. Check note lengths and dense passages in MusicXML.</string>
+    <string name="original_score_no_notes">No pitched notes were detected.</string>
+    <string name="original_score_needs_model">Download the Basic Pitch model (230 KB) to transcribe on this device, or import the official nmp.onnx file.</string>
+    <string name="original_score_select_model">Select ONNX model file</string>
+    <string name="original_score_downloading">Downloading and checking the Basic Pitch model…</string>
+    <string name="original_score_importing">Checking the Basic Pitch model…</string>
+    <string name="original_score_model_failed">Couldn’t import the model. Select the official Basic Pitch v0.4.0 nmp.onnx file.</string>
+    <string name="original_score_model_download_failed">Couldn’t download or install the Basic Pitch model. Try again or import the model file.</string>
+    <string name="original_score_model_link">Open Basic Pitch model page</string>
+    <string name="original_score_model_link_failed">Couldn’t open the Basic Pitch model page.</string>
+    <string name="original_score_failed">Couldn’t transcribe the original audio. Check that the file is readable and try again.</string>
+    <string name="original_score_grid_offset">Beat grid offset</string>
+    <string name="original_score_grid_offset_value">%1$+d ms</string>
+    <string name="original_score_grid_earlier">Move the beat grid 25 milliseconds earlier</string>
+    <string name="original_score_grid_later">Move the beat grid 25 milliseconds later</string>
 </resources>

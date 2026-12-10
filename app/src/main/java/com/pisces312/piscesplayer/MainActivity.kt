@@ -763,7 +763,8 @@ class MainActivity : ComponentActivity() {
         val navBackStackEntry by navController.currentBackStackEntryAsState()
         val currentRoute = navBackStackEntry?.destination?.route
         val suppressPlayerSheet = currentRoute == Screen.KaraokeStage.route ||
-            currentRoute == Screen.ChordProgression.route || currentRoute == Screen.MelodyScore.route
+            currentRoute == Screen.ChordProgression.route || currentRoute == Screen.MelodyScore.route ||
+            currentRoute == Screen.OriginalAudioScore.route
         var isSearchBarActive by remember { mutableStateOf(false) }
         val windowSizeClass = currentWindowAdaptiveInfo().windowSizeClass
         val useNavigationRail =
@@ -807,6 +808,7 @@ class MainActivity : ComponentActivity() {
                 Screen.KaraokeStage.route,
                 Screen.ChordProgression.route,
                 Screen.MelodyScore.route,
+                Screen.OriginalAudioScore.route,
                 Screen.Updates.route,
                 Screen.ClassicalBrowse.route,
                 Screen.ClassicalComposer.route,
@@ -1091,6 +1093,7 @@ class MainActivity : ComponentActivity() {
                                 Screen.KaraokeStage.route,
                                 Screen.ChordProgression.route,
                                 Screen.MelodyScore.route,
+                                Screen.OriginalAudioScore.route,
                                 Screen.MusicQuiz.route,
                                 // 入梦 is its own mixer: starting it stops music, so a mini
                                 // player there would be a dead control.

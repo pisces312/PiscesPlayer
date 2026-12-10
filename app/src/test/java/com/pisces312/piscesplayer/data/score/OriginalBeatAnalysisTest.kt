@@ -18,6 +18,15 @@ class OriginalBeatAnalysisTest {
     }
 
     @Test
+    fun overlappingWindowsPreserveTheEarlierBeatPhase() {
+        val subdivisions = (0L..2_750L step 250).toList()
+        val offbeatAccents = subdivisions.map { if (it % 500L == 250L) 1.0 else 0.0 }
+        assertEquals(1, chooseQuarterPhase(subdivisions, offbeatAccents, anchorMs = null, quarterPeriod = 500.0))
+        assertEquals(0, chooseQuarterPhase(subdivisions, offbeatAccents, anchorMs = 1_010L, quarterPeriod = 500.0))
+        assertEquals(1, chooseQuarterPhase(subdivisions, offbeatAccents, anchorMs = 1_125L, quarterPeriod = 500.0))
+    }
+
+    @Test
     fun `bar accent phase can distinguish triple and quadruple meter`() {
         val triple = List(60) { if (it % 3 == 1) 1.0 else 0.1 }
         val quadruple = List(60) { if (it % 4 == 2) 1.0 else 0.1 }

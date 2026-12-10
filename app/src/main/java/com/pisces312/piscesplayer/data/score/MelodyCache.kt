@@ -10,18 +10,23 @@ import org.json.JSONObject
 
 private const val CACHE_VERSION = 1
 
-internal class MelodyCache(private val root: File) {
-    fun load(source: StemSource, generation: String, durationMs: Long): MelodyInput? = runCatching {
+internal class MelodyCache(
+    private val root: File,
+    private val modelId: String = GAME_MODEL_ID,
+    private val originalAudio: Boolean = false,
+) {
+    fun load(source: StemSource, generation: String, expectedDurationMs: Long? = null): MelodyInput? = runCatching {
         val payload = JSONObject(File(root, source.key + ".json").readText())
         if (payload.getInt("version") != CACHE_VERSION ||
-            payload.getString("model") != GAME_MODEL_ID ||
+            payload.getString("model") != modelId ||
             payload.getString("uri") != source.uri ||
             payload.getLong("size") != source.size ||
             payload.getLong("modified") != source.modified ||
-            payload.getString("generation") != generation ||
-            payload.getLong("duration") != durationMs
+            payload.getString("generation") != generation
         ) return null
 
+        val durationMs = payload.getLong("duration")
+        if (durationMs < 1 || expectedDurationMs != null && durationMs != expectedDurationMs) return null
         val encodedBeats = payload.getJSONArray("beats")
         val beats = List(encodedBeats.length()) { encodedBeats.getLong(it) }
         val downbeat = payload.getInt("downbeat")
@@ -37,14 +42,20 @@ internal class MelodyCache(private val root: File) {
                 require(it.start >= 0 && it.end > it.start && it.end <= (durationMs + 1) / 1_000.0 && it.pitch in 0..127)
             }
         }
-        require(notes.zipWithNext().all { (a, b) -> a.end <= b.start })
-        MelodyInput(durationMs, beats, downbeat, meter, notes, chords = null)
+        if (originalAudio) {
+            require(notes.groupBy(GameNote::pitch).values.all { events ->
+                events.zipWithNext().all { (a, b) -> a.end <= b.start }
+            })
+        } else {
+            require(notes.zipWithNext().all { (a, b) -> a.end <= b.start })
+        }
+        MelodyInput(durationMs, beats, downbeat, meter, notes, chords = null, originalAudio = originalAudio)
     }.getOrNull()
 
     fun save(source: StemSource, generation: String, result: MelodyInput) {
         val payload = JSONObject()
             .put("version", CACHE_VERSION)
-            .put("model", GAME_MODEL_ID)
+            .put("model", modelId)
             .put("uri", source.uri)
             .put("size", source.size)
             .put("modified", source.modified)

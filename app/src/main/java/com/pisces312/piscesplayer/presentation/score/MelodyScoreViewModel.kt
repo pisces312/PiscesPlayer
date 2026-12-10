@@ -2,6 +2,7 @@ package com.pisces312.piscesplayer.presentation.score
 
 import android.content.Context
 import android.net.Uri
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pisces312.piscesplayer.R
@@ -13,6 +14,7 @@ import com.pisces312.piscesplayer.data.score.MelodyRepository
 import com.pisces312.piscesplayer.data.score.MelodyScore
 import com.pisces312.piscesplayer.data.score.MelodyStage
 import com.pisces312.piscesplayer.data.score.MelodyStemsMissing
+import com.pisces312.piscesplayer.data.score.OriginalAudioScoreRepository
 import com.pisces312.piscesplayer.data.score.buildMelodyScore
 import com.pisces312.piscesplayer.data.score.writeMelodyMusicXml
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -43,6 +45,7 @@ internal sealed interface MelodyScoreState {
         val input: MelodyInput,
         val score: MelodyScore,
         val downbeatIndex: Int,
+        val beatOffsetMs: Int = 0,
         val updating: Boolean = false,
     ) : MelodyScoreState
 }
@@ -51,7 +54,10 @@ internal sealed interface MelodyScoreState {
 internal class MelodyScoreViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val repository: MelodyRepository,
+    private val originalRepository: OriginalAudioScoreRepository,
+    savedState: SavedStateHandle,
 ) : ViewModel() {
+    val originalAudio: Boolean = savedState["originalAudio"] ?: false
     private val mutableState = MutableStateFlow<MelodyScoreState>(MelodyScoreState.Preparing)
     val state = mutableState.asStateFlow()
     private val mutableExporting = MutableStateFlow(false)
@@ -59,8 +65,8 @@ internal class MelodyScoreViewModel @Inject constructor(
     private var work: Job? = null
     private var latestSource: Triple<String, Long, String>? = null
 
-    fun loadIfNew(song: Song, vocalsPath: String) {
-        val source = Triple(song.contentUriString, song.dateModified, vocalsPath)
+    fun loadIfNew(song: Song, vocalsPath: String?) {
+        val source = Triple(song.contentUriString, song.dateModified, vocalsPath.orEmpty())
         if (latestSource == source || work?.isCompleted == false) return
         latestSource = source
         load(song)
@@ -71,20 +77,27 @@ internal class MelodyScoreViewModel @Inject constructor(
     }
 
     fun installModel(song: Song, folder: Uri) {
-        runTask(R.string.melody_score_importing, MelodyScoreState.ModelImportFailed) {
-            repository.installModel(folder) { updateProgress(R.string.melody_score_importing, it) }
+        val label = if (originalAudio) R.string.original_score_importing else R.string.melody_score_importing
+        runTask(label, MelodyScoreState.ModelImportFailed) {
+            if (originalAudio) originalRepository.installModel(folder) { updateProgress(label, it) }
+            else repository.installModel(folder) { updateProgress(label, it) }
             analyze(song)
         }
     }
 
     fun downloadModel(song: Song) {
+        val label = if (originalAudio) R.string.original_score_downloading else R.string.melody_score_downloading_model
         runTask(
-            R.string.melody_score_downloading_model,
+            label,
             MelodyScoreState.ModelDownloadFailed,
-            onCancelled = { if (repository.hasModel()) MelodyScoreState.Cancelled else MelodyScoreState.NeedsModel },
+            onCancelled = {
+                val installed = if (originalAudio) originalRepository.hasModel() else repository.hasModel()
+                if (installed) MelodyScoreState.Cancelled else MelodyScoreState.NeedsModel
+            },
         ) {
-            repository.downloadModel(
-                onDownload = { updateProgress(R.string.melody_score_downloading_model, it) },
+            if (originalAudio) originalRepository.downloadModel { updateProgress(label, it) }
+            else repository.downloadModel(
+                onDownload = { updateProgress(label, it) },
                 onInstall = { updateProgress(R.string.melody_score_importing, it) },
             )
             analyze(song)
@@ -93,13 +106,14 @@ internal class MelodyScoreViewModel @Inject constructor(
 
     private suspend fun analyze(song: Song) {
         try {
-            val input = repository.load(song) { stage, progress ->
+            val onProgress = { stage: MelodyStage, progress: Float? ->
                 val label = when (stage) {
                     MelodyStage.BEATS -> R.string.melody_score_beats
-                    MelodyStage.INFERENCE -> R.string.melody_score_inference
+                    MelodyStage.INFERENCE -> if (originalAudio) R.string.original_score_inference else R.string.melody_score_inference
                 }
                 updateProgress(label, progress)
             }
+            val input = if (originalAudio) originalRepository.load(song, onProgress) else repository.load(song, onProgress)
             val score = withContext(Dispatchers.Default) { buildMelodyScore(input) }
             mutableState.value = MelodyScoreState.Ready(input, score, input.downbeatIndex)
         } catch (_: MelodyModelMissing) {
@@ -150,14 +164,18 @@ internal class MelodyScoreViewModel @Inject constructor(
         work?.cancel()
     }
 
-    fun changeGrid(beatsPerBar: Int, downbeatIndex: Int) {
+    fun changeGrid(beatsPerBar: Int, downbeatIndex: Int, beatOffsetMs: Int) {
         val ready = mutableState.value as? MelodyScoreState.Ready ?: return
-        if (ready.updating || (ready.score.beatsPerBar == beatsPerBar && ready.downbeatIndex == downbeatIndex)) return
+        if (ready.updating || (ready.score.beatsPerBar == beatsPerBar &&
+                ready.downbeatIndex == downbeatIndex && ready.beatOffsetMs == beatOffsetMs)
+        ) return
         mutableState.value = ready.copy(updating = true)
         viewModelScope.launch {
             val next = try {
-                val score = withContext(Dispatchers.Default) { buildMelodyScore(ready.input, beatsPerBar, downbeatIndex) }
-                ready.copy(score = score, downbeatIndex = downbeatIndex)
+                val score = withContext(Dispatchers.Default) {
+                    buildMelodyScore(ready.input, beatsPerBar, downbeatIndex, beatOffsetMs)
+                }
+                ready.copy(score = score, downbeatIndex = downbeatIndex, beatOffsetMs = beatOffsetMs)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
