@@ -108,8 +108,11 @@ internal fun ChordProgressionScreen(
                 actions = {
                     val playing = current != null && playback.isPlaying
                     IconButton(
-                        enabled = current != null,
-                        onClick = { playerViewModel.toggleChordPlayback(songId) },
+                        enabled = canAnalyze,
+                        onClick = {
+                            if (current != null) playerViewModel.toggleChordPlayback(songId)
+                            else if (song != null) playerViewModel.playSongAtPosition(song, 0L, expandPlayer = false)
+                        },
                     ) {
                         Icon(
                             if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,

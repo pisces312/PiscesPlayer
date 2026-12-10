@@ -2045,7 +2045,7 @@ class PlayerViewModel @Inject constructor(
         showAndPlaySong(song, listOf(song), "Library")
     }
 
-    fun playSongAtPosition(song: Song, startPositionMs: Long) {
+    fun playSongAtPosition(song: Song, startPositionMs: Long, expandPlayer: Boolean = true) {
         viewModelScope.launch {
             val controller = mediaController ?: return@launch
             val bookmarkStartPositionMs = startPositionMs.coerceAtLeast(0L)
@@ -2059,7 +2059,7 @@ class PlayerViewModel @Inject constructor(
                 controller.play()
             }
             _isSheetVisible.value = true
-            _sheetState.value = PlayerSheetState.EXPANDED
+            if (expandPlayer) _sheetState.value = PlayerSheetState.EXPANDED
         }
     }
 

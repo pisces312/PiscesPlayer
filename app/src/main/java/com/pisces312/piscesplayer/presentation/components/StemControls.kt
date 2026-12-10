@@ -367,14 +367,8 @@ internal fun PlayerStemControls(
     val activeForSong = active?.takeIf { player.isStemActiveFor(song.id) }
     val task = state.task
     val failedTask = task?.takeIf { it.stage == StemStage.FAILED }
-    val result = state.result
     val action = state.timelineAction(hasActiveStem = activeForSong != null)
-    val trackRes = when {
-        activeForSong?.lastPathSegment?.endsWith(".vocals.wav") == true -> R.string.stem_vocals
-        activeForSong?.lastPathSegment?.endsWith(".accompaniment.wav") == true -> R.string.stem_accompaniment
-        else -> R.string.stem_original
-    }
-    val trackName = stringResource(trackRes)
+    val trackRes = stemTrackLabel(activeForSong)
     val runningTask = state.runningTask
     val label = when {
         runningTask?.stage == StemStage.SEPARATING && runningTask.progress != null ->
@@ -408,52 +402,88 @@ internal fun PlayerStemControls(
         }
     }
     if (showSheet) {
-        val context = LocalContext.current
-        ModalBottomSheet(onDismissRequest = { onShowSheetChange(false) }) {
-            Column(
-                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-                    .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    stringResource(if (task != null) R.string.stem_separate else R.string.stem_select_track),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                if (runningTask != null) {
-                    StemProgress(runningTask) {
-                        player.stemSeparation.cancel(song)
-                        onShowSheetChange(false)
-                    }
-                } else if (failedTask != null) {
-                    Text(stringResource(R.string.stem_failed), color = MaterialTheme.colorScheme.error)
-                    TextButton(onClick = {
-                        onShowSheetChange(false)
-                        onRequestSeparation()
-                    }) { Text(stringResource(R.string.stem_retry)) }
+        StemTrackSheet(song, player, state, canSwitchTrack = true, onDismiss = { onShowSheetChange(false) },
+            onRequestSeparation = {
+                onShowSheetChange(false)
+                onRequestSeparation()
+            })
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun StemTrackSheet(
+    song: Song,
+    player: PlayerViewModel,
+    state: StemSongState?,
+    canSwitchTrack: Boolean,
+    onDismiss: () -> Unit,
+    onRequestSeparation: () -> Unit,
+) {
+    val context = LocalContext.current
+    val active by player.activeStemUri.collectAsStateWithLifecycle()
+    val activeForSong = active?.takeIf { player.isStemActiveFor(song.id) }
+    val result = state?.result
+    val runningTask = state?.runningTask
+    val failed = state?.task?.stage == StemStage.FAILED
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val title = if (runningTask != null || failed || !canSwitchTrack ||
+                (result == null && activeForSong == null)) R.string.stem_separate else R.string.stem_select_track
+            Text(stringResource(title), style = MaterialTheme.typography.titleLarge)
+            Text(song.title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            when {
+                state == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                runningTask != null -> StemProgress(runningTask) {
+                    player.stemSeparation.cancel(song)
+                    onDismiss()
                 }
-                if (result != null || activeForSong != null) {
-                    val choose = { uri: Uri? ->
-                        if (player.selectStem(song.id, uri)) onShowSheetChange(false)
-                        else player.sendToast(context.getString(R.string.stem_switch_failed))
+                failed -> {
+                    Text(stringResource(R.string.stem_failed), color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = onRequestSeparation) { Text(stringResource(R.string.stem_retry)) }
+                }
+                result == null && activeForSong == null -> TextButton(onClick = onRequestSeparation) {
+                    Text(stringResource(R.string.stem_separate))
+                }
+            }
+            if (canSwitchTrack && (result != null || activeForSong != null)) {
+                val choose = { uri: Uri? ->
+                    if (player.selectStem(song.id, uri)) onDismiss()
+                    else player.sendToast(context.getString(R.string.stem_switch_failed))
+                }
+                Column(Modifier.selectableGroup()) {
+                    StemTrackOption(stringResource(R.string.stem_original), activeForSong == null) { choose(null) }
+                    val vocals = result?.let { Uri.fromFile(it.vocals) }
+                    val accompaniment = result?.let { Uri.fromFile(it.accompaniment) }
+                    if (activeForSong != null && activeForSong != vocals && activeForSong != accompaniment) {
+                        val track = stringResource(stemTrackLabel(activeForSong))
+                        StemTrackOption(stringResource(R.string.stem_previous_track, track), true) { choose(activeForSong) }
                     }
-                    Column(Modifier.selectableGroup()) {
-                        StemTrackOption(stringResource(R.string.stem_original), activeForSong == null) { choose(null) }
-                        val vocals = result?.let { Uri.fromFile(it.vocals) }
-                        val accompaniment = result?.let { Uri.fromFile(it.accompaniment) }
-                        if (activeForSong != null && activeForSong != vocals && activeForSong != accompaniment) {
-                            StemTrackOption(stringResource(R.string.stem_previous_track, trackName), true) { choose(activeForSong) }
-                        }
-                        if (vocals != null && accompaniment != null) {
-                            StemTrackOption(stringResource(R.string.stem_vocals), activeForSong == vocals) { choose(vocals) }
-                            StemTrackOption(stringResource(R.string.stem_accompaniment), activeForSong == accompaniment) {
-                                choose(accompaniment)
-                            }
+                    if (vocals != null && accompaniment != null) {
+                        StemTrackOption(stringResource(R.string.stem_vocals), activeForSong == vocals) { choose(vocals) }
+                        StemTrackOption(stringResource(R.string.stem_accompaniment), activeForSong == accompaniment) {
+                            choose(accompaniment)
                         }
                     }
+                }
+            } else if (result != null) {
+                Text(stringResource(R.string.stem_tracks_ready))
+                TextButton(onClick = { player.playSongAtPosition(song, 0L, expandPlayer = false) }) {
+                    Text(stringResource(R.string.cd_play_song_action))
                 }
             }
         }
     }
+}
+
+private fun stemTrackLabel(uri: Uri?): Int = when {
+    uri?.lastPathSegment?.endsWith(".vocals.wav") == true -> R.string.stem_vocals
+    uri?.lastPathSegment?.endsWith(".accompaniment.wav") == true -> R.string.stem_accompaniment
+    else -> R.string.stem_original
 }
 
 @Composable

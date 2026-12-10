@@ -133,6 +133,10 @@ import com.pisces312.piscesplayer.presentation.components.MiniPlayerHeight
 import com.pisces312.piscesplayer.presentation.components.PlayerInternalNavigationBar
 import com.pisces312.piscesplayer.presentation.components.PlayerNavigationRail
 import com.pisces312.piscesplayer.presentation.components.UnifiedPlayerSheetV2
+import com.pisces312.piscesplayer.presentation.components.LocalSongTools
+import com.pisces312.piscesplayer.presentation.components.SongToolDialogs
+import com.pisces312.piscesplayer.presentation.components.SongTools
+import com.pisces312.piscesplayer.presentation.model.SettingsCategory
 import com.pisces312.piscesplayer.presentation.components.calculatePlayerSheetCollapsedTargetY
 import com.pisces312.piscesplayer.presentation.components.resolveNavBarOccupiedHeight
 import com.pisces312.piscesplayer.presentation.components.resolveNavBarSurfaceHeight
@@ -913,10 +917,15 @@ class MainActivity : ComponentActivity() {
             userPreferencesRepository.clearDeprecatedPlayerSheetPreference()
         }
 
+        val songTools = remember(navController, playerViewModel) { SongTools(navController, playerViewModel) }
         CompositionLocalProvider(
             LocalAppHapticsConfig provides appHapticsConfig,
-            LocalHapticFeedback provides scopedHapticFeedback
+            LocalHapticFeedback provides scopedHapticFeedback,
+            LocalSongTools provides songTools,
         ) {
+            SongToolDialogs(songTools, playerViewModel) {
+                navController.navigateSafely(Screen.SettingsCategory.createRoute(SettingsCategory.AI.id))
+            }
             AppSidebarDrawer(
                 drawerState = drawerState,
                 selectedRoute = currentRoute ?: Screen.Home.route,

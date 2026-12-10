@@ -159,8 +159,11 @@ internal fun MelodyScoreScreen(
                     }
                     val playing = current != null && playback.isPlaying
                     IconButton(
-                        enabled = current != null,
-                        onClick = { playerViewModel.toggleChordPlayback(songId) },
+                        enabled = supportedSong != null,
+                        onClick = {
+                            if (current != null) playerViewModel.toggleChordPlayback(songId)
+                            else supportedSong?.let { playerViewModel.playSongAtPosition(it, 0L, expandPlayer = false) }
+                        },
                     ) {
                         Icon(
                             if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,

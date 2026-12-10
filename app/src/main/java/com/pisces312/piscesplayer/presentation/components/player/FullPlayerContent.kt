@@ -104,8 +104,6 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.LibraryMusic
-import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Piano
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material3.CircularProgressIndicator
@@ -122,6 +120,7 @@ import androidx.media3.common.util.UnstableApi
 import com.pisces312.piscesplayer.R
 import com.pisces312.piscesplayer.data.model.Artist
 import com.pisces312.piscesplayer.data.model.Song
+import com.pisces312.piscesplayer.presentation.components.PlayerSongToolItems
 import com.pisces312.piscesplayer.data.preferences.AlbumArtQuality
 import com.pisces312.piscesplayer.data.preferences.CarouselStyle
 import com.pisces312.piscesplayer.data.preferences.FullPlayerLoadingTweaks
@@ -202,8 +201,6 @@ fun FullPlayerContent(
     onOpenAiSettings: () -> Unit = {},
     onOpenRhythmGame: () -> Unit,
     onOpenKaraoke: (Song) -> Unit,
-    onOpenChordProgression: (Song) -> Unit,
-    onOpenMelodyScore: (Song) -> Unit,
     onSongTitleClick: () -> Unit,
     onQueueDragStart: () -> Unit,
     onQueueDrag: (Float) -> Unit,
@@ -886,22 +883,12 @@ fun FullPlayerContent(
                                     expanded = showPlayerOverflowMenu,
                                     onDismissRequest = { showPlayerOverflowMenu = false }
                                 ) {
-                                    currentSong?.takeIf(stemSeparation::supports)?.let { localSong ->
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.chord_progression_title)) },
-                                            leadingIcon = { Icon(Icons.Rounded.MusicNote, contentDescription = null) },
-                                            onClick = {
-                                                showPlayerOverflowMenu = false
-                                                onOpenChordProgression(localSong)
-                                            },
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.melody_score_title)) },
-                                            leadingIcon = { Icon(Icons.Rounded.LibraryMusic, contentDescription = null) },
-                                            onClick = {
-                                                showPlayerOverflowMenu = false
-                                                onOpenMelodyScore(localSong)
-                                            },
+                                    currentSong?.let { song ->
+                                        PlayerSongToolItems(
+                                            song = song,
+                                            onDismiss = { showPlayerOverflowMenu = false },
+                                            onRhythm = onOpenRhythmGame,
+                                            onAskAi = onAskAiClick,
                                         )
                                     }
                                     DropdownMenuItem(

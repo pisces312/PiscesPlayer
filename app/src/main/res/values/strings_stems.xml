@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="song_tools_title">Song tools</string>
+    <string name="stem_tracks_ready">Vocals and accompaniment are ready.</string>
     <string name="stem_separate">Separate tracks</string>
     <string name="stem_previous_track">Previous result · %1$s</string>
     <string name="stem_retry">Retry</string>
