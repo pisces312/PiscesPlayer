@@ -98,6 +98,10 @@ sealed class Screen(val route: String) {
         fun createRoute(songId: String) = "chord_progression/${Uri.encode(songId)}"
     }
 
+    object MelodyScore : Screen("melody_score/{songId}") {
+        fun createRoute(songId: String) = "melody_score/${Uri.encode(songId)}"
+    }
+
     object MusicGameHub : Screen("music_games")
     object KaraokePicker : Screen("karaoke_picker")
     object KaraokeStage : Screen("karaoke_stage?songId={songId}&startMs={startMs}&fromPlayer={fromPlayer}") {

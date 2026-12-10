@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="melody_score_title">Main melody score</string>
+    <string name="melody_score_unavailable">The melody score is available for local audio files.</string>
+    <string name="melody_score_needs_stems">Separate this song to transcribe the lead vocal.</string>
+    <string name="melody_score_needs_model">Download GAME-1.0.3-small-onnx.zip and extract it. Select the folder that contains the five ONNX files to enable on-device transcription.</string>
+    <string name="melody_score_model_link">Open GAME release page</string>
+    <string name="melody_score_model_link_failed">Couldn’t open the GAME release page.</string>
+    <string name="melody_score_model_failed">Couldn’t import the GAME model. Check that you selected the extracted small ONNX model for version 1.0.3.</string>
+    <string name="melody_score_importing">Verifying and importing the GAME model…</string>
+    <string name="melody_score_beats">Finding beats in the original track…</string>
+    <string name="melody_score_inference">Transcribing the lead vocal…</string>
+    <string name="melody_score_cancelling">Cancelling…</string>
+    <string name="melody_score_cancelled">Transcription cancelled.</string>
+    <string name="melody_score_failed">Couldn’t transcribe the melody. Check that the audio is readable and try again.</string>
+    <string name="melody_score_audio_too_long">This track is too long to transcribe on this device.</string>
+    <string name="melody_score_generate">Generate score</string>
+    <string name="melody_score_export">Export MusicXML</string>
+    <string name="melody_score_exported">MusicXML saved.</string>
+    <string name="melody_score_export_failed">Couldn’t save the MusicXML file. Choose a writable location and try again.</string>
+    <string name="melody_score_other_song">Play this song to hear it alongside the score.</string>
+    <string name="melody_score_no_notes">No lead vocal notes were detected.</string>
+    <string name="melody_score_estimated_grid">Estimated meter and downbeat</string>
+    <string name="melody_score_adjust_grid">Adjust beat grid</string>
+    <string name="melody_score_meter">Meter</string>
+    <string name="melody_score_meter_value">%1$d/4</string>
+    <string name="melody_score_downbeat">First downbeat</string>
+    <string name="melody_score_shift_earlier">Shift the first downbeat one beat earlier</string>
+    <string name="melody_score_shift_later">Shift the first downbeat one beat later</string>
+    <string name="melody_score_reset_grid">Reset to estimate</string>
+    <string name="melody_score_measure">Bar %1$d</string>
+    <string name="melody_score_pickup">Pickup</string>
+    <string name="melody_score_play_measure">Play original track from this bar</string>
+</resources>

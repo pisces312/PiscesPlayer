@@ -76,6 +76,28 @@ internal object ChordAnalyzer {
         return ChordTimeline(duration, segments, estimateKey(segments, duration), backing != null)
     }
 
+    internal fun beatHarmonicChanges(
+        audio: ChordAudio,
+        timesMs: List<Long>,
+        radiusMs: Long,
+        checkCancellation: () -> Unit,
+    ): DoubleArray {
+        val spectrum = Spectrum(audio)
+        return DoubleArray(timesMs.size) { index ->
+            checkCancellation()
+            val time = timesMs[index]
+            if (time <= radiusMs || time + radiusMs >= audio.durationMs) {
+                0.0
+            } else {
+                val before = spectrum.estimate(time - radiusMs, time, checkCancellation)
+                val after = spectrum.estimate(time, time + radiusMs, checkCancellation)
+                before.chroma.indices.sumOf { pitch ->
+                    0.3 * kotlin.math.abs(before.chroma[pitch] - after.chroma[pitch]) +
+                        0.2 * kotlin.math.abs(before.bass[pitch] - after.bass[pitch])
+                }
+            }
+        }
+    }
     private fun score(evidence: Evidence): FloatArray {
         val (chroma, bass) = evidence
         if (chroma.sum() < 0.01f) return FloatArray(NO_CHORD + 1) { if (it == NO_CHORD) 0.9f else 0f }

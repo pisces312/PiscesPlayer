@@ -25,9 +25,18 @@ internal fun inferGame(
     audio: FloatArray,
     checkCancellation: () -> Unit,
     onProgress: (done: Int, total: Int) -> Unit,
+): GameInference = inferGame(directory, audio.size, audio::copyOfRange, { _, notes -> notes }, checkCancellation, onProgress)
+
+internal fun inferGame(
+    directory: File,
+    frames: Int,
+    readWindow: (start: Int, end: Int) -> FloatArray,
+    filterNotes: (FloatArray, List<GameNote>) -> List<GameNote>,
+    checkCancellation: () -> Unit,
+    onProgress: (done: Int, total: Int) -> Unit,
 ): GameInference {
     val environment = OrtEnvironment.getEnvironment()
-    val windows = gameWindows(audio.size)
+    val windows = gameWindows(frames)
     val sessions = mutableListOf<OrtSession>()
     val notes = mutableListOf<GameNote>()
     try {
@@ -45,9 +54,9 @@ internal fun inferGame(
         val inferenceNs = measureNanoTime {
             windows.forEachIndexed { index, window ->
                 checkCancellation()
-                val wave = audio.copyOfRange(window.inputStart, window.inputEnd)
+                val wave = readWindow(window.inputStart, window.inputEnd)
                 val local = GameWindowInference(environment, sessions, fixedSampling, checkCancellation).run(wave)
-                stitchGameNotes(notes, window, local)
+                stitchGameNotes(notes, window, filterNotes(wave, local))
                 onProgress(index + 1, windows.size)
             }
         }

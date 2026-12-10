@@ -80,6 +80,7 @@ import com.pisces312.piscesplayer.presentation.metronome.MetronomeScreen
 import com.pisces312.piscesplayer.presentation.rhythm.MusicGameHubScreen
 import com.pisces312.piscesplayer.presentation.karaoke.KaraokePickerScreen
 import com.pisces312.piscesplayer.presentation.chords.ChordProgressionScreen
+import com.pisces312.piscesplayer.presentation.score.MelodyScoreScreen
 import com.pisces312.piscesplayer.presentation.karaoke.KaraokeStageScreen
 import com.pisces312.piscesplayer.presentation.musiclearning.MusicLearningScreen
 import com.pisces312.piscesplayer.presentation.midilibrary.MidiLibraryScreen
@@ -841,6 +842,19 @@ fun AppNavigation(
             ) { entry ->
                 ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {
                     ChordProgressionScreen(
+                        songId = requireNotNull(entry.arguments?.getString("songId")),
+                        playerViewModel = playerViewModel,
+                        viewModel = hiltViewModel(),
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+            }
+            composable(
+                route = Screen.MelodyScore.route,
+                arguments = listOf(navArgument("songId") { type = NavType.StringType }),
+            ) { entry ->
+                ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {
+                    MelodyScoreScreen(
                         songId = requireNotNull(entry.arguments?.getString("songId")),
                         playerViewModel = playerViewModel,
                         viewModel = hiltViewModel(),

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="melody_score_title">主旋律五线谱</string>
+    <string name="melody_score_unavailable">主旋律五线谱支持本地音频文件。</string>
+    <string name="melody_score_needs_stems">先分离这首歌的音轨，再从人声识别主旋律。</string>
+    <string name="melody_score_needs_model">下载并解压 GAME-1.0.3-small-onnx.zip，选择直接包含五个 ONNX 文件的文件夹，即可在本机转谱。</string>
+    <string name="melody_score_model_link">打开 GAME 发布页</string>
+    <string name="melody_score_model_link_failed">无法打开 GAME 发布页。</string>
+    <string name="melody_score_model_failed">无法导入 GAME 模型。请选择已解压的 1.0.3 版 small ONNX 模型文件夹。</string>
+    <string name="melody_score_importing">正在校验并导入 GAME 模型…</string>
+    <string name="melody_score_beats">正在分析原曲拍点…</string>
+    <string name="melody_score_inference">正在识别人声主旋律…</string>
+    <string name="melody_score_cancelling">正在取消…</string>
+    <string name="melody_score_cancelled">已取消转谱。</string>
+    <string name="melody_score_failed">无法生成主旋律谱。请确认原曲可读取后重试。</string>
+    <string name="melody_score_audio_too_long">这首歌太长，当前设备无法完成转谱。</string>
+    <string name="melody_score_generate">生成乐谱</string>
+    <string name="melody_score_export">导出 MusicXML</string>
+    <string name="melody_score_exported">已保存 MusicXML。</string>
+    <string name="melody_score_export_failed">无法保存 MusicXML，请选择可写入的位置后重试。</string>
+    <string name="melody_score_other_song">播放这首歌即可跟随五线谱复听。</string>
+    <string name="melody_score_no_notes">未检测到主唱旋律音符。</string>
+    <string name="melody_score_estimated_grid">拍号与首拍为自动估计</string>
+    <string name="melody_score_adjust_grid">调整拍格</string>
+    <string name="melody_score_meter">拍号</string>
+    <string name="melody_score_meter_value">%1$d/4</string>
+    <string name="melody_score_downbeat">首个小节强拍</string>
+    <string name="melody_score_shift_earlier">把首个强拍提前一拍</string>
+    <string name="melody_score_shift_later">把首个强拍推后一拍</string>
+    <string name="melody_score_reset_grid">恢复自动估计</string>
+    <string name="melody_score_measure">第 %1$d 小节</string>
+    <string name="melody_score_pickup">弱起小节</string>
+    <string name="melody_score_play_measure">从这小节播放原曲</string>
+</resources>
