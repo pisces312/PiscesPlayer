@@ -98,6 +98,52 @@ class MelodyScoreTest {
     }
 
     @Test
+    fun `low melody exports a bass clef while mixed range stays in treble`() {
+        val input = MelodyInput(2_000, listOf(0, 500, 1_000, 1_500, 2_000), 0, 4,
+            listOf(GameNote(0.0, .5, 43), GameNote(.5, 1.0, 60)), null)
+        val bass = xml("Bass", buildMelodyScore(input))
+        assertEquals("F", bass.getElementsByTagName("sign").item(0).textContent)
+        assertEquals("4", bass.getElementsByTagName("line").item(0).textContent)
+        assertEquals("2", bass.getElementsByTagName("octave").item(0).textContent)
+        val treble = xml("Mixed", buildMelodyScore(input.copy(notes = input.notes + GameNote(1.0, 1.5, 67))))
+        assertEquals("G", treble.getElementsByTagName("sign").item(0).textContent)
+    }
+
+    @Test
+    fun `short notes beam within real beats and across mixed subdivisions with hooks`() {
+        val score = buildMelodyScore(MelodyInput(
+            2_125, (125L..2_125L step 500).toList(), 0, 4,
+            listOf(GameNote(0.0, .125, 60), GameNote(.125, .375, 61),
+                GameNote(.375, .5, 62), GameNote(.5, .625, 63), GameNote(.625, .875, 64),
+                GameNote(.875, 1.0, 66), GameNote(1.125, 1.25, 67),
+                GameNote(1.25, 1.5, 68)), null,
+        ))
+        val document = xml("Beams", score)
+        val beams = document.getElementsByTagName("beam")
+        assertEquals(listOf("1:begin", "1:continue", "2:begin", "1:end", "2:end",
+            "1:begin", "1:end", "2:backward hook",
+            "1:begin", "2:forward hook", "1:end"),
+            (0 until beams.length).map { index ->
+                val beam = beams.item(index)
+                "${beam.attributes.getNamedItem("number").nodeValue}:${beam.textContent}"
+            })
+    }
+
+    @Test
+    fun `single syncopated note merges over weak beats while strong beats and new attacks stay visible`() {
+        val score = buildMelodyScore(MelodyInput(
+            2_000, listOf(0, 500, 1_000, 1_500, 2_000), 0, 4,
+            listOf(GameNote(.25, .75, 60), GameNote(.75, 1.25, 62), GameNote(1.25, 1.75, 62)), null,
+        ))
+        val notes = score.measures.single().events.filter { it.pitch != null }
+        assertEquals(listOf(12, 36, 48, 60), notes.map { it.tick })
+        assertEquals(listOf(24, 12, 12, 24), notes.map { it.ticks })
+        assertEquals(listOf(250L, 750L, 750L, 1_250L), notes.map { it.originalStartMs })
+        assertEquals(listOf(false, true, false, false), notes.map { it.tieStart })
+        assertEquals(listOf(false, false, true, false), notes.map { it.tieStop })
+    }
+
+    @Test
     fun `notes with mixed subdivisions remain representable across many positions`() {
         val random = kotlin.random.Random(42)
         repeat(60) {

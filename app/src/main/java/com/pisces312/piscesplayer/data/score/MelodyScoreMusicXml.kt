@@ -86,7 +86,7 @@ private fun Writer.attributes(score: MelodyScore) {
         append("<key><fifths>${melodyFifths(key)}</fifths><mode>${if (key.minor) "minor" else "major"}</mode></key>")
     }
     append("<time><beats>${score.beatsPerBar}</beats><beat-type>4</beat-type></time>")
-    append("<clef><sign>G</sign><line>2</line></clef></attributes>\n")
+    append("<clef><sign>${score.clef.sign}</sign><line>${score.clef.line}</line></clef></attributes>\n")
 }
 
 private fun Writer.moveCursor(element: String, ticks: Int) {
@@ -120,6 +120,9 @@ private fun Writer.note(event: MelodyEvent, key: ChordKey?, startsTuplet: Boolea
     if (event.triplet) {
         append("<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes>")
         append("<normal-type>eighth</normal-type></time-modification>")
+    }
+    event.beams.forEachIndexed { index, beam ->
+        append("<beam number=\"${index + 1}\">${beam.xml}</beam>")
     }
     if (event.tieStop || event.tieStart || startsTuplet || endsTuplet) {
         append("<notations>")

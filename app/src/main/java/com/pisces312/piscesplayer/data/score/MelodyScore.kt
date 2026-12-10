@@ -27,7 +27,18 @@ internal data class MelodyScore(
     val measures: List<MelodyMeasure>,
     val beatsPerBar: Int,
     val key: ChordKey?,
+    val clef: MelodyClef,
 )
+
+internal enum class MelodyClef(val sign: Char, val line: Int, val staffBottom: Int) {
+    TREBLE('G', 2, 4 * 7 + 2),
+    BASS('F', 4, 2 * 7 + 4),
+}
+
+internal enum class MelodyBeam(val xml: String) {
+    BEGIN("begin"), CONTINUE("continue"), END("end"),
+    FORWARD_HOOK("forward hook"), BACKWARD_HOOK("backward hook"),
+}
 
 internal data class MelodyMeasure(
     val number: Int,
@@ -52,6 +63,7 @@ internal data class MelodyEvent(
     val type: String,
     val dots: Int,
     val triplet: Boolean,
+    val beams: List<MelodyBeam> = emptyList(),
 )
 
 internal data class MelodyHarmony(val tick: Int, val symbol: ChordSymbol)
@@ -83,6 +95,8 @@ internal fun buildMelodyScore(
     }.sortedBy(GameNote::start)
     val tripletBeats = findTripletBeats(source, grid, start, end)
     val notes = quantize(source, grid, tripletBeats, start, end)
+    val clef = if (notes.isNotEmpty() && notes.all { it.source.pitch <= 60 } &&
+        notes.any { it.source.pitch < 60 }) MelodyClef.BASS else MelodyClef.TREBLE
     val chords = input.chords?.takeIf { abs(it.durationMs - input.durationMs) <= 120 }
     val harmonies = alignHarmonies(chords, grid, start, end)
 
@@ -105,13 +119,14 @@ internal fun buildMelodyScore(
                 if (note.from >= to) break
                 val onset = maxOf(from, note.from)
                 val release = minOf(to, note.to)
-                addEvents(events, cursor, onset, from, null, tripletBeats)
-                addEvents(events, onset, release, from, note, tripletBeats)
+                addEvents(events, cursor, onset, from, bar, beatsPerBar, null, tripletBeats)
+                addEvents(events, onset, release, from, bar, beatsPerBar, note, tripletBeats)
                 cursor = release
                 if (note.to > to) break
                 noteIndex++
             }
-            addEvents(events, cursor, to, from, null, tripletBeats)
+            addEvents(events, cursor, to, from, bar, beatsPerBar, null, tripletBeats)
+            addBeams(events, from)
             val marks = buildList {
                 while (harmonyIndex < harmonies.size && harmonies[harmonyIndex].tick < to) {
                     val mark = harmonies[harmonyIndex++]
@@ -132,7 +147,7 @@ internal fun buildMelodyScore(
             bar += barTicks
         }
     }
-    return MelodyScore(measures, beatsPerBar, chords?.key)
+    return MelodyScore(measures, beatsPerBar, chords?.key, clef)
 }
 
 private class BeatGrid(private val beats: List<Long>) {
@@ -214,6 +229,8 @@ private fun addEvents(
     from: Int,
     to: Int,
     measureStart: Int,
+    barStart: Int,
+    beatsPerBar: Int,
     note: QuantizedNote?,
     tripletBeats: Set<Int>,
 ) {
@@ -229,9 +246,15 @@ private fun addEvents(
         val value = if (triplet) {
             if (length == 16) NoteValue(16, "quarter") else NoteValue(8, "eighth")
         } else {
+            val crossedBeat = (tick - barStart) / BEAT + 1
+            // Allow midpoint syncopation across weak beats, keeping strong beats and pickups legible.
+            val syncopated = note != null && inBeat == BEAT / 2 && crossedBeat < beatsPerBar &&
+                !(beatsPerBar == 4 && crossedBeat == 2)
             straightValues.first {
                 val target = tick + it.ticks
-                it.ticks <= length && (inBeat == 0 || it.ticks <= BEAT - inBeat) &&
+                val fitsBeat = inBeat == 0 || it.ticks <= BEAT - inBeat ||
+                    (syncopated && it.ticks in BEAT..(BEAT + BEAT / 2))
+                it.ticks <= length && fitsBeat &&
                     (target.mod(BEAT) == 0 || (target - target.mod(BEAT)) / BEAT !in tripletBeats)
             }
         }
@@ -244,6 +267,46 @@ private fun addEvents(
             value.type, value.dots, triplet,
         )
         tick = next
+    }
+}
+
+private fun addBeams(events: MutableList<MelodyEvent>, measureStart: Int) {
+    fun levels(event: MelodyEvent): Int = if (event.pitch == null) 0 else when (event.type) {
+        "eighth" -> 1
+        "16th" -> 2
+        else -> 0
+    }
+    val beatOffset = measureStart.mod(BEAT)
+    fun connected(left: Int, right: Int): Boolean {
+        val a = events.getOrNull(left) ?: return false
+        val b = events.getOrNull(right) ?: return false
+        return levels(a) > 0 && levels(b) > 0 && a.triplet == b.triplet &&
+            (a.tick + beatOffset) / BEAT == (b.tick + beatOffset) / BEAT
+    }
+    fun beam(before: Boolean, after: Boolean): MelodyBeam = when {
+        before && after -> MelodyBeam.CONTINUE
+        before -> MelodyBeam.END
+        else -> MelodyBeam.BEGIN
+    }
+    for (index in events.indices) {
+        val event = events[index]
+        if (levels(event) == 0) continue
+        val before = connected(index - 1, index)
+        val after = connected(index, index + 1)
+        if (!before && !after) continue
+        val primary = beam(before, after)
+        val beams = if (levels(event) == 1) listOf(primary) else {
+            val secondaryBefore = before && levels(events[index - 1]) == 2
+            val secondaryAfter = after && levels(events[index + 1]) == 2
+            val secondary = when {
+                secondaryBefore || secondaryAfter -> beam(secondaryBefore, secondaryAfter)
+                !before || (after && (event.tick + beatOffset).mod(BEAT) <= BEAT / 2) ->
+                    MelodyBeam.FORWARD_HOOK
+                else -> MelodyBeam.BACKWARD_HOOK
+            }
+            listOf(primary, secondary)
+        }
+        events[index] = event.copy(beams = beams)
     }
 }
 
