@@ -41,7 +41,7 @@ python tools/karaoke-mp3/build.py /path/to/android-sdk/ndk/29.0.14206865
 | AndroidX Compose/UI | Compose BOM, UI, UI graphics/tooling, Foundation, Animation, Material icons, Material3, ConstraintLayout Compose, Glance | Apache-2.0, AndroidX source |
 | AndroidX architecture/data | Lifecycle, Navigation, Paging, Room, Hilt integration, Benchmark/profile modules | Apache-2.0, AndroidX source |
 | Media playback | AndroidX Media3 ExoPlayer/session/UI/MIDI/Transformer, Jellyfin FFmpeg decoder | Apache-2.0 for AndroidX; Jellyfin FFmpeg decoder GPL-3.0 |
-| Local melody inference | ONNX Runtime Android | MIT. GAME model files are selected locally and are outside the APK. |
+| Local melody inference | ONNX Runtime Android | MIT. GAME model files are downloaded from the upstream release on request or imported from a local folder. The APK contains no GAME weights. |
 | Dependency injection | Dagger/Hilt and compilers | Apache-2.0 |
 | Kotlin/KSP/serialization | Kotlin stdlib/test, coroutines, serialization, immutable collections, KSP | Apache-2.0 |
 | Networking | Retrofit, Gson converter, OkHttp, logging interceptor, Gson | Apache-2.0 |

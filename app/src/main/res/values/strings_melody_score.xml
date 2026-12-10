@@ -3,7 +3,10 @@
     <string name="melody_score_title">Main melody score</string>
     <string name="melody_score_unavailable">The melody score is available for local audio files.</string>
     <string name="melody_score_needs_stems">Separate this song to transcribe the lead vocal.</string>
-    <string name="melody_score_needs_model">Download GAME-1.0.3-small-onnx.zip and extract it. Select the folder that contains the five ONNX files to enable on-device transcription.</string>
+    <string name="melody_score_needs_model">Download the GAME model (45.7 MB) for on-device transcription. You can also import the folder containing the five extracted ONNX files.</string>
+    <string name="melody_score_download_model">Download model</string>
+    <string name="melody_score_downloading_model">Downloading the GAME model…</string>
+    <string name="melody_score_model_download_failed">Couldn’t download or install the GAME model. Check your connection and available storage, then try again.</string>
     <string name="melody_score_model_link">Open GAME release page</string>
     <string name="melody_score_model_link_failed">Couldn’t open the GAME release page.</string>
     <string name="melody_score_model_failed">Couldn’t import the GAME model. Check that you selected the extracted small ONNX model for version 1.0.3.</string>

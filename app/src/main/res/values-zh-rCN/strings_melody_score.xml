@@ -3,7 +3,10 @@
     <string name="melody_score_title">主旋律五线谱</string>
     <string name="melody_score_unavailable">主旋律五线谱支持本地音频文件。</string>
     <string name="melody_score_needs_stems">先分离这首歌的音轨，再从人声识别主旋律。</string>
-    <string name="melody_score_needs_model">下载并解压 GAME-1.0.3-small-onnx.zip，选择直接包含五个 ONNX 文件的文件夹，即可在本机转谱。</string>
+    <string name="melody_score_needs_model">下载 GAME 模型（45.7 MB）后即可在本机转谱，也可手动导入包含五个 ONNX 文件的解压文件夹。</string>
+    <string name="melody_score_download_model">下载模型</string>
+    <string name="melody_score_downloading_model">正在下载 GAME 模型…</string>
+    <string name="melody_score_model_download_failed">无法下载或安装 GAME 模型。请检查网络连接和可用空间后重试。</string>
     <string name="melody_score_model_link">打开 GAME 发布页</string>
     <string name="melody_score_model_link_failed">无法打开 GAME 发布页。</string>
     <string name="melody_score_model_failed">无法导入 GAME 模型。请选择已解压的 1.0.3 版 small ONNX 模型文件夹。</string>

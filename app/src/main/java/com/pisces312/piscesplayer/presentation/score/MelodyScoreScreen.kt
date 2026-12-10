@@ -266,12 +266,23 @@ internal fun MelodyScoreScreen(
                         },
                     ) { Text(stringResource(if (failed) R.string.stem_retry else R.string.stem_separate)) }
                 }
-                state == MelodyScoreState.NeedsModel || state == MelodyScoreState.ModelImportFailed -> ScoreStatus {
-                    if (state == MelodyScoreState.ModelImportFailed) {
-                        Text(stringResource(R.string.melody_score_model_failed), color = MaterialTheme.colorScheme.error)
+                state == MelodyScoreState.NeedsModel || state == MelodyScoreState.ModelImportFailed ||
+                    state == MelodyScoreState.ModelDownloadFailed -> ScoreStatus {
+                    val error = when (state) {
+                        MelodyScoreState.ModelImportFailed -> R.string.melody_score_model_failed
+                        MelodyScoreState.ModelDownloadFailed -> R.string.melody_score_model_download_failed
+                        else -> null
                     }
+                    if (error != null) Text(stringResource(error), color = MaterialTheme.colorScheme.error)
                     Text(stringResource(R.string.melody_score_needs_model))
-                    Button(onClick = { modelPicker.launch(null) }) { Text(stringResource(R.string.stem_model_select)) }
+                    Button(onClick = { viewModel.downloadModel(supportedSong) }) {
+                        val label = if (state == MelodyScoreState.ModelDownloadFailed) R.string.stem_retry
+                            else R.string.melody_score_download_model
+                        Text(stringResource(label))
+                    }
+                    TextButton(onClick = { modelPicker.launch(null) }) {
+                        Text(stringResource(R.string.stem_model_select))
+                    }
                     TextButton(onClick = {
                         try {
                             uriHandler.openUri(GAME_RELEASE_URL)

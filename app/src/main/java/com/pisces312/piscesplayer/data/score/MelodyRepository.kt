@@ -12,6 +12,7 @@ import com.pisces312.piscesplayer.data.stems.StemSeparation
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.abs
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
 import timber.log.Timber
 
 internal enum class MelodyStage { BEATS, INFERENCE }
@@ -36,8 +38,10 @@ internal class MelodyRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val separation: StemSeparation,
     private val chords: ChordRepository,
+    baseClient: OkHttpClient,
 ) {
     private val models = MelodyModels(context)
+    private val downloadClient = baseClient.newBuilder().readTimeout(120, TimeUnit.SECONDS).build()
     private val cache = MelodyCache(File(context.noBackupFilesDir, "melody-transcriptions"))
     private val operation = Mutex()
 
@@ -49,6 +53,11 @@ internal class MelodyRepository @Inject constructor(
             models.install(tree, { job.ensureActive() }, onProgress)
         }
     }
+
+    suspend fun downloadModel(onDownload: (Float) -> Unit, onInstall: (Float) -> Unit) =
+        withContext(Dispatchers.IO) {
+            operation.withLock { models.download(downloadClient, onDownload, onInstall) }
+        }
 
     suspend fun load(song: Song, onProgress: (MelodyStage, Float?) -> Unit): MelodyInput =
         withContext(Dispatchers.IO) {

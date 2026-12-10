@@ -7,9 +7,14 @@ import com.pisces312.piscesplayer.data.game.gameModelNames
 import com.pisces312.piscesplayer.data.stems.stemHex
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
+import java.util.zip.ZipFile
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import okhttp3.OkHttpClient
 
 internal const val GAME_MODEL_ID = "game-1.0.3-small"
 
@@ -32,8 +37,44 @@ internal class MelodyModels(private val context: Context) {
     fun install(tree: Uri, checkCancellation: () -> Unit, onProgress: (Float) -> Unit) {
         val picked = DocumentFile.fromTreeUri(context, tree)?.listFiles()?.associateBy { it.name }
             ?: throw IOException("Unable to read GAME model folder")
-        val parent = requireNotNull(directory.parentFile)
+        installWeights({ filename ->
+            picked[filename]?.let { context.contentResolver.openInputStream(it.uri) }
+        }, checkCancellation, onProgress)
+    }
+
+    suspend fun download(client: OkHttpClient, onDownload: (Float) -> Unit, onInstall: (Float) -> Unit) {
+        val archive = File(context.cacheDir, "$GAME_MODEL_ID.zip.part")
+        Files.deleteIfExists(archive.toPath())
+        if (isInstalled()) return
+        val parent = modelParent()
+        if (parent.usableSpace < GAME_MODEL_ZIP_BYTES + weights.values.sumOf { it.bytes }) {
+            throw IOException("Not enough space for the GAME model")
+        }
+        try {
+            val job = currentCoroutineContext()
+            downloadGameModelArchive(client, archive, onDownload)
+            job.ensureActive()
+            onInstall(0f)
+            ZipFile(archive).use { zip ->
+                installWeights({ filename ->
+                    zip.getEntry("GAME-1.0.3-small-onnx/$filename")?.let(zip::getInputStream)
+                }, { job.ensureActive() }, onInstall)
+            }
+        } finally {
+            archive.delete()
+        }
+    }
+
+    private fun modelParent(): File = requireNotNull(directory.parentFile).also { parent ->
         check(parent.isDirectory || parent.mkdirs() || parent.isDirectory)
+    }
+
+    private fun installWeights(
+        openModel: (String) -> InputStream?,
+        checkCancellation: () -> Unit,
+        onProgress: (Float) -> Unit,
+    ) {
+        val parent = modelParent()
         val staging = Files.createTempDirectory(parent.toPath(), "game-install-").toFile()
         try {
             val total = weights.values.sumOf { it.bytes }
@@ -43,9 +84,7 @@ internal class MelodyModels(private val context: Context) {
                 val weight = weights.getValue(name)
                 val filename = "$name.onnx"
                 val digest = MessageDigest.getInstance("SHA-256")
-                val document = picked[filename] ?: throw IOException("Missing $filename")
-                val input = context.contentResolver.openInputStream(document.uri)
-                    ?: throw IOException("Unable to open $filename")
+                val input = openModel(filename) ?: throw IOException("Unable to open $filename")
                 input.use {
                     File(staging, filename).outputStream().buffered().use { output ->
                         val buffer = ByteArray(65_536)

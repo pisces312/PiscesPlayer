@@ -33,6 +33,7 @@ internal sealed interface MelodyScoreState {
     data object NeedsStems : MelodyScoreState
     data object NeedsModel : MelodyScoreState
     data object ModelImportFailed : MelodyScoreState
+    data object ModelDownloadFailed : MelodyScoreState
     data object Failed : MelodyScoreState
     data object AudioTooLong : MelodyScoreState
     data object Cancelling : MelodyScoreState
@@ -76,6 +77,20 @@ internal class MelodyScoreViewModel @Inject constructor(
         }
     }
 
+    fun downloadModel(song: Song) {
+        runTask(
+            R.string.melody_score_downloading_model,
+            MelodyScoreState.ModelDownloadFailed,
+            onCancelled = { if (repository.hasModel()) MelodyScoreState.Cancelled else MelodyScoreState.NeedsModel },
+        ) {
+            repository.downloadModel(
+                onDownload = { updateProgress(R.string.melody_score_downloading_model, it) },
+                onInstall = { updateProgress(R.string.melody_score_importing, it) },
+            )
+            analyze(song)
+        }
+    }
+
     private suspend fun analyze(song: Song) {
         try {
             val input = repository.load(song) { stage, progress ->
@@ -104,6 +119,7 @@ internal class MelodyScoreViewModel @Inject constructor(
     private fun runTask(
         initialLabel: Int,
         failureState: MelodyScoreState = MelodyScoreState.Failed,
+        onCancelled: () -> MelodyScoreState = { MelodyScoreState.Cancelled },
         action: suspend () -> Unit,
     ) {
         if (work?.isCompleted == false) return
@@ -117,7 +133,7 @@ internal class MelodyScoreViewModel @Inject constructor(
                 Timber.w(failure, "Melody task failed")
                 mutableState.value = failureState
             } finally {
-                if (mutableState.value == MelodyScoreState.Cancelling) mutableState.value = MelodyScoreState.Cancelled
+                if (mutableState.value == MelodyScoreState.Cancelling) mutableState.value = onCancelled()
             }
         }
     }
