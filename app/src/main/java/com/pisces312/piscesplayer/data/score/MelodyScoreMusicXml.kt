@@ -35,12 +35,10 @@ internal fun writeMelodyMusicXml(title: String, score: MelodyScore, output: Writ
     score.measures.forEach { output.append("${it.number}:${it.startMs}-${it.endMs} ") }
     output.append("</miscellaneous-field>\n")
     output.append("<miscellaneous-field name=\"piscesplayer-source-notes-ms\">")
-    val parts = score.parts()
-    for ((part, notation) in parts) for (measure in notation.measures) {
+    for (measure in score.measures) {
         fun appendNote(tick: Int, pitch: Int, from: Long?, to: Long?, staff: Int) {
             output.append("${measure.number}:$tick")
-            if (parts.size > 1) output.append(":${part.name.lowercase(java.util.Locale.ROOT)}:$staff:$pitch")
-            else if (notation.originalAudio) output.append(":$staff:$pitch")
+            if (score.originalAudio) output.append(":$staff:$pitch")
             output.append("=$from-$to ")
         }
         for ((staff, events) in listOf(measure.events, measure.bassEvents).withIndex()) {
@@ -55,50 +53,42 @@ internal fun writeMelodyMusicXml(title: String, score: MelodyScore, output: Writ
         }
     }
     output.append("</miscellaneous-field>\n</miscellaneous></identification>\n")
-    output.append("<part-list>")
-    parts.forEachIndexed { index, (part, _) ->
-        output.append("<score-part id=\"P${index + 1}\"><part-name>${part.xmlName}</part-name></score-part>")
-    }
-    output.append("</part-list>\n")
-    parts.forEachIndexed { index, (_, notation) ->
-        output.part(notation, index + 1, includeTempo = index == 0)
-    }
-    output.append("</score-partwise>\n")
-}
-
-private fun Writer.part(score: MelodyScore, id: Int, includeTempo: Boolean) {
-    append("<part id=\"P$id\">\n")
+    val partName = if (score.originalAudio) "Original audio" else "Melody"
+    output.append("<part-list><score-part id=\"P1\"><part-name>$partName</part-name></score-part></part-list>\n")
+    output.append("<part id=\"P1\">\n")
     var previousTempo: Double? = null
     for ((index, measure) in score.measures.withIndex()) {
-        append("<measure number=\"${measure.number}\"")
-        if (measure.implicit) append(" implicit=\"yes\"")
-        append(">\n")
-        if (index == 0) attributes(score)
-        if (includeTempo) {
-            var tempoCursor = 0
-            for ((tick, bpm) in listOf(MelodyTempo(0, measure.tempo)) + measure.tempoChanges) {
-                if (bpm == previousTempo) continue
-                // Move the cursor so MuseScore imports tempo changes even inside a sustained note.
-                if (tick > tempoCursor) moveCursor("forward", tick - tempoCursor)
-                tempo(bpm, previousTempo == null)
-                tempoCursor = tick
-                previousTempo = bpm
-            }
-            if (tempoCursor > 0) moveCursor("backup", tempoCursor)
+        output.append("<measure number=\"${measure.number}\"")
+        if (measure.implicit) output.append(" implicit=\"yes\"")
+        output.append(">\n")
+        if (index == 0) output.attributes(score)
+        var tempoCursor = 0
+        for ((tick, bpm) in listOf(MelodyTempo(0, measure.tempo)) + measure.tempoChanges) {
+            if (bpm == previousTempo) continue
+            // Move the cursor so MuseScore imports tempo changes even inside a sustained note.
+            if (tick > tempoCursor) output.moveCursor("forward", tick - tempoCursor)
+            output.tempo(bpm, previousTempo == null)
+            tempoCursor = tick
+            previousTempo = bpm
         }
-        measure.harmonies.forEach { harmony(it, score.key) }
-        staff(measure, measure.events, score.key, if (score.originalAudio) 1 else null)
+        if (tempoCursor > 0) output.moveCursor("backup", tempoCursor)
         if (score.originalAudio) {
-            moveCursor("backup", measure.ticks)
-            staff(measure, measure.bassEvents, score.key, 2)
+            measure.harmonies.forEach { output.harmony(it.symbol, score.key, it.tick) }
         }
-        append("</measure>\n")
+        output.staff(measure, measure.events, score.key, if (score.originalAudio) 1 else null)
+        if (score.originalAudio) {
+            output.moveCursor("backup", measure.ticks)
+            output.staff(measure, measure.bassEvents, score.key, 2)
+        }
+        output.append("</measure>\n")
     }
-    append("</part>\n")
+    output.append("</part>\n</score-partwise>\n")
 }
 
 private fun Writer.staff(measure: MelodyMeasure, events: List<MelodyEvent>, key: ChordKey?, staff: Int?) {
-    if (!measure.implicit && events.all { it.pitch == null }) {
+    val harmonies = if (staff == null) measure.harmonies.associate { it.tick to it.symbol } else emptyMap()
+    if (!measure.implicit && events.all { it.pitch == null } && harmonies.keys.all { it == 0 }) {
+        harmonies[0]?.let { harmony(it, key) }
         append("<note><rest measure=\"yes\"/><duration>${measure.ticks}</duration><voice>${staff ?: 1}</voice>")
         staff?.let { append("<staff>$it</staff>") }
         append("</note>\n")
@@ -106,6 +96,7 @@ private fun Writer.staff(measure: MelodyMeasure, events: List<MelodyEvent>, key:
     }
     var tupletTicks = 0
     for (event in events) {
+        harmonies[event.tick]?.let { harmony(it, key) }
         val startsTuplet = event.triplet && tupletTicks == 0
         if (event.triplet) tupletTicks += event.ticks
         val endsTuplet = event.triplet && tupletTicks == MELODY_TICKS_PER_BEAT
@@ -184,8 +175,13 @@ private fun Writer.note(
     append("</note>\n")
 }
 
-private fun Writer.harmony(harmony: MelodyHarmony, key: ChordKey?) {
-    val (tick, symbol) = harmony
+private fun Writer.harmony(symbol: ChordSymbol, key: ChordKey?, offset: Int = 0) {
+    if (symbol == ChordSymbol.NoChord) {
+        append("<harmony><root><root-step text=\"\">C</root-step></root><kind text=\"N.C.\">none</kind>")
+        if (offset > 0) append("<offset>$offset</offset>")
+        append("</harmony>\n")
+        return
+    }
     val (root, rootAlter) = melodyPitch(60 + symbol.root, key)
     append("<harmony><root><root-step>$root</root-step>")
     if (rootAlter != 0) append("<root-alter>$rootAlter</root-alter>")
@@ -200,7 +196,7 @@ private fun Writer.harmony(harmony: MelodyHarmony, key: ChordKey?) {
         append("<degree><degree-value>9</degree-value><degree-alter>0</degree-alter>")
         append("<degree-type>add</degree-type></degree>")
     }
-    if (tick != 0) append("<offset>$tick</offset>")
+    if (offset > 0) append("<offset>$offset</offset>")
     append("</harmony>\n")
 }
 

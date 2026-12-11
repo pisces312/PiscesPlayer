@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -54,11 +55,17 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pisces312.piscesplayer.R
+import com.pisces312.piscesplayer.data.game.VocalNoteProfile
 import com.pisces312.piscesplayer.data.model.Song
 import com.pisces312.piscesplayer.data.score.MelodyMeasure
+import com.pisces312.piscesplayer.data.score.MelodyNotation
+import com.pisces312.piscesplayer.data.score.MelodyQuantization
+import com.pisces312.piscesplayer.data.score.AccompanimentPattern
 import com.pisces312.piscesplayer.data.score.ScoreAudition
-import com.pisces312.piscesplayer.data.score.ScorePart
 import com.pisces312.piscesplayer.data.stems.StemStage
+import com.pisces312.piscesplayer.presentation.components.AnalysisVersionNameDialog
+import com.pisces312.piscesplayer.presentation.components.AnalysisVersionsDialog
+import com.pisces312.piscesplayer.presentation.components.displayName
 import com.pisces312.piscesplayer.presentation.components.StemModelSetupDialog
 import com.pisces312.piscesplayer.presentation.components.StemProgress
 import com.pisces312.piscesplayer.presentation.viewmodel.PlayerViewModel
@@ -75,6 +82,7 @@ internal fun MelodyScoreScreen(
     playerViewModel: PlayerViewModel,
     viewModel: MelodyScoreViewModel,
     onBack: () -> Unit,
+    onOpenChords: ((String) -> Unit)? = null,
 ) {
     val playback by playerViewModel.stablePlayerState.collectAsStateWithLifecycle()
     val playbackPosition = playerViewModel.currentPlaybackPosition.collectAsStateWithLifecycle()
@@ -94,15 +102,15 @@ internal fun MelodyScoreScreen(
 
     val state by viewModel.state.collectAsStateWithLifecycle()
     val exporting by viewModel.exporting.collectAsStateWithLifecycle()
+    val catalog by viewModel.catalog.collectAsStateWithLifecycle()
+    val latestSong by rememberUpdatedState(supportedSong)
+    LifecycleStartEffect(songId) {
+        latestSong?.let(viewModel::refreshHarmony)
+        onStopOrDispose {}
+    }
     val ready = state as? MelodyScoreState.Ready
     val available by viewModel.available.collectAsStateWithLifecycle()
-    val titleRes = when {
-        originalAudio -> R.string.original_score_title
-        ready?.score?.accompaniment != null -> R.string.score_extract_title
-        ready?.score?.part == ScorePart.ACCOMPANIMENT -> R.string.accompaniment_score_title
-        ready != null -> R.string.melody_score_title
-        else -> viewModel.titleResource
-    }
+    val titleRes = if (originalAudio) R.string.original_score_title else R.string.melody_score_title
     val auditions = remember(ready?.score) { ready?.score?.auditions().orEmpty() }
     val trackPlayback = current != null && ready != null
     LifecycleStartEffect(trackPlayback) {
@@ -113,7 +121,7 @@ internal fun MelodyScoreScreen(
     }
     LaunchedEffect(current) { if (current != null) openingSong = current }
     LaunchedEffect(songId) { playerViewModel.restoreChordOriginal(songId) }
-    val stemPath = stemState?.result?.accompaniment?.absolutePath
+    val stemPath = stemState?.result?.vocals?.absolutePath
     val checkingStems = stemState == null && !originalAudio
     val working = state is MelodyScoreState.Working || state == MelodyScoreState.Cancelling
     LaunchedEffect(supportedSong?.contentUriString, supportedSong?.dateModified, checkingStems, stemPath, working) {
@@ -177,6 +185,11 @@ internal fun MelodyScoreScreen(
     }
 
     var adjusting by rememberSaveable(songId) { mutableStateOf(false) }
+    var profileOpen by rememberSaveable(songId) { mutableStateOf(false) }
+    var versionsOpen by rememberSaveable(songId) { mutableStateOf(false) }
+    var saveOpen by rememberSaveable(songId) { mutableStateOf(false) }
+    var pattern by rememberSaveable(songId) { mutableStateOf(AccompanimentPattern.BLOCK) }
+    var transpose by rememberSaveable(songId) { mutableIntStateOf(0) }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -196,12 +209,7 @@ internal fun MelodyScoreScreen(
                                 val title = supportedSong.title
                                     .replace(Regex("""[\p{Cntrl}/\\:*?"<>|]"""), "_").take(80).trim('.', ' ')
                                 val name = title.ifBlank { context.getString(titleRes) }
-                                val suffix = when {
-                                    originalAudio -> "-original"
-                                    ready.score.accompaniment != null -> "-ensemble"
-                                    ready.score.part == ScorePart.ACCOMPANIMENT -> "-accompaniment"
-                                    else -> ""
-                                }
+                                val suffix = if (originalAudio) "-original" else ""
                                 xmlPicker.launch("$name$suffix.musicxml")
                             },
                         ) {
@@ -256,7 +264,8 @@ internal fun MelodyScoreScreen(
                                 style = MaterialTheme.typography.titleSmall,
                             )
                             Text(
-                                stringResource(R.string.melody_score_estimated_grid),
+                                stringResource(if (ready.result.notation == MelodyNotation.estimated(ready.input))
+                                    R.string.melody_score_estimated_grid else R.string.score_notation_adjusted),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -265,6 +274,74 @@ internal fun MelodyScoreScreen(
                             enabled = !ready.updating && !exporting,
                             onClick = { adjusting = true },
                         ) { Text(stringResource(R.string.melody_score_adjust_grid)) }
+                    }
+                    if (!originalAudio) {
+                        val versions = catalog?.versions
+                        val active = versions?.active
+                        FlowRow(
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            TextButton(enabled = !ready.updating, onClick = { profileOpen = true }) {
+                                Text(stringResource(R.string.score_profile_regenerate))
+                            }
+                            if (active != null) {
+                                TextButton(
+                                    enabled = !ready.updating && !ready.draft,
+                                    onClick = { versionsOpen = true },
+                                    modifier = Modifier.widthIn(max = 216.dp),
+                                ) { Text(stringResource(R.string.score_version_active_name, active.displayName()), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                            }
+                            if (onOpenChords != null) {
+                                TextButton(enabled = !ready.updating, onClick = { onOpenChords(supportedSong.id) }) {
+                                    Text(stringResource(R.string.chord_progression_title))
+                                }
+                            }
+                        }
+                        if (ready.draft) {
+                            FlowRow(Modifier.padding(horizontal = 12.dp)) {
+                                TextButton(enabled = !ready.updating && !exporting, onClick = { saveOpen = true }) {
+                                    Text(stringResource(R.string.score_version_save_new))
+                                }
+                                TextButton(enabled = !ready.updating && !exporting, onClick = { viewModel.discardDraft(supportedSong) }) {
+                                    Text(stringResource(R.string.score_version_discard_draft))
+                                }
+                            }
+                        }
+                        if (profileOpen) VocalProfileDialog(
+                            initial = ready.result.profile,
+                            onDismiss = { profileOpen = false },
+                            onApply = {
+                                profileOpen = false
+                                viewModel.regenerate(supportedSong, it)
+                            },
+                        )
+                        if (versionsOpen && versions != null) AnalysisVersionsDialog(
+                            versions = versions,
+                            details = { entry ->
+                                stringResource(R.string.score_melody_version_summary,
+                                    stringResource(entry.profile.label()), entry.notation.meter,
+                                    stringResource(entry.notation.quantization.label()))
+                            },
+                            onDismiss = { versionsOpen = false },
+                            onChange = { change -> viewModel.changeSavedVersions(supportedSong, change) },
+                        )
+                        if (saveOpen && ready.draft) AnalysisVersionNameDialog(
+                            title = R.string.score_version_save_new,
+                            onDismiss = { saveOpen = false },
+                            onSave = {
+                                saveOpen = false
+                                viewModel.saveDraft(supportedSong, it)
+                            },
+                        )
+                    }
+                    if (ready.failed) {
+                        Text(
+                            stringResource(R.string.score_version_operation_failed),
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
                     }
                     if (ready.updating || exporting) LinearProgressIndicator(Modifier.fillMaxWidth())
                     if (originalAudio) {
@@ -275,28 +352,8 @@ internal fun MelodyScoreScreen(
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
-                    if (ready.score.parts().any { it.first == ScorePart.ACCOMPANIMENT }) {
-                        Text(
-                            stringResource(R.string.accompaniment_score_source),
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                    if (!originalAudio && ready.score.accompaniment == null) {
-                        val add = if (ready.score.part == ScorePart.MELODY) ScoreRequest.ACCOMPANIMENT else ScoreRequest.MELODY
-                        TextButton(
-                            enabled = !ready.updating,
-                            modifier = Modifier.padding(horizontal = 12.dp),
-                            onClick = { viewModel.generate(supportedSong, add) },
-                        ) { Text(stringResource(add.label())) }
-                    }
                     if (auditions.isEmpty()) {
-                        val message = when {
-                            originalAudio -> R.string.original_score_no_notes
-                            ready.score.part == ScorePart.MELODY && ready.score.accompaniment == null -> R.string.melody_score_no_notes
-                            else -> R.string.score_no_written_notes
-                        }
+                        val message = if (originalAudio) R.string.original_score_no_notes else R.string.melody_score_no_notes
                         Text(
                             stringResource(message),
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
@@ -324,7 +381,7 @@ internal fun MelodyScoreScreen(
                                         )
                                         val index = if (midi.mode != null) midi.measureIndex
                                             else if (originalIndex >= 0) originalIndex else (-originalIndex - 2).coerceAtLeast(0)
-                                        midi.toggle(ready.score, mode, index)
+                                        midi.toggle(ready.score, mode, index, pattern, transpose)
                                     },
                                     label = { Text(label) },
                                     leadingIcon = {
@@ -335,6 +392,40 @@ internal fun MelodyScoreScreen(
                                     },
                                 )
                             }
+                        }
+                    }
+                    if (ScoreAudition.ACCOMPANIMENT in auditions) {
+                        FlowRow(
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            for (option in AccompanimentPattern.entries) {
+                                FilterChip(
+                                    selected = option == pattern,
+                                    enabled = !ready.updating,
+                                    onClick = {
+                                        if (pattern != option) {
+                                            pattern = option
+                                            midi.updateArrangement(ready.score, pattern, transpose)
+                                        }
+                                    },
+                                    label = { Text(stringResource(option.label())) },
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            IconButton(enabled = transpose > -12 && !ready.updating, onClick = {
+                                transpose--
+                                midi.updateArrangement(ready.score, pattern, transpose)
+                            }) { Icon(Icons.Rounded.Remove, stringResource(R.string.chord_progression_transpose_down)) }
+                            Text(stringResource(R.string.score_midi_transpose, transpose))
+                            IconButton(enabled = transpose < 12 && !ready.updating, onClick = {
+                                transpose++
+                                midi.updateArrangement(ready.score, pattern, transpose)
+                            }) { Icon(Icons.Rounded.Add, stringResource(R.string.chord_progression_transpose_up)) }
                         }
                     }
                     MelodyScorePreview(
@@ -356,16 +447,15 @@ internal fun MelodyScoreScreen(
                     if (adjusting) BeatGridDialog(
                         ready = ready,
                         onDismiss = { adjusting = false },
-                        onApply = { meter, first, offset ->
-                            viewModel.changeGrid(meter, first, offset)
+                        onApply = { notation ->
+                            viewModel.changeNotation(notation)
                             adjusting = false
                         },
                     )
                 }
                 state == MelodyScoreState.Choose -> ScoreStatus {
-                    Text(stringResource(R.string.score_choose_parts))
-                    for (request in listOf(ScoreRequest.MELODY, ScoreRequest.ACCOMPANIMENT, ScoreRequest.BOTH)) {
-                        Button(onClick = { viewModel.generate(supportedSong, request) }) { Text(stringResource(request.label())) }
+                    Button(onClick = { viewModel.generate(supportedSong) }) {
+                        Text(stringResource(R.string.score_generate_melody))
                     }
                 }
                 state is MelodyScoreState.Working -> {
@@ -453,13 +543,16 @@ internal fun MelodyScoreScreen(
                 else -> ScoreStatus { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             }
             if (!originalAudio && ready == null && !working && state != MelodyScoreState.Preparing && supportedSong != null) {
-                if (available != null) {
-                    TextButton(onClick = viewModel::openAvailable, modifier = Modifier.padding(horizontal = 12.dp)) {
-                        Text(stringResource(R.string.score_open_available))
+                FlowRow(Modifier.padding(horizontal = 12.dp)) {
+                    if (available != null) {
+                        TextButton(onClick = viewModel::openAvailable) {
+                            Text(stringResource(R.string.score_open_available))
+                        }
                     }
-                } else if (state != MelodyScoreState.Choose && runningStem == null) {
-                    TextButton(onClick = viewModel::chooseParts, modifier = Modifier.padding(horizontal = 12.dp)) {
-                        Text(stringResource(R.string.score_choose_parts))
+                    if (onOpenChords != null) {
+                        TextButton(onClick = { onOpenChords(supportedSong.id) }) {
+                            Text(stringResource(R.string.chord_progression_title))
+                        }
                     }
                 }
             }
@@ -467,11 +560,10 @@ internal fun MelodyScoreScreen(
     }
 }
 
-private fun ScoreRequest.label(): Int = when (this) {
-    ScoreRequest.MELODY -> R.string.score_generate_melody
-    ScoreRequest.ACCOMPANIMENT -> R.string.score_generate_accompaniment
-    ScoreRequest.BOTH -> R.string.score_generate_both
-    ScoreRequest.CHOOSE -> R.string.score_choose_parts
+private fun AccompanimentPattern.label(): Int = when (this) {
+    AccompanimentPattern.BLOCK -> R.string.score_pattern_block
+    AccompanimentPattern.BASS_CHORD -> R.string.score_pattern_bass_chord
+    AccompanimentPattern.ARPEGGIO -> R.string.score_pattern_arpeggio
 }
 
 private fun ScoreAudition.label(): Int = when (this) {
@@ -492,20 +584,68 @@ private fun ScoreStatus(content: @Composable () -> Unit) {
 }
 
 @Composable
+private fun VocalProfileDialog(
+    initial: VocalNoteProfile,
+    onDismiss: () -> Unit,
+    onApply: (VocalNoteProfile) -> Unit,
+) {
+    var profile by rememberSaveable { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.score_profile_regenerate)) },
+        text = {
+            Column {
+                Text(stringResource(R.string.score_profile_description))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (value in VocalNoteProfile.entries) {
+                        FilterChip(
+                            selected = profile == value,
+                            onClick = { profile = value },
+                            label = { Text(stringResource(value.label())) },
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onApply(profile) }) { Text(stringResource(R.string.score_version_preview)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.stem_cancel)) } },
+    )
+}
+
+private fun VocalNoteProfile.label(): Int = when (this) {
+    VocalNoteProfile.CLEAN -> R.string.score_profile_clean
+    VocalNoteProfile.STANDARD -> R.string.score_profile_standard
+    VocalNoteProfile.DETAILED -> R.string.score_profile_detailed
+}
+
+private fun MelodyQuantization.label(): Int = when (this) {
+    MelodyQuantization.SIXTEENTH -> R.string.score_notation_sixteenth
+    MelodyQuantization.EIGHTH -> R.string.score_notation_eighth
+}
+
+@Composable
 private fun BeatGridDialog(
     ready: MelodyScoreState.Ready,
     onDismiss: () -> Unit,
-    onApply: (Int, Int, Int) -> Unit,
+    onApply: (MelodyNotation) -> Unit,
 ) {
-    var meter by rememberSaveable { mutableIntStateOf(ready.score.beatsPerBar) }
-    var downbeat by rememberSaveable { mutableIntStateOf(ready.downbeatIndex) }
-    var beatOffset by rememberSaveable { mutableIntStateOf(ready.beatOffsetMs) }
+    val notation = ready.result.notation
+    var meter by rememberSaveable { mutableIntStateOf(notation.meter) }
+    var downbeat by rememberSaveable { mutableIntStateOf(notation.downbeat) }
+    var beatOffset by rememberSaveable { mutableIntStateOf(notation.offsetMs) }
+    var quantization by rememberSaveable { mutableStateOf(notation.quantization) }
+    var triplets by rememberSaveable { mutableStateOf(notation.detectTriplets) }
     val firstBeat = (ready.input.beatsMs.getOrNull(downbeat) ?: 0) + beatOffset
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.melody_score_adjust_grid)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 Text(stringResource(R.string.melody_score_meter))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (value in 2..4) {
@@ -532,29 +672,48 @@ private fun BeatGridDialog(
                         Icon(Icons.Rounded.Add, stringResource(R.string.melody_score_shift_later))
                     }
                 }
-                if (ready.input.originalAudio || ready.score.accompaniment != null) {
-                    Text(stringResource(R.string.original_score_grid_offset))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(enabled = beatOffset > -500, onClick = { beatOffset -= 25 }) {
-                            Icon(Icons.Rounded.Remove, stringResource(R.string.original_score_grid_earlier))
-                        }
-                        Text(stringResource(R.string.original_score_grid_offset_value, beatOffset))
-                        IconButton(enabled = beatOffset < 500, onClick = { beatOffset += 25 }) {
-                            Icon(Icons.Rounded.Add, stringResource(R.string.original_score_grid_later))
+                Text(stringResource(R.string.original_score_grid_offset))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(enabled = beatOffset > -500, onClick = { beatOffset -= 25 }) {
+                        Icon(Icons.Rounded.Remove, stringResource(R.string.original_score_grid_earlier))
+                    }
+                    Text(stringResource(R.string.original_score_grid_offset_value, beatOffset))
+                    IconButton(enabled = beatOffset < 500, onClick = { beatOffset += 25 }) {
+                        Icon(Icons.Rounded.Add, stringResource(R.string.original_score_grid_later))
+                    }
+                }
+                if (!ready.input.originalAudio) {
+                    Text(stringResource(R.string.score_notation_quantization))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (value in MelodyQuantization.entries) {
+                            FilterChip(
+                                selected = quantization == value,
+                                onClick = { quantization = value },
+                                label = { Text(stringResource(value.label())) },
+                            )
                         }
                     }
+                    FilterChip(
+                        selected = triplets,
+                        onClick = { triplets = !triplets },
+                        label = { Text(stringResource(R.string.score_notation_triplets)) },
+                    )
                 }
                 TextButton(onClick = {
                     meter = ready.input.beatsPerBar
                     downbeat = ready.input.downbeatIndex
                     beatOffset = 0
+                    quantization = MelodyQuantization.SIXTEENTH
+                    triplets = true
                 }, contentPadding = PaddingValues(horizontal = 6.dp)) {
                     Text(stringResource(R.string.melody_score_reset_grid))
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onApply(meter, downbeat, beatOffset) }) { Text(stringResource(R.string.chord_progression_save)) }
+            TextButton(onClick = { onApply(MelodyNotation(meter, downbeat, beatOffset, quantization, triplets)) }) {
+                Text(stringResource(if (ready.input.originalAudio) R.string.chord_progression_save else R.string.score_version_preview))
+            }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.stem_cancel)) }

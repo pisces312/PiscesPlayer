@@ -6,16 +6,22 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pisces312.piscesplayer.R
+import com.pisces312.piscesplayer.data.analysis.AnalysisVersions
+import com.pisces312.piscesplayer.data.chords.ChordTimeline
+import com.pisces312.piscesplayer.data.game.VocalNoteProfile
 import com.pisces312.piscesplayer.data.model.Song
 import com.pisces312.piscesplayer.data.score.MelodyAudioTooLong
 import com.pisces312.piscesplayer.data.score.MelodyInput
 import com.pisces312.piscesplayer.data.score.MelodyModelMissing
+import com.pisces312.piscesplayer.data.score.MelodyNotation
 import com.pisces312.piscesplayer.data.score.MelodyRepository
 import com.pisces312.piscesplayer.data.score.MelodyScore
 import com.pisces312.piscesplayer.data.score.MelodyStage
 import com.pisces312.piscesplayer.data.score.MelodyStemsMissing
+import com.pisces312.piscesplayer.data.score.MelodyVersionData
 import com.pisces312.piscesplayer.data.score.OriginalAudioScoreRepository
-import com.pisces312.piscesplayer.data.score.ScorePart
+import com.pisces312.piscesplayer.data.score.SongMelody
+import com.pisces312.piscesplayer.data.stems.StemSource
 import com.pisces312.piscesplayer.data.score.buildMelodyScore
 import com.pisces312.piscesplayer.data.score.writeMelodyMusicXml
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -31,7 +37,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 
-internal enum class ScoreRequest { CHOOSE, MELODY, ACCOMPANIMENT, BOTH }
+internal enum class ScoreRequest { CHOOSE, MELODY }
 
 internal sealed interface MelodyScoreState {
     data object Choose : MelodyScoreState
@@ -48,8 +54,9 @@ internal sealed interface MelodyScoreState {
     data class Ready(
         val input: MelodyInput,
         val score: MelodyScore,
-        val downbeatIndex: Int,
-        val beatOffsetMs: Int = 0,
+        val result: MelodyVersionData,
+        val draft: Boolean = false,
+        val failed: Boolean = false,
         val updating: Boolean = false,
     ) : MelodyScoreState
 }
@@ -67,27 +74,32 @@ internal class MelodyScoreViewModel @Inject constructor(
     private val mutableExporting = MutableStateFlow(false)
     val exporting = mutableExporting.asStateFlow()
     private var work: Job? = null
+    private var draftSource: StemSource? = null
+    private var pendingProfile: VocalNoteProfile? = null
+    private var explicitGeneration = false
+    private val mutableCatalog = MutableStateFlow<SongMelody?>(null)
+    val catalog = mutableCatalog.asStateFlow()
     private var latestSource: Triple<String, Long, String>? = null
     private val originalRequest = savedState.get<String>("scoreRequest")
         ?.let { name -> ScoreRequest.entries.firstOrNull { it.name == name } } ?: ScoreRequest.MELODY
     private var requested: ScoreRequest
-        get() = savedState.get<String>("requestedParts")?.let(ScoreRequest::valueOf) ?: originalRequest
+        get() = savedState.get<String>("requestedParts")?.let { name -> ScoreRequest.entries.find { it.name == name } } ?: originalRequest
         set(value) { savedState["requestedParts"] = value.name }
-    val titleResource get() = when (requested) {
-        ScoreRequest.MELODY -> R.string.melody_score_title
-        ScoreRequest.ACCOMPANIMENT -> R.string.accompaniment_score_title
-        else -> R.string.score_extract_title
-    }
-    private var workingPart = if (originalAudio) ScorePart.ORIGINAL else ScorePart.MELODY
-    val usingPolyphonicModel get() = workingPart != ScorePart.MELODY
+    val usingPolyphonicModel get() = originalAudio
     private val mutableAvailable = MutableStateFlow<MelodyScoreState.Ready?>(null)
     val available = mutableAvailable.asStateFlow()
 
     fun loadIfNew(song: Song, stemPath: String?) {
         val source = Triple(song.contentUriString, song.dateModified, stemPath.orEmpty())
         if (latestSource == source || work?.isCompleted == false) return
+        val previousSource = latestSource
         latestSource = source
+        if (mutableAvailable.value?.draft == true &&
+            mutableCatalog.value?.source?.uri == song.contentUriString && previousSource?.second == song.dateModified
+        ) return
         mutableAvailable.value = null
+        mutableCatalog.value = null
+        draftSource = null
         load(song)
     }
 
@@ -95,23 +107,24 @@ internal class MelodyScoreViewModel @Inject constructor(
         runTask(R.string.melody_score_beats) { analyze(song) }
     }
 
-    fun generate(song: Song, request: ScoreRequest) {
+    fun generate(song: Song) {
         if (work?.isCompleted == false) return
-        requested = request
+        requested = ScoreRequest.MELODY
+        explicitGeneration = true
+        load(song)
+    }
+
+    fun regenerate(song: Song, profile: VocalNoteProfile) {
+        if (work?.isCompleted == false) return
+        pendingProfile = profile
         load(song)
     }
 
     fun openAvailable() {
         val ready = mutableAvailable.value ?: return
         if (work?.isCompleted == false) return
-        requested = ScoreRequest.CHOOSE
+        pendingProfile = null
         mutableState.value = ready
-    }
-
-    fun chooseParts() {
-        if (work?.isCompleted == false) return
-        requested = ScoreRequest.CHOOSE
-        mutableState.value = MelodyScoreState.Choose
     }
 
     fun installModel(song: Song, folder: Uri) {
@@ -147,11 +160,7 @@ internal class MelodyScoreViewModel @Inject constructor(
     private fun progress(stage: MelodyStage, progress: Float?) {
         val label = when (stage) {
             MelodyStage.BEATS -> R.string.melody_score_beats
-            MelodyStage.INFERENCE -> when (workingPart) {
-                ScorePart.MELODY -> R.string.melody_score_inference
-                ScorePart.ACCOMPANIMENT -> R.string.accompaniment_score_inference
-                ScorePart.ORIGINAL -> R.string.original_score_inference
-            }
+            MelodyStage.INFERENCE -> if (originalAudio) R.string.original_score_inference else R.string.melody_score_inference
         }
         updateProgress(label, progress)
     }
@@ -159,81 +168,142 @@ internal class MelodyScoreViewModel @Inject constructor(
     private suspend fun analyze(song: Song) {
         try {
             if (originalAudio) {
-                publish(originalRepository.load(song, progress = ::progress))
+                val input = originalRepository.load(song, progress = ::progress)
+                show(MelodyVersionData(input), input.chords, draft = false)
+                return
+            }
+            val catalog = repository.open(song)
+            mutableCatalog.value = catalog
+            val saved = catalog?.versions?.active?.result
+            val profile = pendingProfile
+            if (profile != null) {
+                val base = mutableAvailable.value?.result ?: saved
+                val (source, result) = repository.generate(song, base, profile, ::progress)
+                val harmony = analyzeHarmony(song, result.input.durationMs)
+                draftSource = source
+                show(result, harmony, draft = true)
+                pendingProfile = null
+            } else if (saved != null) {
+                show(saved, analyzeHarmony(song, saved.input.durationMs), draft = false)
+            } else if (explicitGeneration || (catalog == null && requested == ScoreRequest.MELODY)) {
+                val (source, result) = repository.generate(song, null, VocalNoteProfile.STANDARD, ::progress)
+                val harmony = analyzeHarmony(song, result.input.durationMs)
+                val stored = repository.changeVersions(song, source) {
+                    if (it.active == null) it.add(result) else it
+                }
+                mutableCatalog.value = stored
+                show(requireNotNull(stored.versions.active).result, harmony, draft = false)
+                explicitGeneration = false
             } else {
-                val request = requested
-                val previous = mutableAvailable.value?.input
-                var melody = previous?.takeIf { it.part == ScorePart.MELODY }?.copy(accompanimentNotes = null)
-                var accompaniment = previous?.takeIf { it.part == ScorePart.ACCOMPANIMENT }
-                    ?: previous?.accompanimentNotes?.let {
-                        previous.copy(notes = it, originalAudio = true, part = ScorePart.ACCOMPANIMENT, accompanimentNotes = null)
-                    }
-                if (accompaniment == null) accompaniment = originalRepository.cachedAccompaniment(song)
-                if (melody == null && repository.hasCached(song)) {
-                    workingPart = ScorePart.MELODY
-                    melody = repository.load(song, ::progress)
-                }
-                retainAvailable(melody, accompaniment)
-                if (melody == null && request in listOf(ScoreRequest.MELODY, ScoreRequest.BOTH)) {
-                    workingPart = ScorePart.MELODY
-                    melody = repository.load(song, ::progress)
-                    retainAvailable(melody, accompaniment)
-                }
-                if (accompaniment == null && request in listOf(ScoreRequest.ACCOMPANIMENT, ScoreRequest.BOTH)) {
-                    workingPart = ScorePart.ACCOMPANIMENT
-                    accompaniment = originalRepository.load(song, accompaniment = true, timing = melody, progress = ::progress)
-                    retainAvailable(melody, accompaniment)
-                }
-                mutableState.value = mutableAvailable.value ?: MelodyScoreState.Choose
+                mutableState.value = MelodyScoreState.Choose
             }
         } catch (_: MelodyModelMissing) {
             mutableState.value = MelodyScoreState.NeedsModel
         } catch (_: MelodyStemsMissing) {
             mutableState.value = MelodyScoreState.NeedsStems
         } catch (_: MelodyAudioTooLong) {
-            mutableState.value = MelodyScoreState.AudioTooLong
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Exception) {
-            Timber.w(failure, "Score analysis failed")
-            mutableState.value = MelodyScoreState.Failed
+            pendingProfile = null
+            mutableState.value = mutableAvailable.value?.copy(failed = true) ?: MelodyScoreState.AudioTooLong
         }
     }
 
-    private suspend fun retainAvailable(melody: MelodyInput?, accompaniment: MelodyInput?) {
-        val input = when {
-            melody != null && accompaniment != null -> {
-                require(melody.durationMs == accompaniment.durationMs)
-                val timing = mutableAvailable.value?.input
-                melody.copy(
-                    beatsMs = timing?.beatsMs ?: melody.beatsMs,
-                    downbeatIndex = timing?.downbeatIndex ?: melody.downbeatIndex,
-                    beatsPerBar = timing?.beatsPerBar ?: melody.beatsPerBar,
-                    accompanimentNotes = accompaniment.notes,
-                )
+    private suspend fun analyzeHarmony(song: Song, durationMs: Long): ChordTimeline? {
+        updateProgress(R.string.chord_progression_analyzing, null)
+        return repository.loadChords(song, durationMs)
+    }
+
+    private suspend fun render(
+        result: MelodyVersionData,
+        chords: ChordTimeline?,
+        draft: Boolean,
+    ): MelodyScoreState.Ready {
+        val input = result.input.copy(chords = chords)
+        val notation = result.notation
+        val score = withContext(Dispatchers.Default) {
+            buildMelodyScore(input, notation.meter, notation.downbeat, notation.offsetMs,
+                notation.quantization, notation.detectTriplets)
+        }
+        return MelodyScoreState.Ready(input, score, result, draft)
+    }
+
+    private suspend fun show(result: MelodyVersionData, chords: ChordTimeline?, draft: Boolean) {
+        val ready = render(result, chords, draft)
+        mutableAvailable.value = ready
+        mutableState.value = ready
+    }
+
+    fun refreshHarmony(song: Song) {
+        val ready = mutableState.value as? MelodyScoreState.Ready ?: return
+        if (originalAudio || ready.updating || work?.isCompleted == false) return
+        viewModelScope.launch {
+            val harmony = repository.loadChords(song, ready.input.durationMs)
+            if (ready.input.chords == harmony || mutableState.value !== ready) return@launch
+            val refreshed = render(ready.result, harmony, ready.draft)
+            if (mutableState.value === ready) {
+                mutableAvailable.value = refreshed
+                mutableState.value = refreshed
             }
-            else -> melody ?: accompaniment ?: return
         }
-        if (input != mutableAvailable.value?.input) buildReady(input)
     }
 
-    private suspend fun buildReady(input: MelodyInput): MelodyScoreState.Ready {
-        val previous = mutableAvailable.value
-        val meter = previous?.score?.beatsPerBar ?: input.beatsPerBar
-        val first = previous?.downbeatIndex ?: input.downbeatIndex
-        val offset = previous?.beatOffsetMs ?: 0
-        val score = withContext(Dispatchers.Default) { buildMelodyScore(input, meter, first, offset) }
-        return MelodyScoreState.Ready(input, score, first, offset).also { mutableAvailable.value = it }
+    fun saveDraft(song: Song, name: String) {
+        val ready = mutableState.value as? MelodyScoreState.Ready ?: return
+        if (!ready.draft) return
+        val source = draftSource ?: return
+        changeVersions(song, source) { it.add(ready.result, name.trim()) }
     }
 
-    private suspend fun publish(input: MelodyInput) {
-        mutableState.value = buildReady(input)
+    fun discardDraft(song: Song) {
+        val ready = mutableState.value as? MelodyScoreState.Ready ?: return
+        if (!ready.draft || ready.updating || work?.isCompleted == false) return
+        draftSource = null
+        pendingProfile = null
+        mutableAvailable.value = null
+        load(song)
+    }
+
+    fun changeSavedVersions(
+        song: Song,
+        change: (AnalysisVersions<MelodyVersionData>) -> AnalysisVersions<MelodyVersionData>,
+    ) {
+        val source = mutableCatalog.value?.source ?: return
+        changeVersions(song, source, change)
+    }
+
+    private fun changeVersions(
+        song: Song,
+        source: StemSource,
+        change: (AnalysisVersions<MelodyVersionData>) -> AnalysisVersions<MelodyVersionData>,
+    ) {
+        val ready = mutableState.value as? MelodyScoreState.Ready ?: return
+        if (ready.updating || work?.isCompleted == false || mutableExporting.value) return
+        work = viewModelScope.launch {
+            mutableState.value = ready.copy(updating = true, failed = false)
+            try {
+                val catalog = repository.changeVersions(song, source, change)
+                mutableCatalog.value = catalog
+                val saved = catalog.versions.active?.result
+                draftSource = null
+                if (saved == null) {
+                    mutableAvailable.value = null
+                    requested = ScoreRequest.CHOOSE
+                    mutableState.value = MelodyScoreState.Choose
+                } else {
+                    show(saved, ready.input.chords, draft = false)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                Timber.w(failure, "Melody version could not be changed")
+                mutableState.value = ready.copy(failed = true)
+            }
+        }
     }
 
     private fun runTask(
         initialLabel: Int,
         failureState: MelodyScoreState = MelodyScoreState.Failed,
-        onCancelled: () -> MelodyScoreState = { MelodyScoreState.Cancelled },
+        onCancelled: () -> MelodyScoreState = { mutableAvailable.value ?: MelodyScoreState.Cancelled },
         action: suspend () -> Unit,
     ) {
         if (work?.isCompleted == false) return
@@ -245,9 +315,13 @@ internal class MelodyScoreViewModel @Inject constructor(
                 throw cancelled
             } catch (failure: Exception) {
                 Timber.w(failure, "Melody task failed")
-                mutableState.value = failureState
+                pendingProfile = null
+                mutableState.value = mutableAvailable.value?.copy(failed = true) ?: failureState
             } finally {
-                if (mutableState.value == MelodyScoreState.Cancelling) mutableState.value = onCancelled()
+                if (mutableState.value == MelodyScoreState.Cancelling) {
+                    if (mutableAvailable.value != null) pendingProfile = null
+                    mutableState.value = onCancelled()
+                }
             }
         }
     }
@@ -264,25 +338,22 @@ internal class MelodyScoreViewModel @Inject constructor(
         work?.cancel()
     }
 
-    fun changeGrid(beatsPerBar: Int, downbeatIndex: Int, beatOffsetMs: Int) {
+    fun changeNotation(notation: MelodyNotation) {
         val ready = mutableState.value as? MelodyScoreState.Ready ?: return
-        if (ready.updating || (ready.score.beatsPerBar == beatsPerBar &&
-                ready.downbeatIndex == downbeatIndex && ready.beatOffsetMs == beatOffsetMs)
-        ) return
-        mutableState.value = ready.copy(updating = true)
-        viewModelScope.launch {
+        if (ready.updating || ready.result.notation == notation || work?.isCompleted == false) return
+        work = viewModelScope.launch {
+            val updating = ready.copy(updating = true, failed = false)
+            mutableState.value = updating
             val next = try {
-                val score = withContext(Dispatchers.Default) {
-                    buildMelodyScore(ready.input, beatsPerBar, downbeatIndex, beatOffsetMs)
-                }
-                ready.copy(score = score, downbeatIndex = downbeatIndex, beatOffsetMs = beatOffsetMs)
+                if (!originalAudio && draftSource == null) draftSource = mutableCatalog.value?.source
+                render(ready.result.copy(notation = notation), ready.input.chords, draft = !originalAudio)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
                 Timber.w(failure, "Could not update the melody score beat grid")
-                ready
+                ready.copy(failed = true)
             }
-            if ((mutableState.value as? MelodyScoreState.Ready)?.input === ready.input) {
+            if (mutableState.value === updating) {
                 mutableAvailable.value = next
                 mutableState.value = next
             }

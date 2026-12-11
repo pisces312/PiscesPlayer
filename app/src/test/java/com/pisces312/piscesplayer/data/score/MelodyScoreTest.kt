@@ -59,7 +59,7 @@ class MelodyScoreTest {
     }
 
     @Test
-    fun `inaccurate uncertain and duplicate harmonies are excluded and slash bass is exported`() {
+    fun `uncertain harmony becomes a gap and slash bass is exported`() {
         val chord = ChordSymbol.parse("D♭/A♭")!!
         val timeline = ChordTimeline(2_000, listOf(
             ChordSegment(0, chord),
@@ -71,14 +71,17 @@ class MelodyScoreTest {
         val score = buildMelodyScore(MelodyInput(
             2_000, listOf(0, 500, 1_000, 1_500, 2_000), 0, 4, emptyList(), timeline,
         ))
-        assertEquals(listOf(0, 60), score.measures.single().harmonies.map { it.tick })
+        assertEquals(listOf(0, 24, 30, 48, 60), score.measures.single().harmonies.map { it.tick })
         val xml = xml("Score", score)
         assertEquals("-5", xml.getElementsByTagName("fifths").item(0).textContent)
         assertEquals("D", xml.getElementsByTagName("root-step").item(0).textContent)
         assertEquals("-1", xml.getElementsByTagName("root-alter").item(0).textContent)
         assertEquals("A", xml.getElementsByTagName("bass-step").item(0).textContent)
-        assertEquals("60", xml.getElementsByTagName("offset").item(0).textContent)
-        assertEquals("yes", xml.getElementsByTagName("rest").item(0).attributes.getNamedItem("measure").nodeValue)
+        val rests = xml.getElementsByTagName("duration")
+        assertEquals(96, (0 until rests.length).sumOf { rests.item(it).textContent.toInt() })
+        assertTrue(score.measures.single().harmonies.all { mark ->
+            score.measures.single().events.any { it.tick == mark.tick }
+        })
     }
 
     @Test

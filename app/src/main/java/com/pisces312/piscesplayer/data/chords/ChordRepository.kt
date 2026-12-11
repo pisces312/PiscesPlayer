@@ -2,6 +2,8 @@ package com.pisces312.piscesplayer.data.chords
 
 import android.content.Context
 import android.net.Uri
+import com.pisces312.piscesplayer.data.analysis.AnalysisVersions
+import com.pisces312.piscesplayer.data.analysis.AnalysisVersionStore
 import com.pisces312.piscesplayer.data.model.Song
 import com.pisces312.piscesplayer.data.rhythm.RhythmChartGenerator
 import com.pisces312.piscesplayer.data.rhythm.RhythmGenerationException
@@ -17,15 +19,13 @@ import javax.inject.Singleton
 import kotlin.math.roundToLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-
-internal data class SongChords(val source: ChordSource, val timeline: ChordTimeline)
+import org.json.JSONArray
 
 internal class ChordAudioTooLong : IOException("Audio exceeds the chord analysis buffer budget")
 
@@ -34,55 +34,87 @@ internal class ChordRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val separation: StemSeparation,
 ) {
-    private val store = ChordStore(File(context.noBackupFilesDir, "chord-progressions"))
+    private val legacy = ChordStore(File(context.noBackupFilesDir, "chord-progressions"))
+    private val store = AnalysisVersionStore(File(context.noBackupFilesDir, "chord-versions"),
+        ChordVersionData::encode, ChordVersionData::decode)
     private val operation = Mutex()
     private val sampleBudget = minOf(6_000_000L, Runtime.getRuntime().maxMemory() / (10 * Float.SIZE_BYTES))
 
     suspend fun load(song: Song): SongChords = withContext(Dispatchers.IO) {
         operation.withLock {
-            val original = runCatching { separation.source(song) }.getOrNull()
-            val source = ChordSource(song.contentUriString, original?.size ?: -1L, original?.modified ?: song.dateModified)
-            val cached = store.load(source)
-            if (cached != null && (cached.fromAccompaniment || cached.segments.any { it.edited })) {
-                return@withLock SongChords(source, cached)
-            }
-            val backingFile = separation.observe(song).first().result?.accompaniment
-            if (cached != null && backingFile == null) return@withLock SongChords(source, cached)
-            val job = currentCoroutineContext()
-            val checkCancellation = { job.ensureActive() }
-            if (song.duration > 0 && song.duration / 1_000 > sampleBudget / 8_000) throw ChordAudioTooLong()
-            val mix = decode(Uri.parse(song.contentUriString), song.mimeType, checkCancellation)
-            val accompaniment = backingFile?.let {
-                try {
-                    decode(Uri.fromFile(it), "audio/wav", checkCancellation)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    null
-                }
-            }
-            if (cached != null && accompaniment == null) return@withLock SongChords(source, cached)
-            val beats = withContext(Dispatchers.Default) { estimateChordBeats(mix, checkCancellation) }
-            val result = withContext(Dispatchers.Default) {
-                ChordAnalyzer.analyze(mix.samples, mix.rate, beats, accompaniment, checkCancellation)
-            }
-            checkCancellation()
-            store.save(source, result)
-            SongChords(source, result)
+            val source = source(song)
+            val saved = loadVersions(source)
+            val versions = saved ?: AnalysisVersions<ChordVersionData>().add(analyze(song, source, ChordAnalysisSettings()))
+                .also { store.save(source.fileName, source.stamp(), it) }
+            SongChords(source, versions)
         }
     }
 
-    suspend fun saveCorrection(songChords: SongChords, index: Int, startMs: Long, symbol: ChordSymbol): SongChords =
-        withContext(Dispatchers.IO + NonCancellable) {
+    suspend fun generate(song: Song, source: ChordSource, settings: ChordAnalysisSettings): ChordVersionData =
+        withContext(Dispatchers.IO) {
             operation.withLock {
-                val latest = store.load(songChords.source) ?: songChords.timeline
-                val segment = songChords.timeline.segments[index]
-                check(latest.segments.getOrNull(index) == segment)
-                val edited = latest.correct(index, startMs, symbol)
-                store.save(songChords.source, edited)
-                songChords.copy(timeline = edited)
+                check(source(song) == source)
+                analyze(song, source, settings)
             }
         }
+
+    suspend fun changeVersions(
+        song: Song,
+        expected: ChordSource,
+        change: (AnalysisVersions<ChordVersionData>) -> AnalysisVersions<ChordVersionData>,
+    ): SongChords = withContext(Dispatchers.IO) {
+        operation.withLock {
+            val source = source(song)
+            check(source == expected)
+            val next = change(loadVersions(source) ?: AnalysisVersions())
+            currentCoroutineContext().ensureActive()
+            store.save(source.fileName, source.stamp(), next)
+            SongChords(source, next)
+        }
+    }
+
+    private fun source(song: Song): ChordSource {
+        val original = runCatching { separation.source(song) }.getOrNull()
+        return ChordSource(song.contentUriString, original?.size ?: -1L, original?.modified ?: song.dateModified)
+    }
+
+    private fun ChordSource.stamp(): String = JSONArray(listOf(uri, bytes, modified)).toString()
+
+    private fun loadVersions(source: ChordSource): AnalysisVersions<ChordVersionData>? =
+        store.load(source.fileName, source.stamp()) ?: legacy.load(source)?.let { timeline ->
+            AnalysisVersions<ChordVersionData>().add(ChordVersionData(timeline)).also {
+                store.save(source.fileName, source.stamp(), it)
+            }
+        }
+
+    private suspend fun analyze(song: Song, expected: ChordSource, settings: ChordAnalysisSettings): ChordVersionData {
+        val job = currentCoroutineContext()
+        val checkCancellation = { job.ensureActive() }
+        if (song.duration > 0 && song.duration / 1_000 > sampleBudget / 8_000) throw ChordAudioTooLong()
+        val backingFile = if (settings.source == ChordAnalysisSource.AUTO) {
+            separation.observe(song).first().result?.accompaniment
+        } else null
+        val mix = decode(Uri.parse(song.contentUriString), song.mimeType, checkCancellation)
+        val accompaniment = backingFile?.let {
+            try {
+                decode(Uri.fromFile(it), "audio/wav", checkCancellation)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+        }
+        val beats = withContext(Dispatchers.Default) { estimateChordBeats(mix, checkCancellation) }
+        val result = withContext(Dispatchers.Default) {
+            ChordAnalyzer.analyze(mix.samples, mix.rate, beats, accompaniment, checkCancellation, settings.changeRate)
+        }
+        checkCancellation()
+        check(source(song) == expected)
+        if (result.fromAccompaniment) {
+            check(separation.observe(song).first().result?.accompaniment == backingFile)
+        }
+        return ChordVersionData(result, settings, backingFile?.parentFile?.name?.takeIf { result.fromAccompaniment })
+    }
 
     private fun decode(uri: Uri, mimeType: String?, checkCancellation: () -> Unit): ChordAudio {
         val file = File.createTempFile("chord-audio-", ".pcm", context.cacheDir)

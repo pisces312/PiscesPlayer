@@ -15,6 +15,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import com.pisces312.piscesplayer.data.score.AccompanimentPattern
 import com.pisces312.piscesplayer.data.score.MelodyScore
 import com.pisces312.piscesplayer.data.score.ScoreAudition
 import com.pisces312.piscesplayer.data.score.writeScoreMidi
@@ -49,8 +50,18 @@ internal class ScoreMidiPlayer(
     private var measurePositions = emptyList<Long>()
     private var startMeasure = 0
     private var pendingPlay = false
+    private var pattern = AccompanimentPattern.BLOCK
+    private var transpose = 0
 
-    fun toggle(score: MelodyScore, next: ScoreAudition, index: Int) {
+    fun toggle(
+        score: MelodyScore,
+        next: ScoreAudition,
+        index: Int,
+        pattern: AccompanimentPattern,
+        transpose: Int,
+    ) {
+        this.pattern = pattern
+        this.transpose = transpose
         if (mode == next) {
             val engine = player ?: return
             if (engine.playWhenReady) engine.pause()
@@ -72,11 +83,13 @@ internal class ScoreMidiPlayer(
         mode = next
         loading = true
         measureIndex = index
+        val pattern = this.pattern
+        val transpose = this.transpose
         task = scope.launch {
             var pendingFile: File? = null
             try {
                 val scoreMidi = withContext(Dispatchers.IO) {
-                    writeScoreMidi(score, next, index).also { midi ->
+                    writeScoreMidi(score, next, index, pattern, transpose).also { midi ->
                         pendingFile = File.createTempFile("score-audition-", ".mid", context.cacheDir)
                         requireNotNull(pendingFile).writeBytes(midi.bytes)
                     }
@@ -124,6 +137,13 @@ internal class ScoreMidiPlayer(
                 pendingFile?.delete()
             }
         }
+    }
+
+    fun updateArrangement(score: MelodyScore, pattern: AccompanimentPattern, transpose: Int) {
+        val rebuild = this.transpose != transpose || mode?.usesHarmony == true
+        this.pattern = pattern
+        this.transpose = transpose
+        if (rebuild) seek(score, measureIndex)
     }
 
     fun seek(score: MelodyScore, index: Int) {

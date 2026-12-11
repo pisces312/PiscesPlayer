@@ -1,36 +1,13 @@
 package com.pisces312.piscesplayer.data.score
 
 import com.pisces312.piscesplayer.data.game.GameNote
-import com.pisces312.piscesplayer.data.rhythm.RhythmPcmFile
-import com.pisces312.piscesplayer.data.stems.wavHeader
-import java.io.File
-import java.io.RandomAccessFile
 import java.io.StringWriter
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OriginalAudioScoreTest {
-    @Test
-    fun accompanimentPcmSkipsTheWavHeaderWithoutShiftingSamples() {
-        val file = File.createTempFile("accompaniment-offset", ".wav")
-        try {
-            val header = wavHeader(4)
-            val frames = byteArrayOf(0, 64, 0, 64, 0, 64, 0, 64, 0, -64, 0, -64, 0, -64, 0, -64)
-            file.writeBytes(header + frames)
-            RandomAccessFile(file, "r").use { wav ->
-                val reader = PitchPcmReader(wav, RhythmPcmFile(file, 44_100, 2), header.size)
-                val samples = FloatArray(4)
-                reader.read(-1, samples)
-                assertArrayEquals(floatArrayOf(0f, 0.5f, -0.5f, 0f), samples, 0f)
-            }
-        } finally {
-            file.delete()
-        }
-    }
-
     @Test
     fun simultaneousPitchesAndSustainsKeepTheirOwnDurations() {
         val input = MelodyInput(

@@ -29,4 +29,14 @@
     <string name="chord_progression_start_range">%1$s–%2$s 秒</string>
     <string name="chord_progression_save">保存</string>
     <string name="chord_progression_cancel">取消</string>
+    <string name="chord_analysis_settings">和弦设置</string>
+    <string name="chord_analysis_source">音频来源</string>
+    <string name="chord_analysis_auto">自动</string>
+    <string name="chord_analysis_mix">仅原曲</string>
+    <string name="chord_analysis_changes">换和弦灵敏度</string>
+    <string name="chord_analysis_stable">稳定</string>
+    <string name="chord_analysis_sensitive">灵敏</string>
+    <string name="chord_analysis_regenerate">重新分析</string>
+    <string name="chord_analysis_empty">可在「和弦设置」中分析这首歌。</string>
+    <string name="chord_version_summary">%1$s · %2$s</string>
 </resources>

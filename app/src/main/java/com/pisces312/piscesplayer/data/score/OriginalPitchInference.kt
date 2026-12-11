@@ -33,10 +33,9 @@ internal fun inferOriginalPitches(
     model: File,
     pcm: RhythmPcmFile,
     checkCancellation: () -> Unit,
-    dataOffset: Int = 0,
     progress: (Float) -> Unit,
 ): List<GameNote> {
-    val duration = (pcm.file.length() - dataOffset) / (pcm.channels * 2) / pcm.sampleRate.toDouble()
+    val duration = pcm.frames.toDouble() / pcm.sampleRate
     val frameCount = ceil(duration * PITCH_RATE / PITCH_HOP).toLong()
     val decoder = OriginalPitchDecoder(duration)
     val ort = OrtEnvironment.getEnvironment()
@@ -50,7 +49,7 @@ internal fun inferOriginalPitches(
         options.setInterOpNumThreads(1)
         ort.createSession(model.absolutePath, options).use { session ->
             RandomAccessFile(pcm.file, "r").use { file ->
-                val reader = PitchPcmReader(file, pcm, dataOffset)
+                val reader = PitchPcmReader(file, pcm)
                 for (offset in 0L until frameCount step CORE_FRAMES.toLong()) {
                     checkCancellation()
                     reader.read((offset - EDGE_FRAMES) * PITCH_HOP, window)
@@ -121,13 +120,11 @@ internal class OriginalPitchDecoder(private val durationSeconds: Double) {
 }
 
 /** Reads a fixed-size mono window on the model clock, averaging source samples over each output sample. */
-internal class PitchPcmReader(
-    private val file: RandomAccessFile, pcm: RhythmPcmFile, private val dataOffset: Int = 0,
-) {
+internal class PitchPcmReader(private val file: RandomAccessFile, pcm: RhythmPcmFile) {
     private val sourceRate = pcm.sampleRate
     private val channels = pcm.channels
+    private val totalFrames = pcm.frames
     private val frameBytes = channels * 2
-    private val totalFrames = (file.length() - dataOffset) / frameBytes
     private val ratio = sourceRate.toDouble() / PITCH_RATE
     private val bytes = ByteBuffer.allocate((ceil(WINDOW_SAMPLES * ratio).toInt() + 2) * frameBytes)
         .order(ByteOrder.LITTLE_ENDIAN)
@@ -135,7 +132,7 @@ internal class PitchPcmReader(
     fun read(start: Long, output: FloatArray) {
         val firstFrame = floor(start * ratio).toLong().coerceIn(0, totalFrames)
         val lastFrame = ceil((start + output.size) * ratio).toLong().coerceIn(0, totalFrames)
-        file.seek(dataOffset + firstFrame * frameBytes)
+        file.seek(firstFrame * frameBytes)
         file.readFully(bytes.array(), 0, ((lastFrame - firstFrame) * frameBytes).toInt())
         for (i in output.indices) {
             val from = (start + i) * ratio

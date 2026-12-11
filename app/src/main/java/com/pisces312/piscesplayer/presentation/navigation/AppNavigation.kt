@@ -866,6 +866,7 @@ fun AppNavigation(
                         playerViewModel = playerViewModel,
                         viewModel = hiltViewModel(),
                         onBack = { navController.popBackStack() },
+                        onOpenChords = { id -> navController.navigateSafely(Screen.ChordProgression.createRoute(id)) },
                     )
                 }
             }
