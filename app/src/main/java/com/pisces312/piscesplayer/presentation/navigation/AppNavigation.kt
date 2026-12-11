@@ -862,6 +862,25 @@ fun AppNavigation(
                     )
                 }
             }
+            composable(
+                route = Screen.OriginalAudioScore.route,
+                arguments = listOf(
+                    navArgument("songId") { type = NavType.StringType },
+                    navArgument("originalAudio") {
+                        type = NavType.BoolType
+                        defaultValue = true
+                    },
+                ),
+            ) { entry ->
+                ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {
+                    MelodyScoreScreen(
+                        songId = requireNotNull(entry.arguments?.getString("songId")),
+                        playerViewModel = playerViewModel,
+                        viewModel = hiltViewModel(),
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+            }
             composable(Screen.GameBenchmark.route) {
                 ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {
                     GameBenchmarkScreen(onBack = { navController.popBackStack() })

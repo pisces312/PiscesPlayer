@@ -49,7 +49,7 @@ internal fun detectOriginalBeats(
             val origin = (windowStart * factor * 1_000.0 / pcm.sampleRate).roundToLong()
             val from = (coreStart * factor * 1_000.0 / pcm.sampleRate).roundToLong()
             val through = minOf(durationMs, (coreEnd * factor * 1_000.0 / pcm.sampleRate).roundToLong())
-            val local = estimateQuarterBeats(samples, rate, checkCancellation)
+            val local = estimateQuarterBeats(samples, rate, beats.lastOrNull()?.minus(origin), checkCancellation)
             val previousPeriod = if (beats.size >= 2) beats.last() - beats[beats.lastIndex - 1] else 0L
             for (beat in local) {
                 val absolute = origin + beat.timeMs
@@ -69,7 +69,9 @@ internal fun detectOriginalBeats(
 
 private data class BeatAccent(val timeMs: Long, val accent: Double)
 
-private fun estimateQuarterBeats(samples: FloatArray, rate: Int, checkCancellation: () -> Unit): List<BeatAccent> {
+private fun estimateQuarterBeats(
+    samples: FloatArray, rate: Int, anchorMs: Long?, checkCancellation: () -> Unit,
+): List<BeatAccent> {
     val durationMs = (samples.size * 1_000.0 / rate).roundToInt()
     val analysis = try {
         if (durationMs < 2_000 || rate < 8_000) null else RhythmChartGenerator.analyze(
@@ -110,13 +112,19 @@ private fun estimateQuarterBeats(samples: FloatArray, rate: Int, checkCancellati
     val onsets = subdivisions.map { onsetAccent(analysis, it, windowMs) }
     val scale = onsets.sorted().let { it[(it.lastIndex * 0.85).toInt()] }.coerceAtLeast(0.01)
     val accents = subdivisions.indices.map { i -> harmonic[i] + 0.30 * (onsets[i] / scale).coerceAtMost(2.0) }
-    val phase = if (useEverySubdivision) 0 else {
-        val even = phaseMean(accents, 0, 2)
-        val odd = phaseMean(accents, 1, 2)
-        if (odd > even) 1 else 0
-    }
+    val phase = if (useEverySubdivision) 0 else chooseQuarterPhase(subdivisions, accents, anchorMs, quarterPeriod)
     val step = if (useEverySubdivision) 1 else 2
     return (phase until subdivisions.size step step).map { BeatAccent(subdivisions[it], accents[it]) }
+}
+
+internal fun chooseQuarterPhase(
+    subdivisions: List<Long>, accents: List<Double>, anchorMs: Long?, quarterPeriod: Double,
+): Int {
+    if (anchorMs != null && anchorMs in subdivisions.first()..subdivisions.last()) {
+        val nearest = subdivisions.indices.minBy { abs(subdivisions[it] - anchorMs) }
+        if (abs(subdivisions[nearest] - anchorMs) <= quarterPeriod * 0.18) return nearest % 2
+    }
+    return if (phaseMean(accents, 1, 2) > phaseMean(accents, 0, 2)) 1 else 0
 }
 
 private fun onsetAccent(analysis: DspAnalysis, timeMs: Long, window: Double): Double {

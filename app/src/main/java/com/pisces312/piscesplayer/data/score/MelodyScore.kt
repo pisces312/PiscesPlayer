@@ -21,6 +21,7 @@ internal data class MelodyInput(
     val beatsPerBar: Int,
     val notes: List<GameNote>,
     val chords: ChordTimeline?,
+    val originalAudio: Boolean = false,
 )
 
 internal data class MelodyScore(
@@ -28,6 +29,7 @@ internal data class MelodyScore(
     val beatsPerBar: Int,
     val key: ChordKey?,
     val clef: MelodyClef,
+    val originalAudio: Boolean = false,
 )
 
 internal enum class MelodyClef(val sign: Char, val line: Int, val staffBottom: Int) {
@@ -50,6 +52,7 @@ internal data class MelodyMeasure(
     val harmonies: List<MelodyHarmony>,
     val implicit: Boolean,
     val tempoChanges: List<MelodyTempo>,
+    val bassEvents: List<MelodyEvent> = emptyList(),
 )
 
 internal data class MelodyEvent(
@@ -64,6 +67,15 @@ internal data class MelodyEvent(
     val dots: Int,
     val triplet: Boolean,
     val beams: List<MelodyBeam> = emptyList(),
+    val chord: List<MelodyChordTone> = emptyList(),
+)
+
+internal data class MelodyChordTone(
+    val pitch: Int,
+    val originalStartMs: Long,
+    val originalEndMs: Long,
+    val tieStart: Boolean,
+    val tieStop: Boolean,
 )
 
 internal data class MelodyHarmony(val tick: Int, val symbol: ChordSymbol)
@@ -82,9 +94,10 @@ internal fun buildMelodyScore(
     input: MelodyInput,
     beatsPerBar: Int = input.beatsPerBar,
     downbeatIndex: Int = input.downbeatIndex,
+    beatOffsetMs: Int = 0,
 ): MelodyScore {
     require(input.durationMs > 0 && beatsPerBar in 2..4)
-    val grid = BeatGrid(input.beatsMs)
+    val grid = BeatGrid(if (beatOffsetMs == 0) input.beatsMs else input.beatsMs.map { it + beatOffsetMs })
     val barTicks = beatsPerBar * BEAT
     val downbeat = downbeatIndex.mod(beatsPerBar) * BEAT
     val start = grid.straightTick(0)
@@ -93,8 +106,11 @@ internal fun buildMelodyScore(
         it.pitch in 0..127 && it.start.isFinite() && it.end.isFinite() &&
             it.end > maxOf(0.0, it.start) && it.start * 1_000 < input.durationMs
     }.sortedBy(GameNote::start)
-    val tripletBeats = findTripletBeats(source, grid, start, end)
-    val notes = quantize(source, grid, tripletBeats, start, end)
+    val tripletBeats = if (input.originalAudio) emptySet() else findTripletBeats(source, grid, start, end)
+    val notes = if (input.originalAudio) emptyList() else quantize(source, grid, tripletBeats, start, end)
+    val polyphonic = if (input.originalAudio) quantizeOriginalPitches(source, grid, start, end) else emptyList()
+    val treble = PolyphonicStaff(polyphonic.filter { it.source.pitch >= 60 })
+    val bass = PolyphonicStaff(polyphonic.filter { it.source.pitch < 60 })
     val clef = if (notes.isNotEmpty() && notes.all { it.source.pitch <= 60 } &&
         notes.any { it.source.pitch < 60 }) MelodyClef.BASS else MelodyClef.TREBLE
     val chords = input.chords?.takeIf { abs(it.durationMs - input.durationMs) <= 120 }
@@ -125,8 +141,13 @@ internal fun buildMelodyScore(
                 if (note.to > to) break
                 noteIndex++
             }
-            addEvents(events, cursor, to, from, bar, beatsPerBar, null, tripletBeats)
+            if (input.originalAudio) treble.appendBar(events, from, to, bar, beatsPerBar)
+            else addEvents(events, cursor, to, from, bar, beatsPerBar, null, tripletBeats)
             addBeams(events, from)
+            val bassEvents = if (input.originalAudio) buildList {
+                bass.appendBar(this, from, to, bar, beatsPerBar)
+                addBeams(this, from)
+            } else emptyList()
             val marks = buildList {
                 while (harmonyIndex < harmonies.size && harmonies[harmonyIndex].tick < to) {
                     val mark = harmonies[harmonyIndex++]
@@ -143,11 +164,11 @@ internal fun buildMelodyScore(
             val startMs = if (from == start) 0L else grid.millis(from).roundToLong()
             val endMs = if (to == end) input.durationMs else grid.millis(to).roundToLong()
             add(MelodyMeasure(number++, startMs, endMs, to - from, grid.tempo(from),
-                events, marks, to - from != barTicks, tempos))
+                events, marks, to - from != barTicks, tempos, bassEvents))
             bar += barTicks
         }
     }
-    return MelodyScore(measures, beatsPerBar, chords?.key, clef)
+    return MelodyScore(measures, beatsPerBar, chords?.key, clef, input.originalAudio)
 }
 
 private class BeatGrid(private val beats: List<Long>) {
@@ -220,6 +241,54 @@ private fun quantize(
                 add(QuantizedNote(from, to, note))
                 cursor = to
             }
+        }
+    }
+}
+
+private fun quantizeOriginalPitches(
+    source: List<GameNote>,
+    grid: BeatGrid,
+    start: Int,
+    end: Int,
+): List<QuantizedNote> = source.groupBy(GameNote::pitch).values.flatMap { samePitch ->
+    val attacks = samePitch.groupBy { grid.straightTick((it.start * 1_000).roundToLong()).coerceIn(start, end) }
+        .entries.toList()
+    attacks.mapIndexedNotNull { index, (from, candidates) ->
+        val note = candidates.maxBy(GameNote::end)
+        val nextOnset = attacks.getOrNull(index + 1)?.key ?: end
+        val release = grid.straightTick((note.end * 1_000).roundToLong())
+        val to = minOf(nextOnset, maxOf(from + STRAIGHT_STEP, release))
+        if (to > from) QuantizedNote(from, to, note) else null
+    }
+}.sortedWith(compareBy({ it.from }, { it.source.pitch }))
+
+private class PolyphonicStaff(private val notes: List<QuantizedNote>) {
+    private val active = mutableListOf<QuantizedNote>()
+    private var index = 0
+
+    fun appendBar(events: MutableList<MelodyEvent>, from: Int, to: Int, bar: Int, meter: Int) {
+        var tick = from
+        while (tick < to) {
+            active.removeAll { it.to <= tick }
+            while (index < notes.size && notes[index].from <= tick) active.add(notes[index++])
+            val boundary = minOf(to, notes.getOrNull(index)?.from ?: to, active.minOfOrNull { it.to } ?: to)
+            val sounding = active.sortedBy { it.source.pitch }
+            val first = events.size
+            addEvents(events, tick, boundary, from, bar, meter, sounding.firstOrNull(), emptySet())
+            if (sounding.size > 1) {
+                for (i in first until events.size) {
+                    val event = events[i]
+                    val startTick = from + event.tick
+                    events[i] = event.copy(chord = sounding.drop(1).map { note ->
+                        MelodyChordTone(
+                            note.source.pitch, (note.source.start * 1_000).roundToLong(),
+                            (note.source.end * 1_000).roundToLong(), tieStart = startTick + event.ticks < note.to,
+                            tieStop = startTick > note.from,
+                        )
+                    })
+                }
+            }
+            tick = boundary
         }
     }
 }

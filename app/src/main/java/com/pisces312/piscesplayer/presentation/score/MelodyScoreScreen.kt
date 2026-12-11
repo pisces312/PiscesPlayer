@@ -57,6 +57,7 @@ import com.pisces312.piscesplayer.presentation.components.StemProgress
 import com.pisces312.piscesplayer.presentation.viewmodel.PlayerViewModel
 import java.util.Locale
 
+private const val BASIC_PITCH_URL = "https://github.com/spotify/basic-pitch/tree/v0.4.0/basic_pitch/saved_models/icassp_2022"
 private const val GAME_RELEASE_URL = "https://github.com/openvpi/GAME/releases/tag/v1.0.3"
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -76,7 +77,9 @@ internal fun MelodyScoreScreen(
     val song = observed ?: current ?: openingSong
     val separation = playerViewModel.stemSeparation
     val supportedSong = song?.takeIf(separation::supports)
-    val stemState = supportedSong?.let { target ->
+    val originalAudio = viewModel.originalAudio
+    val titleRes = if (originalAudio) R.string.original_score_title else R.string.melody_score_title
+    val stemState = supportedSong?.takeUnless { originalAudio }?.let { target ->
         key(target.contentUriString, target.dateModified) {
             remember(target) { separation.observe(target) }.collectAsStateWithLifecycle(initialValue = null).value
         }
@@ -96,7 +99,7 @@ internal fun MelodyScoreScreen(
     LaunchedEffect(songId) { playerViewModel.restoreChordOriginal(songId) }
     val vocalsPath = stemState?.result?.vocals?.absolutePath
     LaunchedEffect(supportedSong?.contentUriString, supportedSong?.dateModified, vocalsPath) {
-        if (supportedSong != null && vocalsPath != null) viewModel.loadIfNew(supportedSong, vocalsPath)
+        if (supportedSong != null && (originalAudio || vocalsPath != null)) viewModel.loadIfNew(supportedSong, vocalsPath)
     }
 
     val context = LocalContext.current
@@ -120,6 +123,9 @@ internal fun MelodyScoreScreen(
     val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { folder ->
         if (supportedSong != null && folder != null) viewModel.installModel(supportedSong, folder)
     }
+    val originalModelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (supportedSong != null && uri != null) viewModel.installModel(supportedSong, uri)
+    }
     val xmlPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/vnd.recordare.musicxml+xml"),
     ) { uri ->
@@ -136,7 +142,7 @@ internal fun MelodyScoreScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Text(stringResource(R.string.melody_score_title), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(titleRes), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -150,8 +156,9 @@ internal fun MelodyScoreScreen(
                             onClick = {
                                 val title = supportedSong.title
                                     .replace(Regex("""[\p{Cntrl}/\\:*?"<>|]"""), "_").take(80).trim('.', ' ')
-                                val name = title.ifBlank { context.getString(R.string.melody_score_title) }
-                                xmlPicker.launch("${name}.musicxml")
+                                val name = title.ifBlank { context.getString(titleRes) }
+                                val suffix = if (originalAudio) "-original" else ""
+                                xmlPicker.launch("$name$suffix.musicxml")
                             },
                         ) {
                             Icon(Icons.Rounded.Save, stringResource(R.string.melody_score_export))
@@ -186,7 +193,9 @@ internal fun MelodyScoreScreen(
             }
             val runningStem = stemState?.runningTask
             when {
-                supportedSong == null -> ScoreStatus { Text(stringResource(R.string.melody_score_unavailable)) }
+                supportedSong == null -> ScoreStatus {
+                    Text(stringResource(if (originalAudio) R.string.original_score_unavailable else R.string.melody_score_unavailable))
+                }
                 ready != null -> {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp),
@@ -209,9 +218,20 @@ internal fun MelodyScoreScreen(
                         ) { Text(stringResource(R.string.melody_score_adjust_grid)) }
                     }
                     if (ready.updating || exporting) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (originalAudio) {
+                        Text(
+                            stringResource(R.string.original_score_draft),
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                     if (current == null || ready.input.notes.isEmpty()) {
-                        val message = if (ready.input.notes.isEmpty()) R.string.melody_score_no_notes
-                            else R.string.melody_score_other_song
+                        val message = when {
+                            ready.input.notes.isNotEmpty() -> R.string.melody_score_other_song
+                            originalAudio -> R.string.original_score_no_notes
+                            else -> R.string.melody_score_no_notes
+                        }
                         Text(
                             stringResource(message),
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
@@ -228,8 +248,8 @@ internal fun MelodyScoreScreen(
                     if (adjusting) BeatGridDialog(
                         ready = ready,
                         onDismiss = { adjusting = false },
-                        onApply = { meter, first ->
-                            viewModel.changeGrid(meter, first)
+                        onApply = { meter, first, offset ->
+                            viewModel.changeGrid(meter, first, offset)
                             adjusting = false
                         },
                     )
@@ -248,11 +268,11 @@ internal fun MelodyScoreScreen(
                     Text(stringResource(R.string.melody_score_cancelling))
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
-                stemState == null -> ScoreStatus { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                !originalAudio && stemState == null -> ScoreStatus { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                 runningStem != null && vocalsPath == null -> ScoreStatus {
                     StemProgress(runningStem) { separation.cancel(supportedSong) }
                 }
-                vocalsPath == null || state == MelodyScoreState.NeedsStems -> ScoreStatus {
+                stemState != null && (vocalsPath == null || state == MelodyScoreState.NeedsStems) -> ScoreStatus {
                     val failed = stemState.task?.stage == StemStage.FAILED
                     val busy = stemState.anotherSongRunning
                     val message = when {
@@ -272,36 +292,46 @@ internal fun MelodyScoreScreen(
                 state == MelodyScoreState.NeedsModel || state == MelodyScoreState.ModelImportFailed ||
                     state == MelodyScoreState.ModelDownloadFailed -> ScoreStatus {
                     val error = when (state) {
-                        MelodyScoreState.ModelImportFailed -> R.string.melody_score_model_failed
-                        MelodyScoreState.ModelDownloadFailed -> R.string.melody_score_model_download_failed
+                        MelodyScoreState.ModelImportFailed ->
+                            if (originalAudio) R.string.original_score_model_failed else R.string.melody_score_model_failed
+                        MelodyScoreState.ModelDownloadFailed ->
+                            if (originalAudio) R.string.original_score_model_download_failed else R.string.melody_score_model_download_failed
                         else -> null
                     }
                     if (error != null) Text(stringResource(error), color = MaterialTheme.colorScheme.error)
-                    Text(stringResource(R.string.melody_score_needs_model))
+                    Text(stringResource(if (originalAudio) R.string.original_score_needs_model else R.string.melody_score_needs_model))
                     Button(onClick = { viewModel.downloadModel(supportedSong) }) {
                         val label = if (state == MelodyScoreState.ModelDownloadFailed) R.string.stem_retry
                             else R.string.melody_score_download_model
                         Text(stringResource(label))
                     }
-                    TextButton(onClick = { modelPicker.launch(null) }) {
-                        Text(stringResource(R.string.stem_model_select))
+                    TextButton(onClick = {
+                        if (originalAudio) originalModelPicker.launch(arrayOf("*/*")) else modelPicker.launch(null)
+                    }) {
+                        Text(stringResource(if (originalAudio) R.string.original_score_select_model else R.string.stem_model_select))
                     }
+                    val modelLinkFailure = if (originalAudio) R.string.original_score_model_link_failed else R.string.melody_score_model_link_failed
                     TextButton(onClick = {
                         try {
-                            uriHandler.openUri(GAME_RELEASE_URL)
+                            uriHandler.openUri(if (originalAudio) BASIC_PITCH_URL else GAME_RELEASE_URL)
                         } catch (_: IllegalArgumentException) {
-                            playerViewModel.sendToast(context.getString(R.string.melody_score_model_link_failed))
+                            playerViewModel.sendToast(context.getString(modelLinkFailure))
                         } catch (_: ActivityNotFoundException) {
-                            playerViewModel.sendToast(context.getString(R.string.melody_score_model_link_failed))
+                            playerViewModel.sendToast(context.getString(modelLinkFailure))
                         }
-                    }) { Text(stringResource(R.string.melody_score_model_link)) }
+                    }) { Text(stringResource(if (originalAudio) R.string.original_score_model_link else R.string.melody_score_model_link)) }
                 }
                 state == MelodyScoreState.AudioTooLong -> ScoreStatus {
                     Text(stringResource(R.string.melody_score_audio_too_long))
                 }
                 state == MelodyScoreState.Failed || state == MelodyScoreState.Cancelled -> ScoreStatus {
                     val cancelled = state == MelodyScoreState.Cancelled
-                    Text(stringResource(if (cancelled) R.string.melody_score_cancelled else R.string.melody_score_failed))
+                    val message = when {
+                        cancelled -> R.string.melody_score_cancelled
+                        originalAudio -> R.string.original_score_failed
+                        else -> R.string.melody_score_failed
+                    }
+                    Text(stringResource(message))
                     Button(onClick = { viewModel.load(supportedSong) }) {
                         Text(stringResource(if (cancelled) R.string.melody_score_generate else R.string.chord_progression_retry))
                     }
@@ -326,11 +356,12 @@ private fun ScoreStatus(content: @Composable () -> Unit) {
 private fun BeatGridDialog(
     ready: MelodyScoreState.Ready,
     onDismiss: () -> Unit,
-    onApply: (beatsPerBar: Int, downbeatIndex: Int) -> Unit,
+    onApply: (Int, Int, Int) -> Unit,
 ) {
     var meter by rememberSaveable { mutableIntStateOf(ready.score.beatsPerBar) }
     var downbeat by rememberSaveable { mutableIntStateOf(ready.downbeatIndex) }
-    val firstBeat = ready.input.beatsMs.getOrNull(downbeat)
+    var beatOffset by rememberSaveable { mutableIntStateOf(ready.beatOffsetMs) }
+    val firstBeat = (ready.input.beatsMs.getOrNull(downbeat) ?: 0) + beatOffset
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.melody_score_adjust_grid)) },
@@ -354,7 +385,7 @@ private fun BeatGridDialog(
                     IconButton(enabled = downbeat > 0, onClick = { downbeat-- }) {
                         Icon(Icons.Rounded.Remove, stringResource(R.string.melody_score_shift_earlier))
                     }
-                    Text(formatMelodyTime(firstBeat ?: 0), style = MaterialTheme.typography.titleSmall)
+                    Text(formatMelodyTime(firstBeat.coerceAtLeast(0)), style = MaterialTheme.typography.titleSmall)
                     IconButton(
                         enabled = downbeat < meter - 1 && downbeat + 1 < ready.input.beatsMs.size,
                         onClick = { downbeat++ },
@@ -362,16 +393,29 @@ private fun BeatGridDialog(
                         Icon(Icons.Rounded.Add, stringResource(R.string.melody_score_shift_later))
                     }
                 }
+                if (ready.input.originalAudio) {
+                    Text(stringResource(R.string.original_score_grid_offset))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(enabled = beatOffset > -500, onClick = { beatOffset -= 25 }) {
+                            Icon(Icons.Rounded.Remove, stringResource(R.string.original_score_grid_earlier))
+                        }
+                        Text(stringResource(R.string.original_score_grid_offset_value, beatOffset))
+                        IconButton(enabled = beatOffset < 500, onClick = { beatOffset += 25 }) {
+                            Icon(Icons.Rounded.Add, stringResource(R.string.original_score_grid_later))
+                        }
+                    }
+                }
                 TextButton(onClick = {
                     meter = ready.input.beatsPerBar
                     downbeat = ready.input.downbeatIndex
+                    beatOffset = 0
                 }, contentPadding = PaddingValues(horizontal = 6.dp)) {
                     Text(stringResource(R.string.melody_score_reset_grid))
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onApply(meter, downbeat) }) { Text(stringResource(R.string.chord_progression_save)) }
+            TextButton(onClick = { onApply(meter, downbeat, beatOffset) }) { Text(stringResource(R.string.chord_progression_save)) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.stem_cancel)) }
