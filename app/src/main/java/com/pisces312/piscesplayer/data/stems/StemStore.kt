@@ -18,10 +18,13 @@ private const val SPLEETER_PIPELINE_VERSION = 1
 private const val MANIFEST = "manifest.json"
 private const val LEGACY_MANIFEST = "manifest-high.json"
 private const val GENERATION_PREFIX = "result-"
+private const val LEGACY_GENERATION_PREFIX = "result-high-"
 
 internal data class StemSource(val uri: String, val fileName: String, val size: Long, val modified: Long) {
-    val key: String = MessageDigest.getInstance("SHA-256").digest(uri.toByteArray()).stemHex()
+    val key: String = stemKey(uri)
 }
+
+private fun stemKey(uri: String): String = MessageDigest.getInstance("SHA-256").digest(uri.toByteArray()).stemHex()
 
 internal data class StemOutput(val directory: File, val vocals: File, val accompaniment: File)
 
@@ -92,9 +95,29 @@ internal class StemStore(private val root: File) {
         return result
     }
 
-    fun remove(source: StemSource): Boolean = File(root, source.key).deleteRecursively()
+    fun remove(uri: String): Boolean = File(root, stemKey(uri)).deleteRecursively()
 
-    fun hasLegacyTracks(source: StemSource): Boolean = File(root, "${source.key}/$LEGACY_MANIFEST").isFile
+    fun hasSavedTracks(uri: String): Boolean {
+        val parent = File(root, stemKey(uri))
+        return hasSavedTracks(parent, uri, MANIFEST, GENERATION_PREFIX) ||
+            hasSavedTracks(parent, uri, LEGACY_MANIFEST, LEGACY_GENERATION_PREFIX)
+    }
+
+    private fun hasSavedTracks(parent: File, uri: String, manifestName: String, generationPrefix: String): Boolean =
+        runCatching {
+            val manifestFile = File(parent, manifestName)
+            if (!manifestFile.isFile) return false
+            val manifest = JSONObject(manifestFile.readText())
+            if (manifest.getString("uri") != uri) return false
+            val generation = manifest.getString("generation")
+            if (!matchesGeneration(generation, generationPrefix)) return false
+            val directory = File(parent, generation)
+            listOf("vocals", "accompaniment").any { track ->
+                val name = manifest.optString(track)
+                val file = File(directory, name)
+                file.name == name && name.endsWith(".$track.wav") && file.isFile && file.length() > 44L
+            }
+        }.getOrDefault(false)
 
     fun prune(source: StemSource, playingDirectory: File?) {
         val parent = File(root, source.key)
@@ -107,8 +130,8 @@ internal class StemStore(private val root: File) {
         }
     }
 
-    private fun matchesGeneration(name: String): Boolean {
-        val suffix = name.removePrefix(GENERATION_PREFIX)
+    private fun matchesGeneration(name: String, prefix: String = GENERATION_PREFIX): Boolean {
+        val suffix = name.removePrefix(prefix)
         return suffix.length < name.length && suffix.isNotEmpty() && suffix.all { it in '0'..'9' }
     }
 

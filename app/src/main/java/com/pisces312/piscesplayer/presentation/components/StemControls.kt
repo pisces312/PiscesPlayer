@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -35,6 +36,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -61,7 +63,8 @@ import com.pisces312.piscesplayer.data.stems.StemStage
 import com.pisces312.piscesplayer.data.stems.StemTask
 import com.pisces312.piscesplayer.data.stems.StoredStemModel
 import com.pisces312.piscesplayer.presentation.viewmodel.PlayerViewModel
-import com.pisces312.piscesplayer.presentation.viewmodel.SongInfoBottomSheetViewModel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 internal enum class PlayerStemAction { START, SET_UP_MODEL, BUSY }
@@ -316,39 +319,43 @@ internal fun StemModelSetupDialog(
     }
 }
 
-@Composable
-internal fun RemoveSeparatedTracks(song: Song, viewModel: SongInfoBottomSheetViewModel) {
-    val separation = viewModel.stemSeparation
-    val state by remember(song, separation) { separation.observe(song) }
-        .collectAsStateWithLifecycle(initialValue = StemSongState())
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var confirmRemoval by remember(song.contentUriString) { mutableStateOf(false) }
-    if (state.result == null && !state.hasLegacyTracks) return
+internal enum class StemRemovalAvailability { HIDDEN, BUSY, AVAILABLE }
 
-    TextButton(enabled = state.runningTask == null, onClick = { confirmRemoval = true }) {
-        Text(stringResource(R.string.stem_remove))
+internal fun StemSongState.removalAvailability(): StemRemovalAvailability = when {
+    !hasSavedTracks -> StemRemovalAvailability.HIDDEN
+    runningTask != null -> StemRemovalAvailability.BUSY
+    else -> StemRemovalAvailability.AVAILABLE
+}
+
+@Composable
+internal fun stemRemovalAvailability(song: Song, separation: StemSeparation): StemRemovalAvailability? =
+    key(song.contentUriString) {
+        remember(song, separation) {
+            separation.observe(song).map(StemSongState::removalAvailability).distinctUntilChanged()
+        }.collectAsStateWithLifecycle(initialValue = null).value
     }
-    if (confirmRemoval) {
-        AlertDialog(
-            onDismissRequest = { confirmRemoval = false },
-            title = { Text(stringResource(R.string.stem_remove)) },
-            text = { Text(stringResource(R.string.stem_remove_description)) },
-            confirmButton = {
-                TextButton(enabled = state.runningTask == null, onClick = {
-                    confirmRemoval = false
-                    scope.launch {
-                        if (!viewModel.removeStems(song)) {
-                            Toast.makeText(context, R.string.stem_remove_failed, Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                }) { Text(stringResource(R.string.stem_remove_confirm)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmRemoval = false }) { Text(stringResource(R.string.stem_cancel)) }
-            },
-        )
-    }
+
+@Composable
+internal fun RemoveSeparatedTracksDialog(
+    enabled: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.stem_remove)) },
+        text = { Text(stringResource(R.string.stem_remove_description)) },
+        confirmButton = {
+            TextButton(
+                enabled = enabled,
+                onClick = onConfirm,
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            ) { Text(stringResource(R.string.stem_remove_confirm)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.stem_cancel)) }
+        },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

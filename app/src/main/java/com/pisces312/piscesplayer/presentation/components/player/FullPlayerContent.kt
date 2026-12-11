@@ -131,6 +131,8 @@ import com.pisces312.piscesplayer.presentation.components.LyricsSheet
 import com.pisces312.piscesplayer.presentation.components.PlayerStemAction
 import com.pisces312.piscesplayer.presentation.components.PlayerStemControls
 import com.pisces312.piscesplayer.presentation.components.StemModelSetupDialog
+import com.pisces312.piscesplayer.presentation.components.StemRemovalAvailability
+import com.pisces312.piscesplayer.presentation.components.removalAvailability
 import com.pisces312.piscesplayer.presentation.components.scoped.rememberSmoothProgress
 import com.pisces312.piscesplayer.presentation.components.separationAction
 import com.pisces312.piscesplayer.presentation.components.subcomps.FetchLyricsDialog
@@ -879,13 +881,17 @@ fun FullPlayerContent(
                                     contentDescription = stringResource(R.string.similar_radio_overflow_cd),
                                     tint = playerAccentColor
                                 )
+                                val removal by remember(stemState) {
+                                    derivedStateOf { stemState?.value?.removalAvailability() }
+                                }
                                 DropdownMenu(
-                                    expanded = showPlayerOverflowMenu,
+                                    expanded = showPlayerOverflowMenu && (stemSong == null || removal != null),
                                     onDismissRequest = { showPlayerOverflowMenu = false }
                                 ) {
                                     currentSong?.let { song ->
                                         PlayerSongToolItems(
                                             song = song,
+                                            removal = removal ?: StemRemovalAvailability.HIDDEN,
                                             onDismiss = { showPlayerOverflowMenu = false },
                                             onRhythm = onOpenRhythmGame,
                                             onAskAi = onAskAiClick,

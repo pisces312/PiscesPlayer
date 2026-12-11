@@ -49,7 +49,7 @@ internal data class StemTask(
 
 internal data class StemSongState(
     val result: StemResult? = null,
-    val hasLegacyTracks: Boolean = false,
+    val hasSavedTracks: Boolean = false,
     val task: StemTask? = null,
     val anotherSongRunning: Boolean = false,
     val modelInstalled: Boolean = false,
@@ -124,10 +124,11 @@ class StemSeparation @Inject constructor(
 
     internal fun observe(song: Song): Flow<StemSongState> {
         val files = revision.map {
-            val source = if (supports(song)) runCatching { source(song) }.getOrNull() else null
+            val supported = supports(song)
+            val result = if (supported) runCatching { source(song) }.getOrNull()?.let(store::find) else null
             StemSongState(
-                result = source?.let(store::find),
-                hasLegacyTracks = source?.let(store::hasLegacyTracks) == true,
+                result = result,
+                hasSavedTracks = supported && (result != null || store.hasSavedTracks(song.contentUriString)),
                 modelInstalled = modelsReady(),
             )
         }.flowOn(Dispatchers.IO)
@@ -329,11 +330,9 @@ class StemSeparation @Inject constructor(
     internal suspend fun remove(song: Song): Boolean = withContext(Dispatchers.IO) {
         synchronized(lock) {
             if (job != null && task.value?.uri == song.contentUriString) return@synchronized false
-            val removed = runCatching { store.remove(source(song)) }.getOrDefault(false)
-            if (removed) {
-                failedTasks.update { it - song.contentUriString }
-                revision.update { it + 1 }
-            }
+            val removed = runCatching { store.remove(song.contentUriString) }.getOrDefault(false)
+            if (removed) failedTasks.update { it - song.contentUriString }
+            revision.update { it + 1 }
             removed
         }
     }

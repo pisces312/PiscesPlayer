@@ -530,11 +530,6 @@ fun SongInfoBottomSheet(
                                             )
                                         }
 
-                                        if (songInfoViewModel.stemSeparation.supports(song)) {
-                                            item(key = "remove_separated_tracks") {
-                                                RemoveSeparatedTracks(song, songInfoViewModel)
-                                            }
-                                        }
                                         item {
                                             Row(
                                                 modifier = Modifier

@@ -24,13 +24,17 @@ class StemStoreTest {
         assertNotEquals(song.key, other.key)
         assertEquals("Track.vocals.wav", partial.vocals.name)
         assertNull(store.find(song))
+        assertFalse(store.hasSavedTracks(song.uri))
 
         RandomAccessFile(partial.vocals, "rw").use { it.setLength(44L + 200 * 4) }
         RandomAccessFile(partial.accompaniment, "rw").use { it.setLength(44L + 200 * 4) }
         val saved = store.publish(song, partial, 200)
         assertEquals(saved, store.find(song))
         assertNull(store.find(other))
-        assertNull(store.find(song.copy(size = 1201)))
+        val updated = song.copy(size = 1201)
+        assertNull(store.find(updated))
+        assertTrue(store.hasSavedTracks(updated.uri))
+        assertFalse(store.hasSavedTracks(other.uri))
 
         RandomAccessFile(partial.accompaniment, "rw").use { it.setLength(44) }
         assertNull(store.find(song))
@@ -95,18 +99,28 @@ class StemStoreTest {
         val parent = temp.root.resolve(song.key).apply { mkdir() }
         val high = parent.resolve("result-high-42").apply { mkdir() }
         val manifest = parent.resolve("manifest-high.json").apply {
-            writeText("""{"generation":"result-high-42"}""")
+            writeText(
+                """{"uri":"content://media/1","generation":"result-high-42",
+                    "vocals":"Track.vocals.wav","accompaniment":"Track.accompaniment.wav"}""",
+            )
         }
+        assertFalse(store.hasSavedTracks(song.uri))
+        writeTracks(StemOutput(high, high.resolve("Track.vocals.wav"), high.resolve("Track.accompaniment.wav")), 50)
+        val other = song.copy(uri = "content://media/2")
+        val otherOutput = store.createOutput(other).also { writeTracks(it, 50) }
+        val otherResult = store.publish(other, otherOutput, 50)
 
         store.prune(song, null)
 
         assertTrue(manifest.isFile)
         assertTrue(high.isDirectory)
-        assertTrue(store.hasLegacyTracks(song))
+        assertTrue(store.hasSavedTracks(song.uri))
         assertNull(store.find(song))
-        assertTrue(store.remove(song))
+        assertTrue(store.remove(song.uri))
         assertFalse(manifest.exists())
         assertFalse(high.exists())
+        assertFalse(store.hasSavedTracks(song.uri))
+        assertEquals(otherResult, store.find(other))
     }
 
     @Test

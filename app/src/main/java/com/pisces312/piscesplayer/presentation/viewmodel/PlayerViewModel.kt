@@ -311,6 +311,15 @@ class PlayerViewModel @Inject constructor(
 
     internal fun selectStem(songId: String, uri: Uri?): Boolean = dualPlayerEngine.selectStem(songId, uri)
 
+    internal fun removeSeparatedTracks(song: Song) {
+        viewModelScope.launch {
+            val canRemove = !isStemActiveFor(song.id) || selectStem(song.id, null)
+            if (!canRemove || !stemSeparation.remove(song)) {
+                sendToast(context.getString(R.string.stem_remove_failed))
+            }
+        }
+    }
+
     internal fun restoreChordOriginal(songId: String) {
         if (isStemActiveFor(songId)) selectStem(songId, null)
     }

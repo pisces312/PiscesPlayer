@@ -104,10 +104,13 @@ object ShapeCache {
         }
     }
 
+    private val stillSerendipityBlob: Shape by lazy { MorphShape(serendipityMorphs[0], 0f) }
+
     /** Serendipity button outline at loop [progress] (0..1 = one full jelly revolution). */
     fun serendipityBlob(progress: Float): Shape {
         val scaled = progress.coerceIn(0f, 1f) * SERENDIPITY_PHASES
-        val segment = minOf(scaled.toInt(), SERENDIPITY_PHASES - 1)
+        if (scaled == 0f || scaled == SERENDIPITY_PHASES.toFloat()) return stillSerendipityBlob
+        val segment = scaled.toInt()
         // Linear between phases: a continuous slosh, no stop-and-go at each vertex.
         return MorphShape(serendipityMorphs[segment], scaled - segment)
     }
@@ -168,7 +171,7 @@ private class RoundedPolygonShape(polygon: RoundedPolygon) : Shape {
 
 /**
  * Progress-driven variant of [RoundedPolygonShape] for [androidx.graphics.shapes.Morph]:
- * the interpolated path is regenerated whenever the breathing pulse produces a new
+ * the interpolated path is regenerated whenever the morph produces a new
  * [progress], then scaled to the outline size like the static variant.
  */
 private class MorphShape(
@@ -178,8 +181,7 @@ private class MorphShape(
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         val matrix = Matrix()
         matrix.scale(size.width, size.height)
-        val path = Path()
-        path.addPath(morph.toPath(progress).asComposePath())
+        val path = morph.toPath(progress).asComposePath()
         path.transform(matrix)
         return Outline.Generic(path)
     }

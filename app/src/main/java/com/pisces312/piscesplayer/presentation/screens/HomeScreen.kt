@@ -38,6 +38,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +51,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutBoundsHolder
+import androidx.compose.ui.layout.layoutBounds
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -353,6 +356,10 @@ fun HomeScreen(
     }
 
     val listState: LazyListState = rememberLazyListState()
+    val serendipityViewport = remember { LayoutBoundsHolder() }
+    val playerCoversHome by remember(playerViewModel) {
+        derivedStateOf { playerViewModel.playerContentExpansionFraction.value > 0.01f }
+    }
     RootTabScrollToTopEffect(
         playerViewModel = playerViewModel,
         route = Screen.Home.route,
@@ -396,6 +403,9 @@ fun HomeScreen(
                         // The plump 96dp jelly fits the 2×2 hero only; the 2×1 banner
                         // and 1×1 / 1×2 spans fall back to the 64dp pill.
                         largePill = card.size.spanX == 2 && card.size.spanY == 2,
+                        motionUnobscured = !showAiMixSheet && !showStreamingSheet &&
+                            sheet == HomeSheet.None && !showRestoreDialog && !playerCoversHome,
+                        motionViewport = serendipityViewport,
                         // The recent-mixes shelf only fits spans two rows tall; the
                         // 2×1 banner is the entry row alone.
                         recentContent = if (card.size.spanY == 2 && recentAiMixes.isNotEmpty()) {
@@ -507,6 +517,7 @@ fun HomeScreen(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
+                .layoutBounds(serendipityViewport)
                 .background(MaterialTheme.colorScheme.background)
                 // v1.3 (plan §12 decision 12): in edit mode a tap on empty space exits edit
                 // mode (persisting). Card taps are consumed by the cards themselves, so this
