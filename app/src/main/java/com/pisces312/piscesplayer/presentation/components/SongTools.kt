@@ -13,8 +13,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -50,6 +50,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
@@ -167,16 +168,21 @@ internal fun SongListTools(song: Song, onDismiss: () -> Unit, onRhythm: (() -> U
             shape = CircleShape,
         ) {
             Row(
-                modifier = Modifier.heightIn(min = 56.dp).padding(horizontal = 16.dp),
+                modifier = Modifier.heightIn(min = 56.dp).padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 SongToolsIcon(animate = visible && motionEnabled && !opened && !expanded)
-                Text(stringResource(R.string.song_tools_title), style = MaterialTheme.typography.titleSmall)
+                Text(
+                    stringResource(R.string.song_tools_title),
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Icon(
                     if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                     contentDescription = null,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(16.dp),
                 )
             }
         }
@@ -215,7 +221,7 @@ private fun SongToolsIcon(animate: Boolean) {
         }
         Modifier.graphicsLayer { rotationZ = angle.value }
     } else Modifier
-    Icon(Icons.Rounded.Equalizer, contentDescription = null, modifier = rotation.size(22.dp))
+    Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, modifier = rotation.size(20.dp))
 }
 
 @Composable
@@ -246,7 +252,7 @@ private fun SongToolItems(
             )
         } else MenuDefaults.itemColors()
         DropdownMenuItem(
-            text = { Text(stringResource(tool.label)) },
+            text = { Text(stringResource(tool.label), style = MaterialTheme.typography.labelLarge) },
             leadingIcon = { Icon(tool.icon, contentDescription = null) },
             colors = colors,
             enabled = !destructive || removal == StemRemovalAvailability.AVAILABLE,

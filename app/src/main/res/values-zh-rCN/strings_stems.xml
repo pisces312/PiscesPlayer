@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="song_tools_title">歌曲工具</string>
+    <string name="song_tools_title">工具</string>
     <string name="song_tools_expanded">已展开</string>
     <string name="song_tools_collapsed">已收起</string>
     <string name="stem_tracks_ready">人声和伴奏已分离。</string>

@@ -13,6 +13,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -27,9 +28,6 @@ import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.filled.DeleteForever
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -59,15 +57,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -76,11 +75,9 @@ import com.pisces312.piscesplayer.R
 import com.pisces312.piscesplayer.data.model.Song
 import com.pisces312.piscesplayer.data.offline.CloudOfflineRepository
 import com.pisces312.piscesplayer.data.offline.OfflineDownloadStatus
-import com.pisces312.piscesplayer.presentation.components.subcomps.AutoSizingTextToFill
 import com.pisces312.piscesplayer.presentation.components.subcomps.RatingStars
 import com.pisces312.piscesplayer.utils.formatDuration
 import com.pisces312.piscesplayer.utils.formatReleaseDate
-import com.pisces312.piscesplayer.utils.shapes.RoundedStarShape
 import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -93,7 +90,6 @@ import kotlinx.coroutines.launch
 
 import androidx.compose.ui.graphics.TransformOrigin
 import com.pisces312.piscesplayer.presentation.screens.TabAnimation
-import com.pisces312.piscesplayer.ui.theme.RoundedSans
 import com.pisces312.piscesplayer.utils.AudioMetaUtils
 import androidx.compose.ui.res.stringResource
 
@@ -232,13 +228,6 @@ fun SongInfoBottomSheet(
 
     val evenCornerRadiusElems = 26.dp
 
-    val listItemShape = remember {
-        AbsoluteSmoothCornerShape(
-            cornerRadiusTR = 20.dp, smoothnessAsPercentBR = 60, cornerRadiusBR = 20.dp,
-            smoothnessAsPercentTL = 60, cornerRadiusTL = 20.dp, smoothnessAsPercentBL = 60,
-            cornerRadiusBL = 20.dp, smoothnessAsPercentTR = 60
-        )
-    }
     val albumArtShape = remember(evenCornerRadiusElems) {
         AbsoluteSmoothCornerShape(
             cornerRadiusTR = evenCornerRadiusElems, smoothnessAsPercentBR = 60, cornerRadiusBR = evenCornerRadiusElems,
@@ -246,21 +235,13 @@ fun SongInfoBottomSheet(
             cornerRadiusBL = evenCornerRadiusElems, smoothnessAsPercentTR = 60
         )
     }
-    val playButtonShape = remember(evenCornerRadiusElems) {
-        AbsoluteSmoothCornerShape(
-            cornerRadiusTR = evenCornerRadiusElems, smoothnessAsPercentBR = 60, cornerRadiusBR = evenCornerRadiusElems,
-            smoothnessAsPercentTL = 60, cornerRadiusTL = evenCornerRadiusElems, smoothnessAsPercentBL = 60,
-            cornerRadiusBL = evenCornerRadiusElems, smoothnessAsPercentTR = 60
-        )
-    }
-
     val sheetState = rememberModalSheetState(
         skipPartiallyExpanded = true,
         confirmValueChange = { true }
     )
 
     val favoriteButtonCornerRadius by animateDpAsState(
-        targetValue = if (isFavorite) evenCornerRadiusElems else 60.dp,
+        targetValue = if (isFavorite) 18.dp else 28.dp,
         animationSpec = tween(durationMillis = 300), label = "FavoriteCornerAnimation"
     )
     val favoriteButtonContainerColor by animateColorAsState(
@@ -315,17 +296,6 @@ fun SongInfoBottomSheet(
     )
     val scope = androidx.compose.runtime.rememberCoroutineScope()
 
-    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
-    val safeInsets = WindowInsets.safeDrawing.asPaddingValues()
-    // Keep the pager from growing past the screen on small devices: the sheet header and
-    // grab handle take ~180dp; never shrink below 280dp so content stays usable.
-    val maxPagerHeight = (
-        configuration.screenHeightDp.dp -
-            safeInsets.calculateTopPadding() -
-            safeInsets.calculateBottomPadding() -
-            180.dp
-        ).coerceAtLeast(280.dp)
-
     // Defer the height animation past the first two frames so the sheet doesn't visibly
     // animate its content height while it is still opening.
     var heightAnimationEnabled by remember { mutableStateOf(false) }
@@ -346,291 +316,250 @@ fun SongInfoBottomSheet(
         CompositionLocalProvider(
             LocalOverscrollFactory provides null
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(),
-                contentAlignment = Alignment.TopCenter
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth()
+            Column(Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .heightIn(min = 64.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .padding(horizontal = 16.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(80.dp),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                    SmartImage(
+                        model = song.albumArtUriString,
+                        contentDescription = stringResource(R.string.widget_album_art),
+                        shape = albumArtShape,
+                        modifier = Modifier.size(64.dp),
+                        contentScale = ContentScale.Crop
+                    )
+                    Text(
+                        text = song.title,
+                        style = MaterialTheme.typography.headlineSmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    val isEditable = remember(song) { songInfoViewModel.isSongEditable(song) }
+                    if (isEditable) {
+                        FilledTonalIconButton(
+                            modifier = Modifier.size(48.dp),
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceBright,
+                                contentColor = MaterialTheme.colorScheme.onSurface
+                            ),
+                            onClick = { showEditSheet = true },
                         ) {
-                            SmartImage(
-                                model = song.albumArtUriString,
-                                contentDescription = stringResource(R.string.widget_album_art),
-                                shape = albumArtShape,
-                                modifier = Modifier.size(80.dp),
-                                contentScale = ContentScale.Crop
+                            Icon(
+                                modifier = Modifier.padding(horizontal = 8.dp),
+                                imageVector = Icons.Rounded.Edit,
+                                contentDescription = stringResource(R.string.cd_edit_song_metadata)
                             )
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight(),
-                                contentAlignment = Alignment.CenterStart
-                            ) {
-                                AutoSizingTextToFill(
-                                    modifier = Modifier.padding(end = 4.dp),
-                                    fontWeight = FontWeight.Light,
-                                    text = song.title
-                                )
-                            }
-                            val isEditable = remember(song) { songInfoViewModel.isSongEditable(song) }
-                            if (isEditable) {
-                                FilledTonalIconButton(
-                                    modifier = Modifier
-                                        .fillMaxHeight()
-                                        .padding(vertical = 6.dp),
-                                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceBright,
-                                        contentColor = MaterialTheme.colorScheme.onSurface
-                                    ),
-                                    onClick = { showEditSheet = true },
-                                ) {
-                                    Icon(
-                                        modifier = Modifier.padding(horizontal = 8.dp),
-                                        imageVector = Icons.Rounded.Edit,
-                                        contentDescription = stringResource(R.string.cd_edit_song_metadata)
-                                    )
-                                }
-                            }
                         }
                     }
+                }
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-                    val sizeAnimationSpec = if (heightAnimationEnabled) {
-                        tween<androidx.compose.ui.unit.IntSize>(durationMillis = 280)
-                    } else {
-                        androidx.compose.animation.core.snap()
-                    }
-                    Box(
+                val sizeAnimationSpec = if (heightAnimationEnabled) {
+                    tween<androidx.compose.ui.unit.IntSize>(durationMillis = 280)
+                } else {
+                    androidx.compose.animation.core.snap()
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .animateContentSize(
+                            animationSpec = sizeAnimationSpec,
+                            alignment = Alignment.TopCenter
+                        )
+                ) {
+                    HorizontalPager(
+                        state = pagerState,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = maxPagerHeight)
-                            .animateContentSize(
-                                animationSpec = sizeAnimationSpec,
-                                alignment = Alignment.TopCenter
-                            )
-                    ) {
-                        HorizontalPager(
-                            state = pagerState,
-                            modifier = Modifier
-                                .wrapContentHeight()
-                                .fillMaxWidth(),
-                            verticalAlignment = Alignment.Top
-                        ) { page ->
-                            when (page) {
-                                0 -> {
-                                    LazyColumn(
-                                        modifier = Modifier
-                                            .fillMaxWidth(),
-                                        contentPadding = PaddingValues(horizontal = 16.dp),
-                                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        item {
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(IntrinsicSize.Min),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            .wrapContentHeight()
+                            .fillMaxWidth(),
+                        verticalAlignment = Alignment.Top
+                    ) { page ->
+                        when (page) {
+                            0 -> {
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    item(key = "quick_actions") {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            val iconButtonModifier = Modifier.weight(1f).height(56.dp)
+                                            FilledTonalIconButton(
+                                                modifier = iconButtonModifier,
+                                                onClick = onPlaySong,
+                                                shape = CircleShape,
+                                                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                    contentColor = MaterialTheme.colorScheme.primary,
+                                                ),
                                             ) {
-                                                MediumExtendedFloatingActionButton(
-                                                    modifier = Modifier
-                                                        .weight(0.5f)
-                                                        .fillMaxHeight(),
-                                                    onClick = onPlaySong,
-                                                    elevation = FloatingActionButtonDefaults.elevation(0.dp),
-                                                    shape = playButtonShape,
-                                                    icon = {
-                                                        Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(R.string.cd_play_song_action))
-                                                    },
-                                                    text = {
-                                                        Text(
-                                                            modifier = Modifier.padding(end = 10.dp),
-                                                            text = stringResource(R.string.play_playback)
-                                                        )
-                                                    }
+                                                Icon(
+                                                    Icons.Rounded.PlayArrow,
+                                                    contentDescription = stringResource(R.string.cd_play_song_action),
+                                                    modifier = Modifier.size(24.dp),
                                                 )
-
-                                                FilledIconButton(
-                                                    modifier = Modifier
-                                                        .weight(0.25f)
-                                                        .fillMaxHeight(),
-                                                    onClick = onToggleFavorite,
-                                                    shape = favoriteButtonShape,
-                                                    colors = IconButtonDefaults.filledIconButtonColors(
-                                                        containerColor = favoriteButtonContainerColor,
-                                                        contentColor = favoriteButtonContentColor
-                                                    )
-                                                ) {
-                                                    Icon(
-                                                        modifier = Modifier.size(FloatingActionButtonDefaults.LargeIconSize),
-                                                        imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                                        contentDescription = stringResource(
-                                                            if (isFavorite) R.string.cd_remove_from_favorites else R.string.cd_add_to_favorites
+                                            }
+                                            FilledIconButton(
+                                                modifier = iconButtonModifier,
+                                                onClick = onToggleFavorite,
+                                                shape = favoriteButtonShape,
+                                                colors = IconButtonDefaults.filledIconButtonColors(
+                                                    containerColor = favoriteButtonContainerColor,
+                                                    contentColor = favoriteButtonContentColor,
+                                                ),
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                                    contentDescription = stringResource(
+                                                        if (isFavorite) R.string.cd_remove_from_favorites else R.string.cd_add_to_favorites,
+                                                    ),
+                                                    modifier = Modifier.size(24.dp),
+                                                )
+                                            }
+                                            FilledTonalIconButton(
+                                                modifier = iconButtonModifier,
+                                                onClick = {
+                                                    try {
+                                                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                                            type = "audio/*"
+                                                            putExtra(Intent.EXTRA_STREAM, song.contentUriString.toUri())
+                                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                        }
+                                                        context.startActivity(
+                                                            Intent.createChooser(
+                                                                shareIntent,
+                                                                context.getString(R.string.song_info_share_chooser_title),
+                                                            ),
                                                         )
-                                                    )
-                                                }
-
-                                                FilledTonalIconButton(
-                                                    modifier = Modifier
-                                                        .weight(0.25f)
-                                                        .fillMaxHeight(),
-                                                    onClick = {
-                                                        try {
-                                                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                                                type = "audio/*"
-                                                                putExtra(Intent.EXTRA_STREAM, song.contentUriString.toUri())
-                                                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                                            }
-                                                            context.startActivity(
-                                                                Intent.createChooser(
-                                                                    shareIntent,
-                                                                    context.getString(R.string.song_info_share_chooser_title)
-                                                                )
-                                                            )
-                                                        } catch (e: Exception) {
-                                                            Toast.makeText(
+                                                    } catch (e: Exception) {
+                                                        Toast.makeText(
                                                             context,
                                                             context.getString(R.string.error_share_song_format, e.localizedMessage ?: ""),
-                                                            Toast.LENGTH_LONG
+                                                            Toast.LENGTH_LONG,
                                                         ).show()
-                                                        }
-                                                    },
-                                                    shape = CircleShape
-                                                ) {
-                                                    Icon(
-                                                        modifier = Modifier.size(FloatingActionButtonDefaults.LargeIconSize),
-                                                        imageVector = Icons.Rounded.Share,
-                                                        contentDescription = stringResource(R.string.cd_share_song_file)
-                                                    )
-                                                }
+                                                    }
+                                                },
+                                                shape = CircleShape,
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.Share,
+                                                    contentDescription = stringResource(R.string.cd_share_song_file),
+                                                    modifier = Modifier.size(24.dp),
+                                                )
                                             }
-                                        }
-                                        item(key = "song_tools") {
                                             SongListTools(song, onDismiss, onNavigateToRhythmGame)
                                         }
-                                        item {
-                                            RatingRow(
-                                                rating = dbRating ?: 0,
-                                                onRatingChange = { stars ->
-                                                    songInfoViewModel.setSongRating(song.id, stars)
-                                                }
+                                    }
+                                    item(key = "rating") {
+                                        RatingRow(
+                                            rating = dbRating ?: 0,
+                                            onRatingChange = { stars ->
+                                                songInfoViewModel.setSongRating(song.id, stars)
+                                            },
+                                        )
+                                    }
+                                    item(key = "queue_actions") {
+                                        val colors = ButtonDefaults.filledTonalButtonColors(
+                                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            SongInfoActionButton(
+                                                label = stringResource(R.string.action_add_to_queue),
+                                                icon = rememberVectorPainter(Icons.AutoMirrored.Rounded.QueueMusic),
+                                                modifier = Modifier.weight(1f),
+                                                colors = colors,
+                                                onClick = onAddToQueue,
+                                            )
+                                            SongInfoActionButton(
+                                                label = stringResource(R.string.action_queue_next),
+                                                    accessibilityLabel = stringResource(R.string.cd_play_next_in_queue),
+                                                icon = rememberVectorPainter(Icons.AutoMirrored.Filled.QueueMusic),
+                                                modifier = Modifier.weight(1f),
+                                                colors = colors,
+                                                onClick = onAddNextToQueue,
                                             )
                                         }
-
-                                        item {
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(IntrinsicSize.Min),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                            ) {
-                                                FilledTonalButton(
-                                                    modifier = Modifier
-                                                        .weight(0.6f)
-                                                        .heightIn(min = 66.dp),
-                                                    colors = ButtonDefaults.filledTonalButtonColors(
-                                                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer
-                                                    ),
-                                                    contentPadding = PaddingValues(horizontal = 0.dp),
-                                                    shape = CircleShape,
-                                                    onClick = onAddToQueue
-                                                ) {
-                                                    Icon(
-                                                        Icons.AutoMirrored.Rounded.QueueMusic,
-                                                        contentDescription = stringResource(R.string.cd_add_to_queue)
-                                                    )
-                                                    Spacer(Modifier.width(14.dp))
-                                                    Text(stringResource(R.string.action_add_to_queue))
-                                                }
-                                                FilledTonalButton(
-                                                    modifier = Modifier
-                                                        .weight(0.4f)
-                                                        .heightIn(min = 66.dp),
-                                                    colors = ButtonDefaults.filledTonalButtonColors(
-                                                        containerColor = MaterialTheme.colorScheme.tertiary,
-                                                        contentColor = MaterialTheme.colorScheme.onTertiary
-                                                    ),
-                                                    contentPadding = PaddingValues(horizontal = 0.dp),
-                                                    shape = CircleShape,
-                                                    onClick = onAddNextToQueue
-                                                ) {
-                                                    Icon(
-                                                        Icons.AutoMirrored.Filled.QueueMusic,
-                                                        contentDescription = stringResource(R.string.cd_play_next_in_queue)
-                                                    )
-                                                    Spacer(Modifier.width(8.dp))
-                                                    Text(stringResource(R.string.action_queue_next))
-                                                }
-                                            }
+                                    }
+                                    item(key = "song_actions") {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            SongInfoActionButton(
+                                                label = stringResource(R.string.shortcut_playlist_short),
+                                                    accessibilityLabel = stringResource(R.string.cd_add_to_playlist),
+                                                icon = rememberVectorPainter(Icons.AutoMirrored.Rounded.PlaylistAdd),
+                                                modifier = Modifier.weight(1f),
+                                                onClick = onAddToPlayList,
+                                            )
+                                            SongInfoActionButton(
+                                                label = stringResource(R.string.song_info_match_metadata),
+                                                icon = rememberVectorPainter(Icons.Rounded.TravelExplore),
+                                                modifier = Modifier.weight(1f),
+                                                onClick = { songInfoViewModel.startMetadataMatch(song) },
+                                            )
                                         }
-
-                                        item {
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(IntrinsicSize.Min),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                            ) {
-                                                FilledTonalButton(
-                                                    modifier = Modifier
-                                                        .weight(if (isBuiltIn) 1f else 0.5f)
-                                                        .heightIn(min = 66.dp),
-                                                    colors = ButtonDefaults.filledTonalButtonColors(
-                                                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                                                    ),
-                                                    shape = CircleShape,
-                                                    onClick = onAddToPlayList
-                                                ) {
-                                                    Icon(
-                                                        Icons.AutoMirrored.Rounded.PlaylistAdd,
-                                                        contentDescription = stringResource(R.string.cd_add_to_playlist)
-                                                    )
-                                                    Spacer(Modifier.width(8.dp))
-                                                    Text(stringResource(R.string.shortcut_playlist_short))
-                                                }
-
-                                                if (isCloudSong || !isBuiltIn) {
-                                                FilledTonalButton(
-                                                    modifier = Modifier
-                                                        .weight(0.5f)
-                                                        .heightIn(min = 66.dp),
-                                                    colors = if (isCloudSong) {
-                                                        ButtonDefaults.filledTonalButtonColors(
-                                                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                                        )
+                                    }
+                                    item(key = "file_actions") {
+                                        if (isCloudSong) {
+                                            val label = when (offlineDownload?.status) {
+                                                OfflineDownloadStatus.QUEUED -> stringResource(R.string.cloud_download_queued)
+                                                OfflineDownloadStatus.DOWNLOADING -> offlineDownload?.progress
+                                                    ?.let { stringResource(R.string.cloud_download_progress, (it * 100).toInt()) }
+                                                    ?: stringResource(R.string.cloud_downloading)
+                                                OfflineDownloadStatus.COMPLETE -> stringResource(R.string.cloud_remove_download)
+                                                OfflineDownloadStatus.FAILED -> stringResource(R.string.cloud_download_retry)
+                                                null -> stringResource(R.string.cloud_download_action)
+                                            }
+                                            SongInfoActionButton(
+                                                label = label,
+                                                icon = rememberVectorPainter(
+                                                    if (offlineDownload?.status == OfflineDownloadStatus.COMPLETE) {
+                                                        Icons.Rounded.CloudDone
+                                                    } else Icons.Rounded.CloudDownload,
+                                                ),
+                                                modifier = Modifier.fillMaxWidth(),
+                                                onClick = {
+                                                    if (offlineDownload?.status == OfflineDownloadStatus.FAILED) {
+                                                        songInfoViewModel.retryOfflineDownload(song)
                                                     } else {
-                                                        ButtonDefaults.filledTonalButtonColors(
-                                                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                                                            contentColor = MaterialTheme.colorScheme.onErrorContainer
-                                                        )
-                                                    },
-                                                    shape = CircleShape,
-                                                    onClick = {
-                                                        if (isCloudSong) {
-                                                            when (offlineDownload?.status) {
-                                                                OfflineDownloadStatus.FAILED ->
-                                                                    songInfoViewModel.retryOfflineDownload(song)
-                                                                else -> songInfoViewModel.toggleOfflineDownload(song)
-                                                            }
-                                                        } else {
+                                                        songInfoViewModel.toggleOfflineDownload(song)
+                                                    }
+                                                },
+                                            )
+                                        } else {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                SongInfoActionButton(
+                                                    label = stringResource(R.string.song_info_choose_tone),
+                                                    icon = painterResource(R.drawable.rounded_notifications_active_24),
+                                                    modifier = Modifier.weight(1f),
+                                                    onClick = { showTonePickerDialog = true },
+                                                )
+                                                if (!isBuiltIn) {
+                                                    SongInfoActionButton(
+                                                        label = stringResource(R.string.delete_action),
+                                                        icon = rememberVectorPainter(Icons.Default.DeleteForever),
+                                                        modifier = Modifier.weight(1f),
+                                                        destructive = true,
+                                                        onClick = {
                                                             (context as? Activity)?.let { activity ->
                                                                 onDeleteFromDevice(activity, song) { result ->
                                                                     if (result) {
@@ -639,180 +568,115 @@ fun SongInfoBottomSheet(
                                                                     }
                                                                 }
                                                             }
-                                                        }
-                                                    }
-                                                ) {
-                                                    Icon(
-                                                        when (offlineDownload?.status) {
-                                                            OfflineDownloadStatus.COMPLETE -> Icons.Rounded.CloudDone
-                                                            else -> if (isCloudSong) Icons.Rounded.CloudDownload else Icons.Default.DeleteForever
                                                         },
-                                                        contentDescription = stringResource(
-                                                            if (isCloudSong) R.string.cloud_download_action else R.string.delete_action
-                                                        )
-                                                    )
-                                                    Spacer(Modifier.width(8.dp))
-                                                    Text(
-                                                        when (offlineDownload?.status) {
-                                                            OfflineDownloadStatus.QUEUED -> stringResource(R.string.cloud_download_queued)
-                                                            OfflineDownloadStatus.DOWNLOADING -> offlineDownload?.progress
-                                                                ?.let { stringResource(R.string.cloud_download_progress, (it * 100).toInt()) }
-                                                                ?: stringResource(R.string.cloud_downloading)
-                                                            OfflineDownloadStatus.COMPLETE -> stringResource(R.string.cloud_remove_download)
-                                                            OfflineDownloadStatus.FAILED -> stringResource(R.string.cloud_download_retry)
-                                                            null -> if (isCloudSong) {
-                                                                stringResource(R.string.cloud_download_action)
-                                                            } else {
-                                                                stringResource(R.string.delete_action)
-                                                            }
-                                                        },
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
                                                     )
                                                 }
-                                                }
                                             }
-                                        }
-
-                                        if (!isCloudSong) {
-                                            item {
-                                                RingtoneActionButton(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .heightIn(min = 66.dp),
-                                                    showText = true,
-                                                    onClick = { showTonePickerDialog = true },
-                                                )
-                                            }
-                                        }
-
-                                        item {
-                                            FilledTonalButton(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .heightIn(min = 66.dp),
-                                                shape = CircleShape,
-                                                onClick = { songInfoViewModel.startMetadataMatch(song) }
-                                            ) {
-                                                Icon(
-                                                    Icons.Rounded.TravelExplore,
-                                                    contentDescription = stringResource(R.string.metadata_match_title)
-                                                )
-                                                Spacer(Modifier.width(10.dp))
-                                                Text(stringResource(R.string.metadata_match_title))
-                                            }
-                                        }
-
-                                        item {
-                                            Spacer(Modifier.height(80.dp))
                                         }
                                     }
                                 }
-                                1 -> {
-                                    LazyColumn(
-                                        modifier = Modifier
-                                            .fillMaxWidth(),
-                                        contentPadding = PaddingValues(horizontal = 16.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        item {
-                                            Column(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .clip(infoSegmentContainerShape),
-                                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                                            ) {
+                            }
+                            1 -> {
+                                LazyColumn(
+                                    modifier = Modifier
+                                        .fillMaxWidth(),
+                                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    item {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(infoSegmentContainerShape),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            SongInfoSegmentedListItem(
+                                                headline = stringResource(R.string.song_info_label_duration),
+                                                supporting = formatDuration(song.duration),
+                                                icon = Icons.Rounded.Schedule,
+                                                iconDescription = stringResource(R.string.cd_duration_icon),
+                                                shape = infoSegmentItemShape,
+                                            )
+
+                                            if (song.year > 0) {
                                                 SongInfoSegmentedListItem(
-                                                    headline = stringResource(R.string.song_info_label_duration),
-                                                    supporting = formatDuration(song.duration),
-                                                    icon = Icons.Rounded.Schedule,
-                                                    iconDescription = stringResource(R.string.cd_duration_icon),
+                                                    headline = stringResource(R.string.song_field_year),
+                                                    supporting = song.year.toString(),
+                                                    icon = Icons.Rounded.CalendarMonth,
+                                                    iconDescription = stringResource(R.string.cd_year_icon),
                                                     shape = infoSegmentItemShape,
+                                                    onClick = { onNavigateToYear(song.year) },
                                                 )
+                                            }
 
-                                                if (song.year > 0) {
-                                                    SongInfoSegmentedListItem(
-                                                        headline = stringResource(R.string.song_field_year),
-                                                        supporting = song.year.toString(),
-                                                        icon = Icons.Rounded.CalendarMonth,
-                                                        iconDescription = stringResource(R.string.cd_year_icon),
-                                                        shape = infoSegmentItemShape,
-                                                        onClick = { onNavigateToYear(song.year) },
-                                                    )
-                                                }
-
-                                                formatReleaseDate(song.releaseDate)?.let { releaseDate ->
-                                                    SongInfoSegmentedListItem(
-                                                        headline = stringResource(R.string.song_field_release_date),
-                                                        supporting = releaseDate,
-                                                        icon = Icons.Rounded.CalendarMonth,
-                                                        iconDescription = stringResource(R.string.cd_release_date_icon),
-                                                        shape = infoSegmentItemShape,
-                                                    )
-                                                }
-
-                                                if (!song.genre.isNullOrEmpty()) {
-                                                    SongInfoSegmentedListItem(
-                                                        headline = stringResource(R.string.song_field_genre),
-                                                        supporting = song.genre,
-                                                        icon = Icons.Rounded.MusicNote,
-                                                        iconDescription = stringResource(R.string.cd_genre_icon),
-                                                        shape = infoSegmentItemShape,
-                                                        onClick = onNavigateToGenre,
-                                                    )
-                                                }
-
+                                            formatReleaseDate(song.releaseDate)?.let { releaseDate ->
                                                 SongInfoSegmentedListItem(
-                                                    headline = stringResource(R.string.song_field_album),
-                                                    supporting = song.album,
-                                                    icon = Icons.Rounded.Album,
-                                                    iconDescription = stringResource(R.string.cd_album_icon),
-                                                    shape = infoSegmentItemShape,
-                                                    onClick = onNavigateToAlbum,
-                                                )
-
-                                                SongInfoSegmentedListItem(
-                                                    headline = stringResource(R.string.song_field_artist),
-                                                    supporting = song.displayArtist,
-                                                    icon = Icons.Rounded.Person,
-                                                    iconDescription = stringResource(R.string.cd_artist_icon),
-                                                    shape = infoSegmentItemShape,
-                                                    onClick = {
-                                                        if (song.artists.size > 1) {
-                                                            showArtistPicker = true
-                                                        } else {
-                                                            onNavigateToArtist()
-                                                        }
-                                                    },
-                                                )
-
-                                                if (!audioMetaLabel.isNullOrEmpty()) {
-                                                    SongInfoSegmentedListItem(
-                                                        headline = stringResource(R.string.song_info_label_song_metadata),
-                                                        supporting = audioMetaLabel,
-                                                        icon = Icons.Rounded.Info,
-                                                        iconDescription = stringResource(R.string.cd_audio_format_icon),
-                                                        shape = infoSegmentItemShape,
-                                                    )
-                                                }
-
-                                                SongInfoSegmentedListItem(
-                                                    headline = songLocationInfo.label,
-                                                    supporting = songLocationInfo.value,
-                                                    icon = if (songLocationInfo.isCloud) Icons.Rounded.Cloud else Icons.Rounded.AudioFile,
-                                                    iconDescription = stringResource(
-                                                        if (songLocationInfo.isCloud) {
-                                                            R.string.cd_provider_icon
-                                                        } else {
-                                                            R.string.cd_file_icon
-                                                        }
-                                                    ),
+                                                    headline = stringResource(R.string.song_field_release_date),
+                                                    supporting = releaseDate,
+                                                    icon = Icons.Rounded.CalendarMonth,
+                                                    iconDescription = stringResource(R.string.cd_release_date_icon),
                                                     shape = infoSegmentItemShape,
                                                 )
                                             }
-                                        }
-                                        item {
-                                            Spacer(Modifier.height(80.dp))
+
+                                            if (!song.genre.isNullOrEmpty()) {
+                                                SongInfoSegmentedListItem(
+                                                    headline = stringResource(R.string.song_field_genre),
+                                                    supporting = song.genre,
+                                                    icon = Icons.Rounded.MusicNote,
+                                                    iconDescription = stringResource(R.string.cd_genre_icon),
+                                                    shape = infoSegmentItemShape,
+                                                    onClick = onNavigateToGenre,
+                                                )
+                                            }
+
+                                            SongInfoSegmentedListItem(
+                                                headline = stringResource(R.string.song_field_album),
+                                                supporting = song.album,
+                                                icon = Icons.Rounded.Album,
+                                                iconDescription = stringResource(R.string.cd_album_icon),
+                                                shape = infoSegmentItemShape,
+                                                onClick = onNavigateToAlbum,
+                                            )
+
+                                            SongInfoSegmentedListItem(
+                                                headline = stringResource(R.string.song_field_artist),
+                                                supporting = song.displayArtist,
+                                                icon = Icons.Rounded.Person,
+                                                iconDescription = stringResource(R.string.cd_artist_icon),
+                                                shape = infoSegmentItemShape,
+                                                onClick = {
+                                                    if (song.artists.size > 1) {
+                                                        showArtistPicker = true
+                                                    } else {
+                                                        onNavigateToArtist()
+                                                    }
+                                                },
+                                            )
+
+                                            if (!audioMetaLabel.isNullOrEmpty()) {
+                                                SongInfoSegmentedListItem(
+                                                    headline = stringResource(R.string.song_info_label_song_metadata),
+                                                    supporting = audioMetaLabel,
+                                                    icon = Icons.Rounded.Info,
+                                                    iconDescription = stringResource(R.string.cd_audio_format_icon),
+                                                    shape = infoSegmentItemShape,
+                                                )
+                                            }
+
+                                            SongInfoSegmentedListItem(
+                                                headline = songLocationInfo.label,
+                                                supporting = songLocationInfo.value,
+                                                icon = if (songLocationInfo.isCloud) Icons.Rounded.Cloud else Icons.Rounded.AudioFile,
+                                                iconDescription = stringResource(
+                                                    if (songLocationInfo.isCloud) {
+                                                        R.string.cd_provider_icon
+                                                    } else {
+                                                        R.string.cd_file_icon
+                                                    }
+                                                ),
+                                                shape = infoSegmentItemShape,
+                                            )
                                         }
                                     }
                                 }
@@ -824,7 +688,6 @@ fun SongInfoBottomSheet(
                 PrimaryTabRow(
                     selectedTabIndex = pagerState.currentPage,
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .navigationBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 8.dp)
@@ -847,17 +710,9 @@ fun SongInfoBottomSheet(
                         transformOrigin = TransformOrigin(0f, 0.5f)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Rounded.Menu,
-                                contentDescription = stringResource(R.string.cd_options),
-                                modifier = Modifier.padding(horizontal = 4.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                stringResource(R.string.song_info_tab_options_badge),
-                                fontFamily = RoundedSans,
-                                fontWeight = FontWeight.Bold,
-                            )
+                            Icon(Icons.Rounded.Menu, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.song_info_tab_options), style = MaterialTheme.typography.labelLarge)
                         }
                     }
 
@@ -873,17 +728,9 @@ fun SongInfoBottomSheet(
                         transformOrigin = TransformOrigin(1f, 0.5f)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Rounded.Info,
-                                contentDescription = stringResource(R.string.cd_details_tab),
-                                modifier = Modifier.padding(horizontal = 4.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                stringResource(R.string.song_info_tab_info_badge),
-                                fontFamily = RoundedSans,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.song_info_tab_details), style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
@@ -1176,55 +1023,51 @@ private fun ToneDialogIcon(
 }
 
 @Composable
-private fun RingtoneActionButton(
+private fun SongInfoActionButton(
+    label: String,
+    icon: Painter,
     modifier: Modifier,
-    showText: Boolean,
-    compactText: Boolean = false,
+    colors: ButtonColors = ButtonDefaults.filledTonalButtonColors(),
+    destructive: Boolean = false,
+    accessibilityLabel: String? = null,
     onClick: () -> Unit,
 ) {
-    val colors = ButtonDefaults.filledTonalButtonColors(
-        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-    )
-
-    if (showText) {
-        FilledTonalButton(
-            modifier = modifier,
-            colors = colors,
-            contentPadding = PaddingValues(horizontal = if (compactText) 12.dp else 18.dp),
-            shape = CircleShape,
+    val buttonModifier = modifier.heightIn(min = 52.dp)
+    val padding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+    val labelModifier = if (accessibilityLabel == null) Modifier else {
+        Modifier.clearAndSetSemantics { contentDescription = accessibilityLabel }
+    }
+    val content: @Composable RowScope.() -> Unit = {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(
+            label,
+            modifier = labelModifier,
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+    if (destructive) {
+        val error = MaterialTheme.colorScheme.error
+        OutlinedButton(
             onClick = onClick,
-        ) {
-            Icon(
-                modifier = Modifier.size(if (compactText) 20.dp else 24.dp),
-                painter = painterResource(R.drawable.rounded_notifications_active_24),
-                contentDescription = stringResource(R.string.cd_choose_song_tone),
-            )
-            Spacer(Modifier.width(if (compactText) 6.dp else 8.dp))
-            Text(
-                text = stringResource(
-                    if (compactText) R.string.song_info_set_as_short else R.string.song_info_choose_tone
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+            modifier = buttonModifier,
+            shape = CircleShape,
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = error),
+            border = BorderStroke(1.dp, error.copy(alpha = 0.65f)),
+            contentPadding = padding,
+            content = content,
+        )
     } else {
-        FilledTonalIconButton(
-            modifier = modifier,
-            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            ),
-            shape = CircleShape,
+        FilledTonalButton(
             onClick = onClick,
-        ) {
-            Icon(
-                modifier = Modifier.size(FloatingActionButtonDefaults.LargeIconSize),
-                painter = painterResource(R.drawable.rounded_notifications_active_24),
-                contentDescription = stringResource(R.string.cd_choose_song_tone),
-            )
-        }
+            modifier = buttonModifier,
+            shape = CircleShape,
+            colors = colors,
+            contentPadding = padding,
+            content = content,
+        )
     }
 }
 
@@ -1276,8 +1119,8 @@ private fun SongInfoSegmentedListItem(
     ) {
         ListItem(
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            content = { Text(headline) },
-            supportingContent = { Text(supporting) },
+            content = { Text(headline, style = MaterialTheme.typography.labelLarge) },
+            supportingContent = { Text(supporting, style = MaterialTheme.typography.bodyMedium) },
             leadingContent = {
                 Icon(
                     imageVector = icon,
@@ -1301,14 +1144,13 @@ private fun RatingRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 66.dp)
+                .heightIn(min = 52.dp)
                 .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = stringResource(R.string.song_info_rating_label),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
+                style = MaterialTheme.typography.labelLarge,
             )
             Spacer(Modifier.width(8.dp))
             RatingStars(rating = rating, onRatingChange = onRatingChange)
@@ -1316,7 +1158,7 @@ private fun RatingRow(
             if (rating > 0) {
                 Text(
                     text = stringResource(R.string.song_info_rating_stars_value, rating),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1
                 )
