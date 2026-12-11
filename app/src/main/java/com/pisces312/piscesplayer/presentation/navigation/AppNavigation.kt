@@ -81,6 +81,7 @@ import com.pisces312.piscesplayer.presentation.rhythm.MusicGameHubScreen
 import com.pisces312.piscesplayer.presentation.karaoke.KaraokePickerScreen
 import com.pisces312.piscesplayer.presentation.chords.ChordProgressionScreen
 import com.pisces312.piscesplayer.presentation.score.MelodyScoreScreen
+import com.pisces312.piscesplayer.presentation.score.ScoreRequest
 import com.pisces312.piscesplayer.presentation.karaoke.KaraokeStageScreen
 import com.pisces312.piscesplayer.presentation.musiclearning.MusicLearningScreen
 import com.pisces312.piscesplayer.presentation.midilibrary.MidiLibraryScreen
@@ -851,7 +852,13 @@ fun AppNavigation(
             }
             composable(
                 route = Screen.MelodyScore.route,
-                arguments = listOf(navArgument("songId") { type = NavType.StringType }),
+                arguments = listOf(
+                    navArgument("songId") { type = NavType.StringType },
+                    navArgument("scoreRequest") {
+                        type = NavType.StringType
+                        defaultValue = ScoreRequest.MELODY.name
+                    },
+                ),
             ) { entry ->
                 ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {
                     MelodyScoreScreen(
@@ -922,6 +929,10 @@ fun AppNavigation(
                 ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {
                     MusicLearningScreen(
                         paddingValues = paddingValues,
+                        playerViewModel = playerViewModel,
+                        onOpenScore = { song ->
+                            navController.navigateSafely(Screen.MelodyScore.createRoute(song.id, ScoreRequest.CHOOSE))
+                        },
                         onOpenClassical = {
                             navController.navigateSafely(Screen.ClassicalBrowse.route)
                         },

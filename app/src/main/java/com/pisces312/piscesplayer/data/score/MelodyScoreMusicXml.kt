@@ -35,10 +35,12 @@ internal fun writeMelodyMusicXml(title: String, score: MelodyScore, output: Writ
     score.measures.forEach { output.append("${it.number}:${it.startMs}-${it.endMs} ") }
     output.append("</miscellaneous-field>\n")
     output.append("<miscellaneous-field name=\"piscesplayer-source-notes-ms\">")
-    for (measure in score.measures) {
+    val parts = score.parts()
+    for ((part, notation) in parts) for (measure in notation.measures) {
         fun appendNote(tick: Int, pitch: Int, from: Long?, to: Long?, staff: Int) {
             output.append("${measure.number}:$tick")
-            if (score.originalAudio) output.append(":$staff:$pitch")
+            if (parts.size > 1) output.append(":${part.name.lowercase(java.util.Locale.ROOT)}:$staff:$pitch")
+            else if (notation.originalAudio) output.append(":$staff:$pitch")
             output.append("=$from-$to ")
         }
         for ((staff, events) in listOf(measure.events, measure.bassEvents).withIndex()) {
@@ -53,34 +55,46 @@ internal fun writeMelodyMusicXml(title: String, score: MelodyScore, output: Writ
         }
     }
     output.append("</miscellaneous-field>\n</miscellaneous></identification>\n")
-    val partName = if (score.originalAudio) "Original audio" else "Melody"
-    output.append("<part-list><score-part id=\"P1\"><part-name>$partName</part-name></score-part></part-list>\n")
-    output.append("<part id=\"P1\">\n")
+    output.append("<part-list>")
+    parts.forEachIndexed { index, (part, _) ->
+        output.append("<score-part id=\"P${index + 1}\"><part-name>${part.xmlName}</part-name></score-part>")
+    }
+    output.append("</part-list>\n")
+    parts.forEachIndexed { index, (_, notation) ->
+        output.part(notation, index + 1, includeTempo = index == 0)
+    }
+    output.append("</score-partwise>\n")
+}
+
+private fun Writer.part(score: MelodyScore, id: Int, includeTempo: Boolean) {
+    append("<part id=\"P$id\">\n")
     var previousTempo: Double? = null
     for ((index, measure) in score.measures.withIndex()) {
-        output.append("<measure number=\"${measure.number}\"")
-        if (measure.implicit) output.append(" implicit=\"yes\"")
-        output.append(">\n")
-        if (index == 0) output.attributes(score)
-        var tempoCursor = 0
-        for ((tick, bpm) in listOf(MelodyTempo(0, measure.tempo)) + measure.tempoChanges) {
-            if (bpm == previousTempo) continue
-            // Move the cursor so MuseScore imports tempo changes even inside a sustained note.
-            if (tick > tempoCursor) output.moveCursor("forward", tick - tempoCursor)
-            output.tempo(bpm, previousTempo == null)
-            tempoCursor = tick
-            previousTempo = bpm
+        append("<measure number=\"${measure.number}\"")
+        if (measure.implicit) append(" implicit=\"yes\"")
+        append(">\n")
+        if (index == 0) attributes(score)
+        if (includeTempo) {
+            var tempoCursor = 0
+            for ((tick, bpm) in listOf(MelodyTempo(0, measure.tempo)) + measure.tempoChanges) {
+                if (bpm == previousTempo) continue
+                // Move the cursor so MuseScore imports tempo changes even inside a sustained note.
+                if (tick > tempoCursor) moveCursor("forward", tick - tempoCursor)
+                tempo(bpm, previousTempo == null)
+                tempoCursor = tick
+                previousTempo = bpm
+            }
+            if (tempoCursor > 0) moveCursor("backup", tempoCursor)
         }
-        if (tempoCursor > 0) output.moveCursor("backup", tempoCursor)
-        measure.harmonies.forEach { output.harmony(it, score.key) }
-        output.staff(measure, measure.events, score.key, if (score.originalAudio) 1 else null)
+        measure.harmonies.forEach { harmony(it, score.key) }
+        staff(measure, measure.events, score.key, if (score.originalAudio) 1 else null)
         if (score.originalAudio) {
-            output.moveCursor("backup", measure.ticks)
-            output.staff(measure, measure.bassEvents, score.key, 2)
+            moveCursor("backup", measure.ticks)
+            staff(measure, measure.bassEvents, score.key, 2)
         }
-        output.append("</measure>\n")
+        append("</measure>\n")
     }
-    output.append("</part>\n</score-partwise>\n")
+    append("</part>\n")
 }
 
 private fun Writer.staff(measure: MelodyMeasure, events: List<MelodyEvent>, key: ChordKey?, staff: Int?) {

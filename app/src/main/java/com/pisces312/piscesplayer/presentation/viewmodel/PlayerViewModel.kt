@@ -333,8 +333,13 @@ class PlayerViewModel @Inject constructor(
     internal fun setChordTimelineMounted(mounted: Boolean) =
         playbackStateHolder.setChordTimelineMounted(mounted)
 
+    internal fun pauseForScoreMidiPreview() {
+        transitionSchedulerJob?.cancel()
+        dualPlayerEngine.pauseForForegroundAudioTool()
+    }
+
     private val karaokeSession = lazy {
-        KaraokeStageSession(context, viewModelScope, savedStateHandle, dualPlayerEngine::pauseForKaraoke)
+        KaraokeStageSession(context, viewModelScope, savedStateHandle, dualPlayerEngine::pauseForForegroundAudioTool)
     }
     internal val karaokeStage get() = karaokeSession.value
 

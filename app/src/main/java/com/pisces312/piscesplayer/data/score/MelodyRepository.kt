@@ -59,6 +59,13 @@ internal class MelodyRepository @Inject constructor(
             operation.withLock { models.download(downloadClient, onDownload, onInstall) }
         }
 
+    suspend fun hasCached(song: Song): Boolean = withContext(Dispatchers.IO) {
+        val source = separation.source(song)
+        val stems = separation.observe(song).first().result ?: return@withContext false
+        val duration = (stems.frames * 1_000.0 / GAME_SAMPLE_RATE).roundToLong().coerceAtLeast(1)
+        cache.load(source, requireNotNull(stems.vocals.parentFile).name, duration) != null
+    }
+
     suspend fun load(song: Song, onProgress: (MelodyStage, Float?) -> Unit): MelodyInput =
         withContext(Dispatchers.IO) {
             operation.withLock {

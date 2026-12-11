@@ -22,6 +22,8 @@ internal data class MelodyInput(
     val notes: List<GameNote>,
     val chords: ChordTimeline?,
     val originalAudio: Boolean = false,
+    val part: ScorePart = if (originalAudio) ScorePart.ORIGINAL else ScorePart.MELODY,
+    val accompanimentNotes: List<GameNote>? = null,
 )
 
 internal data class MelodyScore(
@@ -30,7 +32,30 @@ internal data class MelodyScore(
     val key: ChordKey?,
     val clef: MelodyClef,
     val originalAudio: Boolean = false,
-)
+    val part: ScorePart = if (originalAudio) ScorePart.ORIGINAL else ScorePart.MELODY,
+    val accompaniment: MelodyScore? = null,
+) {
+    fun parts(): List<Pair<ScorePart, MelodyScore>> =
+        listOf(part to this) + listOfNotNull(accompaniment?.let { it.part to it })
+
+    fun auditions(): List<ScoreAudition> {
+        val available = parts().mapNotNull { (source, notation) ->
+            source.takeIf {
+                notation.measures.any { measure ->
+                    (measure.events + measure.bassEvents).any { it.pitch != null }
+                }
+            }
+        }
+        return ScoreAudition.entries.filter { mode ->
+            if (mode == ScoreAudition.ENSEMBLE) available.count(mode::includes) == 2
+            else available.any(mode::includes)
+        }
+    }
+}
+
+internal enum class ScorePart(val xmlName: String) {
+    MELODY("Melody"), ACCOMPANIMENT("Accompaniment"), ORIGINAL("Original audio"),
+}
 
 internal enum class MelodyClef(val sign: Char, val line: Int, val staffBottom: Int) {
     TREBLE('G', 2, 4 * 7 + 2),
@@ -114,7 +139,7 @@ internal fun buildMelodyScore(
     val clef = if (notes.isNotEmpty() && notes.all { it.source.pitch <= 60 } &&
         notes.any { it.source.pitch < 60 }) MelodyClef.BASS else MelodyClef.TREBLE
     val chords = input.chords?.takeIf { abs(it.durationMs - input.durationMs) <= 120 }
-    val harmonies = alignHarmonies(chords, grid, start, end)
+    val harmonies = if (input.part == ScorePart.ACCOMPANIMENT) emptyList() else alignHarmonies(chords, grid, start, end)
 
     var bar = start - (start - downbeat).mod(barTicks)
     var number = if (bar == start) 1 else 0
@@ -168,7 +193,13 @@ internal fun buildMelodyScore(
             bar += barTicks
         }
     }
-    return MelodyScore(measures, beatsPerBar, chords?.key, clef, input.originalAudio)
+    val accompaniment = input.accompanimentNotes?.let { notes ->
+        buildMelodyScore(
+            input.copy(notes = notes, originalAudio = true, part = ScorePart.ACCOMPANIMENT, accompanimentNotes = null),
+            beatsPerBar, downbeatIndex, beatOffsetMs,
+        )
+    }
+    return MelodyScore(measures, beatsPerBar, chords?.key, clef, input.originalAudio, input.part, accompaniment)
 }
 
 private class BeatGrid(private val beats: List<Long>) {

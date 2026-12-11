@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Hearing
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MusicNote
@@ -25,6 +26,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -33,7 +38,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pisces312.piscesplayer.R
+import com.pisces312.piscesplayer.data.model.Song
 import com.pisces312.piscesplayer.presentation.components.MiniPlayerHeight
+import com.pisces312.piscesplayer.presentation.score.ScoreSongPicker
+import com.pisces312.piscesplayer.presentation.viewmodel.PlayerViewModel
 
 /**
  * 「音乐学习」root tab: the classical entry plus future learning tools (ear training,
@@ -44,11 +52,24 @@ import com.pisces312.piscesplayer.presentation.components.MiniPlayerHeight
 @Composable
 fun MusicLearningScreen(
     paddingValues: PaddingValues,
+    playerViewModel: PlayerViewModel,
+    onOpenScore: (Song) -> Unit,
     onOpenClassical: () -> Unit,
     onOpenMidiLibrary: () -> Unit,
     onOpenMetronome: () -> Unit,
     onComingSoon: (String) -> Unit
 ) {
+    var choosingScoreSong by rememberSaveable { mutableStateOf(false) }
+    if (choosingScoreSong) {
+        ScoreSongPicker(
+            playerViewModel = playerViewModel,
+            onDismiss = { choosingScoreSong = false },
+            onPick = { song ->
+                choosingScoreSong = false
+                onOpenScore(song)
+            },
+        )
+    }
     val comingSoon = stringResource(R.string.music_learning_coming_soon)
     Scaffold(
         topBar = {
@@ -81,6 +102,14 @@ fun MusicLearningScreen(
                     subtitle = stringResource(R.string.music_learning_midi_subtitle),
                     icon = Icons.Rounded.MusicNote,
                     onClick = onOpenMidiLibrary,
+                )
+            }
+            item {
+                MusicLearningCard(
+                    title = stringResource(R.string.score_extract_title),
+                    subtitle = stringResource(R.string.score_extract_subtitle),
+                    icon = Icons.Rounded.GraphicEq,
+                    onClick = { choosingScoreSong = true },
                 )
             }
             item {

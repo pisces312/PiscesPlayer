@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="melody_score_title">主旋律五线谱</string>
-    <string name="melody_score_unavailable">主旋律五线谱支持本地音频文件。</string>
-    <string name="melody_score_needs_stems">先分离这首歌的音轨，再从人声识别主旋律。</string>
+    <string name="melody_score_unavailable">提取五线谱支持本地音频文件。</string>
+    <string name="melody_score_needs_stems">先分离歌曲的人声和伴奏轨，再生成所选声部。</string>
     <string name="melody_score_needs_model">下载 GAME 模型（45.7 MB）后即可在本机转谱，也可手动导入包含五个 ONNX 文件的解压文件夹。</string>
     <string name="melody_score_download_model">下载模型</string>
     <string name="melody_score_downloading_model">正在下载 GAME 模型…</string>
@@ -15,13 +15,12 @@
     <string name="melody_score_inference">正在识别人声主旋律…</string>
     <string name="melody_score_cancelling">正在取消…</string>
     <string name="melody_score_cancelled">已取消转谱。</string>
-    <string name="melody_score_failed">无法生成主旋律谱。请确认原曲可读取后重试。</string>
+    <string name="melody_score_failed">无法生成所选声部的谱。请确认原曲可读取后重试。</string>
     <string name="melody_score_audio_too_long">这首歌太长，当前设备无法完成转谱。</string>
     <string name="melody_score_generate">生成乐谱</string>
     <string name="melody_score_export">导出 MusicXML</string>
     <string name="melody_score_exported">已保存 MusicXML。</string>
     <string name="melody_score_export_failed">无法保存 MusicXML，请选择可写入的位置后重试。</string>
-    <string name="melody_score_other_song">播放这首歌即可跟随五线谱复听。</string>
     <string name="melody_score_no_notes">未检测到主唱旋律音符。</string>
     <string name="melody_score_estimated_grid">拍号与首拍为自动估计</string>
     <string name="melody_score_adjust_grid">调整拍格</string>
@@ -52,4 +51,29 @@
     <string name="original_score_grid_offset_value">%1$+d 毫秒</string>
     <string name="original_score_grid_earlier">将拍格提前 25 毫秒</string>
     <string name="original_score_grid_later">将拍格推迟 25 毫秒</string>
+    <string name="accompaniment_score_title">伴奏五线谱</string>
+    <string name="accompaniment_score_inference">正在识别分轨伴奏…</string>
+    <string name="accompaniment_score_source">来源为分轨伴奏。串入的人声、漏音和时值可用原曲回听核对。</string>
+    <string name="score_extract_title">提取五线谱</string>
+    <string name="score_extract_subtitle">从本机歌曲提取主旋律谱或伴奏谱</string>
+    <string name="score_part_melody">主旋律</string>
+    <string name="score_part_accompaniment">伴奏</string>
+    <string name="score_part_ensemble">合奏</string>
+    <string name="score_select_current">使用当前歌曲</string>
+    <string name="score_select_song">从本机曲库选歌</string>
+    <string name="score_no_matching_songs">没有符合条件的本机歌曲</string>
+    <string name="score_choose_parts">选择要生成的声部</string>
+    <string name="score_generate_melody">生成主旋律</string>
+    <string name="score_generate_accompaniment">生成伴奏</string>
+    <string name="score_generate_both">生成两份</string>
+    <string name="score_open_available">打开已有谱</string>
+    <string name="score_midi_audition">MIDI 试听</string>
+    <string name="score_midi_loading">正在准备 MIDI…</string>
+    <string name="score_midi_failed">无法播放谱面 MIDI</string>
+    <string name="score_midi_play_bar">将 MIDI 定位到这小节</string>
+    <string name="score_original_playback">播放或暂停原曲</string>
+    <string name="score_midi_play">播放%1$s MIDI</string>
+    <string name="score_midi_pause">暂停%1$s MIDI</string>
+    <string name="score_no_written_notes">谱上没有可试听的音符。</string>
+    <string name="score_original_track">原曲</string>
 </resources>

@@ -54,6 +54,7 @@ import com.pisces312.piscesplayer.data.score.MelodyClef
 import com.pisces312.piscesplayer.data.score.MelodyEvent
 import com.pisces312.piscesplayer.data.score.MelodyMeasure
 import com.pisces312.piscesplayer.data.score.MelodyScore
+import com.pisces312.piscesplayer.data.score.ScorePart
 import com.pisces312.piscesplayer.data.score.melodyFifths
 import com.pisces312.piscesplayer.data.score.melodyPitch
 import kotlin.math.abs
@@ -62,6 +63,7 @@ import kotlin.math.abs
 internal fun MelodyScorePreview(
     score: MelodyScore,
     playingSong: Boolean,
+    jumpLabel: Int,
     positionMs: () -> Long,
     onJump: (Long) -> Unit,
 ) {
@@ -102,8 +104,7 @@ internal fun MelodyScorePreview(
                 Column(
                     Modifier.fillMaxWidth()
                         .clickable(
-                            enabled = playingSong,
-                            onClickLabel = stringResource(R.string.melody_score_play_measure),
+                            onClickLabel = stringResource(jumpLabel),
                             role = Role.Button,
                         ) { onJump(measure.startMs) }
                         .semantics { selected = current }
@@ -118,12 +119,28 @@ internal fun MelodyScorePreview(
                         Text(formatMelodyTime(measure.startMs), style = MaterialTheme.typography.labelMedium)
                     }
                     val scroll = rememberScrollState()
-                    MelodyStaff(measure, score.beatsPerBar, score.key, score.clef, scroll)
-                    if (score.originalAudio) {
-                        val lower = remember(measure) {
-                            measure.copy(events = measure.bassEvents, bassEvents = measure.events, harmonies = emptyList())
+                    val parts = remember(score) { score.parts() }
+                    val staves = remember(parts, index) {
+                        parts.flatMap { (part, notation) ->
+                            val bar = notation.measures[index]
+                            buildList {
+                                add(Triple(part, notation.clef, bar))
+                                if (notation.originalAudio) {
+                                    add(Triple(null, MelodyClef.BASS, bar.copy(events = bar.bassEvents, harmonies = emptyList())))
+                                }
+                            }
                         }
-                        MelodyStaff(lower, score.beatsPerBar, score.key, MelodyClef.BASS, scroll)
+                    }
+                    val anchors = remember(staves) { staffAnchors(measure.ticks, staves.map { it.third }) }
+                    for ((part, clef, staff) in staves) {
+                        if (part != null && part != ScorePart.ORIGINAL) {
+                            Text(
+                                stringResource(if (part == ScorePart.MELODY) R.string.score_part_melody else R.string.score_part_accompaniment),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.onSurfaceVariant,
+                            )
+                        }
+                        MelodyStaff(staff, score.beatsPerBar, score.key, clef, scroll, anchors)
                     }
                 }
             }
@@ -147,11 +164,23 @@ private data class StaffNote(
     fun pitches(): List<StaffNote> = listOf(this) + chord
 }
 private data class StaffAnchor(val tick: Int, val advanceDp: Int)
+private fun staffAnchors(duration: Int, staves: List<MelodyMeasure>): List<StaffAnchor> {
+    val harmonies = staves.flatMap { it.harmonies }.associate { it.tick to it.symbol.displayName }
+    val events = staves.flatMap { it.events }
+    val ticks = (listOf(0, duration) + events.map { it.tick } + harmonies.keys).distinct().sorted()
+    val chordTicks = events.filter { it.chord.isNotEmpty() }.map { it.tick }.toSet()
+    return ticks.dropLast(1).map { tick ->
+        val spacing = if (tick in chordTicks) 27 else 17
+        StaffAnchor(tick, maxOf(spacing, (harmonies[tick]?.length ?: 0) * 8 + 5))
+    }
+}
+
 private data class BeamStem(val tipY: Float, val down: Boolean)
 
 @Composable
 private fun MelodyStaff(
     measure: MelodyMeasure, beatsPerBar: Int, key: ChordKey?, clef: MelodyClef, scroll: ScrollState,
+    anchors: List<StaffAnchor>,
 ) {
     val foreground = androidx.compose.material3.LocalContentColor.current
     val fifths = key?.let(::melodyFifths) ?: 0
@@ -190,16 +219,6 @@ private fun MelodyStaff(
         }
     }
     val harmonies = measure.harmonies.associate { it.tick to it.symbol.displayName }
-    val anchors = remember(measure) {
-        val ticks = (listOf(0, measure.ticks) + (measure.events + measure.bassEvents).map { it.tick } + harmonies.keys)
-            .distinct().sorted()
-        val chordTicks = (measure.events + measure.bassEvents).filter { it.chord.isNotEmpty() }.map { it.tick }.toSet()
-        ticks.dropLast(1).map { tick ->
-            val chord = harmonies[tick]
-            val spacing = if (tick in chordTicks) 27 else 17
-            StaffAnchor(tick, maxOf(spacing, (chord?.length ?: 0) * 8 + 5))
-        }
-    }
     val pitchPositions = remember(notes) { notes.flatMap { it.pitches().mapNotNull(StaffNote::position) } }
     val topPosition = maxOf(10, pitchPositions.maxOrNull() ?: 4)
     val bottomPosition = minOf(-2, pitchPositions.minOrNull() ?: 4)

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="melody_score_title">Main melody score</string>
-    <string name="melody_score_unavailable">The melody score is available for local audio files.</string>
-    <string name="melody_score_needs_stems">Separate this song to transcribe the lead vocal.</string>
+    <string name="melody_score_unavailable">Sheet music extraction is available for local audio files.</string>
+    <string name="melody_score_needs_stems">Separate the vocals and accompaniment before generating the selected parts.</string>
     <string name="melody_score_needs_model">Download the GAME model (45.7 MB) for on-device transcription. You can also import the folder containing the five extracted ONNX files.</string>
     <string name="melody_score_download_model">Download model</string>
     <string name="melody_score_downloading_model">Downloading the GAME model…</string>
@@ -15,13 +15,12 @@
     <string name="melody_score_inference">Transcribing the lead vocal…</string>
     <string name="melody_score_cancelling">Cancelling…</string>
     <string name="melody_score_cancelled">Transcription cancelled.</string>
-    <string name="melody_score_failed">Couldn’t transcribe the melody. Check that the audio is readable and try again.</string>
+    <string name="melody_score_failed">Couldn’t generate the selected score. Check that the audio is readable and try again.</string>
     <string name="melody_score_audio_too_long">This track is too long to transcribe on this device.</string>
     <string name="melody_score_generate">Generate score</string>
     <string name="melody_score_export">Export MusicXML</string>
     <string name="melody_score_exported">MusicXML saved.</string>
     <string name="melody_score_export_failed">Couldn’t save the MusicXML file. Choose a writable location and try again.</string>
-    <string name="melody_score_other_song">Play this song to hear it alongside the score.</string>
     <string name="melody_score_no_notes">No lead vocal notes were detected.</string>
     <string name="melody_score_estimated_grid">Estimated meter and downbeat</string>
     <string name="melody_score_adjust_grid">Adjust beat grid</string>
@@ -52,4 +51,29 @@
     <string name="original_score_grid_offset_value">%1$+d ms</string>
     <string name="original_score_grid_earlier">Move the beat grid 25 milliseconds earlier</string>
     <string name="original_score_grid_later">Move the beat grid 25 milliseconds later</string>
+    <string name="accompaniment_score_title">Accompaniment score</string>
+    <string name="accompaniment_score_inference">Transcribing the separated accompaniment…</string>
+    <string name="accompaniment_score_source">Source: separated accompaniment. Check vocal bleed, missing notes, and note lengths against the original.</string>
+    <string name="score_extract_title">Extract sheet music</string>
+    <string name="score_extract_subtitle">Make a melody or accompaniment score from a local song</string>
+    <string name="score_part_melody">Melody</string>
+    <string name="score_part_accompaniment">Accompaniment</string>
+    <string name="score_part_ensemble">Ensemble</string>
+    <string name="score_select_current">Use current song</string>
+    <string name="score_select_song">Choose a local song</string>
+    <string name="score_no_matching_songs">No matching local songs</string>
+    <string name="score_choose_parts">Choose parts to generate</string>
+    <string name="score_generate_melody">Generate melody</string>
+    <string name="score_generate_accompaniment">Generate accompaniment</string>
+    <string name="score_generate_both">Generate both</string>
+    <string name="score_open_available">Open available score</string>
+    <string name="score_midi_audition">MIDI preview</string>
+    <string name="score_midi_loading">Preparing MIDI…</string>
+    <string name="score_midi_failed">Could not play the score MIDI</string>
+    <string name="score_midi_play_bar">Seek MIDI to this bar</string>
+    <string name="score_original_playback">Play or pause original track</string>
+    <string name="score_midi_play">Play %1$s MIDI</string>
+    <string name="score_midi_pause">Pause %1$s MIDI</string>
+    <string name="score_no_written_notes">There are no written notes to play.</string>
+    <string name="score_original_track">Original</string>
 </resources>
