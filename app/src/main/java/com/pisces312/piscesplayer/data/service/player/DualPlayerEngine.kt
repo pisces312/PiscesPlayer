@@ -768,7 +768,7 @@ class DualPlayerEngine @Inject constructor(
         pauseForExclusivePlayback(keepPresentedTrack = false)
     }
 
-    internal fun pauseForKaraoke() {
+    internal fun pauseForForegroundAudioTool() {
         pauseForExclusivePlayback(keepPresentedTrack = true)
     }
 

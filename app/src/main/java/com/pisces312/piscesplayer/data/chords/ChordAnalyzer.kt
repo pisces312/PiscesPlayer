@@ -19,7 +19,6 @@ internal data class ChordAudio(val samples: FloatArray, val rate: Int) {
 
 internal object ChordAnalyzer {
     private const val NO_CHORD = 24
-    private const val CHANGE_COST = 0.32f
     private const val FREE_INTERVAL_MS = 125L
     private val triads = (0..11).flatMap { root ->
         listOf(ChordSymbol(root), ChordSymbol(root, ChordQuality.MINOR))
@@ -31,6 +30,7 @@ internal object ChordAnalyzer {
         beatBoundariesMs: List<Long> = emptyList(),
         accompaniment: ChordAudio? = null,
         checkCancellation: () -> Unit = {},
+        changeRate: ChordChangeRate = ChordChangeRate.STANDARD,
     ): ChordTimeline {
         val audio = ChordAudio(samples, sampleRate)
         val duration = audio.durationMs
@@ -49,7 +49,7 @@ internal object ChordAnalyzer {
             backing?.estimate(start, end, checkCancellation)?.plus(mix, 0.18f) ?: mix
         }
         val scores = Array(evidence.size) { index -> score(evidence[index]) }
-        val sequence = decode(scores, ends, checkCancellation)
+        val sequence = decode(scores, ends, changeRate.cost, checkCancellation)
         val segments = mutableListOf<ChordSegment>()
         var first = 0
         while (first < sequence.size) {
@@ -117,7 +117,12 @@ internal object ChordAnalyzer {
         }
     }
 
-    private fun decode(scores: Array<FloatArray>, edges: List<Long>, checkCancellation: () -> Unit): IntArray {
+    private fun decode(
+        scores: Array<FloatArray>,
+        edges: List<Long>,
+        changeCost: Float,
+        checkCancellation: () -> Unit,
+    ): IntArray {
         val previous = FloatArray(NO_CHORD + 1)
         val back = Array(scores.size) { IntArray(NO_CHORD + 1) }
         for (index in scores.indices) {
@@ -129,9 +134,9 @@ internal object ChordAnalyzer {
                 for (other in previous.indices) {
                     if (other == state) continue
                     val cost = if (state != NO_CHORD && other != NO_CHORD && state / 2 == other / 2) {
-                        CHANGE_COST + 0.16f
+                        changeCost + 0.16f
                     } else {
-                        CHANGE_COST
+                        changeCost
                     }
                     val candidate = previous[other] - cost
                     if (candidate > best) {

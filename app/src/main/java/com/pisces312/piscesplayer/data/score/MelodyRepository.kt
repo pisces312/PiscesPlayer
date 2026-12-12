@@ -2,13 +2,17 @@ package com.pisces312.piscesplayer.data.score
 
 import android.content.Context
 import android.net.Uri
+import com.pisces312.piscesplayer.data.analysis.AnalysisVersions
+import com.pisces312.piscesplayer.data.analysis.AnalysisVersionStore
 import com.pisces312.piscesplayer.data.chords.ChordRepository
 import com.pisces312.piscesplayer.data.chords.ChordTimeline
 import com.pisces312.piscesplayer.data.game.GAME_SAMPLE_RATE
 import com.pisces312.piscesplayer.data.game.inferVocalGame
+import com.pisces312.piscesplayer.data.game.VocalNoteProfile
 import com.pisces312.piscesplayer.data.model.Song
 import com.pisces312.piscesplayer.data.rhythm.RhythmPcmDecoder
 import com.pisces312.piscesplayer.data.stems.StemSeparation
+import com.pisces312.piscesplayer.data.stems.StemSource
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
@@ -26,6 +30,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
+import org.json.JSONArray
 import timber.log.Timber
 
 internal enum class MelodyStage { BEATS, INFERENCE }
@@ -42,7 +47,9 @@ internal class MelodyRepository @Inject constructor(
 ) {
     private val models = MelodyModels(context)
     private val downloadClient = baseClient.newBuilder().readTimeout(120, TimeUnit.SECONDS).build()
-    private val cache = MelodyCache(File(context.noBackupFilesDir, "melody-transcriptions"))
+    private val legacy = MelodyCache(File(context.noBackupFilesDir, "melody-transcriptions"))
+    private val store = AnalysisVersionStore(File(context.noBackupFilesDir, "melody-versions"),
+        MelodyVersionData::encode, MelodyVersionData::decode)
     private val operation = Mutex()
 
     fun hasModel(): Boolean = models.isInstalled()
@@ -59,46 +66,72 @@ internal class MelodyRepository @Inject constructor(
             operation.withLock { models.download(downloadClient, onDownload, onInstall) }
         }
 
-    suspend fun load(song: Song, onProgress: (MelodyStage, Float?) -> Unit): MelodyInput =
-        withContext(Dispatchers.IO) {
-            operation.withLock {
-                val job = currentCoroutineContext()
-                val checkCancellation = { job.ensureActive() }
-                val source = separation.source(song)
-                val stems = separation.observe(song).first().result ?: throw MelodyStemsMissing()
-                if (stems.frames > Int.MAX_VALUE) throw MelodyAudioTooLong()
-                val duration = (stems.frames * 1_000.0 / GAME_SAMPLE_RATE).roundToLong().coerceAtLeast(1)
-                val generation = requireNotNull(stems.vocals.parentFile).name
-                val cached = cache.load(source, generation, duration)
-                if (cached == null && !hasModel()) throw MelodyModelMissing()
+    suspend fun open(song: Song): SongMelody? = withContext(Dispatchers.IO) {
+        operation.withLock {
+            val source = separation.source(song)
+            loadVersions(source)?.let { SongMelody(source, it) }
+        }
+    }
 
-                onProgress(MelodyStage.BEATS, null)
-                val harmony = loadChords(song, duration)
-                val result = cached ?: run {
-                    val grid = detectGrid(song, duration, checkCancellation)
-                    onProgress(MelodyStage.INFERENCE, null)
-                    val inference = inferVocalGame(models.directory, stems.vocals, checkCancellation) { done, total ->
-                        onProgress(MelodyStage.INFERENCE, done.toFloat() / total)
-                    }
-                    MelodyInput(duration, grid.beatsMs, grid.downbeatIndex, grid.beatsPerBar, inference.notes, chords = null)
-                }
+    suspend fun generate(
+        song: Song,
+        previous: MelodyVersionData?,
+        profile: VocalNoteProfile,
+        onProgress: (MelodyStage, Float?) -> Unit,
+    ): Pair<StemSource, MelodyVersionData> = withContext(Dispatchers.IO) {
+        operation.withLock {
+            val job = currentCoroutineContext()
+            val checkCancellation = { job.ensureActive() }
+            val source = separation.source(song)
+            val stems = separation.observe(song).first().result ?: throw MelodyStemsMissing()
+            if (stems.frames > Int.MAX_VALUE) throw MelodyAudioTooLong()
+            if (!hasModel()) throw MelodyModelMissing()
+            val duration = (stems.frames * 1_000.0 / GAME_SAMPLE_RATE).roundToLong().coerceAtLeast(1)
+            val generation = requireNotNull(stems.vocals.parentFile).name
+            val oldInput = previous?.input?.takeIf { it.durationMs == duration }
+            onProgress(MelodyStage.BEATS, null)
+            val grid = if (oldInput == null) detectGrid(song, duration, checkCancellation) else
+                OriginalBeatGrid(oldInput.beatsMs, oldInput.downbeatIndex, oldInput.beatsPerBar)
+            onProgress(MelodyStage.INFERENCE, null)
+            val inference = inferVocalGame(models.directory, stems.vocals, checkCancellation, profile) { done, total ->
+                onProgress(MelodyStage.INFERENCE, done.toFloat() / total)
+            }
+            checkCancellation()
+            if (separation.source(song) != source ||
+                separation.observe(song).first().result?.vocals != stems.vocals
+            ) throw MelodyStemsMissing()
+            val input = MelodyInput(duration, grid.beatsMs, grid.downbeatIndex, grid.beatsPerBar, inference.notes, chords = null)
+            source to MelodyVersionData(input, previous?.notation ?: MelodyNotation.estimated(input), profile, generation)
+        }
+    }
 
-                checkCancellation()
-                if (separation.source(song) != source ||
-                    separation.observe(song).first().result?.vocals != stems.vocals
-                ) throw MelodyStemsMissing()
-                if (cached == null) {
-                    runCatching { cache.save(source, generation, result) }.onFailure {
-                        Timber.w(it, "Melody transcription could not be cached")
-                    }
-                }
-                result.copy(chords = harmony)
+    suspend fun changeVersions(
+        song: Song,
+        expected: StemSource,
+        change: (AnalysisVersions<MelodyVersionData>) -> AnalysisVersions<MelodyVersionData>,
+    ): SongMelody = withContext(Dispatchers.IO) {
+        operation.withLock {
+            val source = separation.source(song)
+            check(source == expected)
+            val next = change(loadVersions(source) ?: AnalysisVersions())
+            currentCoroutineContext().ensureActive()
+            store.save(source.key + ".json", source.stamp(), next)
+            SongMelody(source, next)
+        }
+    }
+
+    private fun StemSource.stamp(): String = JSONArray(listOf(uri, size, modified)).toString()
+
+    private fun loadVersions(source: StemSource): AnalysisVersions<MelodyVersionData>? =
+        store.load(source.key + ".json", source.stamp()) ?: legacy.load(source, generation = null)?.let { input ->
+            AnalysisVersions<MelodyVersionData>().add(MelodyVersionData(input)).also {
+                store.save(source.key + ".json", source.stamp(), it)
             }
         }
 
-    private suspend fun loadChords(song: Song, durationMs: Long): ChordTimeline? {
+    suspend fun loadChords(song: Song, durationMs: Long): ChordTimeline? {
         return try {
-            chords.load(song).timeline.takeIf { abs(it.durationMs - durationMs) <= 100 }
+            chords.load(song).versions.active?.result?.timeline?.takeIf { abs(it.durationMs - durationMs) <= 120 }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {

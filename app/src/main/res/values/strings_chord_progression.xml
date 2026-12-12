@@ -29,4 +29,14 @@
     <string name="chord_progression_start_range">%1$s–%2$s s</string>
     <string name="chord_progression_save">Save</string>
     <string name="chord_progression_cancel">Cancel</string>
+    <string name="chord_analysis_settings">Chord settings</string>
+    <string name="chord_analysis_source">Audio source</string>
+    <string name="chord_analysis_auto">Automatic</string>
+    <string name="chord_analysis_mix">Original only</string>
+    <string name="chord_analysis_changes">Chord change sensitivity</string>
+    <string name="chord_analysis_stable">Stable</string>
+    <string name="chord_analysis_sensitive">Sensitive</string>
+    <string name="chord_analysis_regenerate">Analyze draft</string>
+    <string name="chord_analysis_empty">Use Chord settings to analyze this song.</string>
+    <string name="chord_version_summary">%1$s · %2$s</string>
 </resources>

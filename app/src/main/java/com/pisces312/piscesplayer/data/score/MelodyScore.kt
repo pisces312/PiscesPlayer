@@ -30,7 +30,20 @@ internal data class MelodyScore(
     val key: ChordKey?,
     val clef: MelodyClef,
     val originalAudio: Boolean = false,
-)
+) {
+    fun auditions(): List<ScoreAudition> {
+        val hasNotes = measures.any { measure ->
+            measure.events.any { it.pitch != null } || measure.bassEvents.any { it.pitch != null }
+        }
+        if (originalAudio) return if (hasNotes) listOf(ScoreAudition.ORIGINAL) else emptyList()
+        val hasChords = measures.any { measure -> measure.harmonies.any { it.symbol != ChordSymbol.NoChord } }
+        return buildList {
+            if (hasNotes) add(ScoreAudition.MELODY)
+            if (hasChords) add(ScoreAudition.ACCOMPANIMENT)
+            if (hasNotes && hasChords) add(ScoreAudition.ENSEMBLE)
+        }
+    }
+}
 
 internal enum class MelodyClef(val sign: Char, val line: Int, val staffBottom: Int) {
     TREBLE('G', 2, 4 * 7 + 2),
@@ -53,6 +66,7 @@ internal data class MelodyMeasure(
     val implicit: Boolean,
     val tempoChanges: List<MelodyTempo>,
     val bassEvents: List<MelodyEvent> = emptyList(),
+    val beatOffsetTicks: Int = 0,
 )
 
 internal data class MelodyEvent(
@@ -95,6 +109,8 @@ internal fun buildMelodyScore(
     beatsPerBar: Int = input.beatsPerBar,
     downbeatIndex: Int = input.downbeatIndex,
     beatOffsetMs: Int = 0,
+    quantization: MelodyQuantization = MelodyQuantization.SIXTEENTH,
+    detectTriplets: Boolean = true,
 ): MelodyScore {
     require(input.durationMs > 0 && beatsPerBar in 2..4)
     val grid = BeatGrid(if (beatOffsetMs == 0) input.beatsMs else input.beatsMs.map { it + beatOffsetMs })
@@ -106,15 +122,15 @@ internal fun buildMelodyScore(
         it.pitch in 0..127 && it.start.isFinite() && it.end.isFinite() &&
             it.end > maxOf(0.0, it.start) && it.start * 1_000 < input.durationMs
     }.sortedBy(GameNote::start)
-    val tripletBeats = if (input.originalAudio) emptySet() else findTripletBeats(source, grid, start, end)
-    val notes = if (input.originalAudio) emptyList() else quantize(source, grid, tripletBeats, start, end)
+    val tripletBeats = if (input.originalAudio || !detectTriplets) emptySet() else findTripletBeats(source, grid, start, end, quantization.ticks)
+    val notes = if (input.originalAudio) emptyList() else quantize(source, grid, tripletBeats, start, end, quantization.ticks)
     val polyphonic = if (input.originalAudio) quantizeOriginalPitches(source, grid, start, end) else emptyList()
     val treble = PolyphonicStaff(polyphonic.filter { it.source.pitch >= 60 })
     val bass = PolyphonicStaff(polyphonic.filter { it.source.pitch < 60 })
     val clef = if (notes.isNotEmpty() && notes.all { it.source.pitch <= 60 } &&
         notes.any { it.source.pitch < 60 }) MelodyClef.BASS else MelodyClef.TREBLE
     val chords = input.chords?.takeIf { abs(it.durationMs - input.durationMs) <= 120 }
-    val harmonies = alignHarmonies(chords, grid, start, end)
+    val harmonies = alignHarmonies(chords, grid, start, end, !input.originalAudio, tripletBeats)
 
     var bar = start - (start - downbeat).mod(barTicks)
     var number = if (bar == start) 1 else 0
@@ -124,7 +140,27 @@ internal fun buildMelodyScore(
         while (bar < end) {
             val from = maxOf(bar, start)
             val to = minOf(bar + barTicks, end)
+            val marks = buildList {
+                while (harmonyIndex < harmonies.size && harmonies[harmonyIndex].tick < to) {
+                    val mark = harmonies[harmonyIndex++]
+                    add(mark.copy(tick = mark.tick - from))
+                }
+            }
             val events = mutableListOf<MelodyEvent>()
+            var splitIndex = 0
+            fun appendMelody(start: Int, end: Int, note: QuantizedNote?) {
+                var onset = start
+                while (splitIndex < marks.size) {
+                    val split = from + marks[splitIndex].tick
+                    if (split >= end) break
+                    if (split > onset) {
+                        addEvents(events, onset, split, from, bar, beatsPerBar, note, tripletBeats)
+                        onset = split
+                    }
+                    splitIndex++
+                }
+                addEvents(events, onset, end, from, bar, beatsPerBar, note, tripletBeats)
+            }
             var cursor = from
             while (noteIndex < notes.size) {
                 val note = notes[noteIndex]
@@ -135,25 +171,19 @@ internal fun buildMelodyScore(
                 if (note.from >= to) break
                 val onset = maxOf(from, note.from)
                 val release = minOf(to, note.to)
-                addEvents(events, cursor, onset, from, bar, beatsPerBar, null, tripletBeats)
-                addEvents(events, onset, release, from, bar, beatsPerBar, note, tripletBeats)
+                appendMelody(cursor, onset, null)
+                appendMelody(onset, release, note)
                 cursor = release
                 if (note.to > to) break
                 noteIndex++
             }
             if (input.originalAudio) treble.appendBar(events, from, to, bar, beatsPerBar)
-            else addEvents(events, cursor, to, from, bar, beatsPerBar, null, tripletBeats)
+            else appendMelody(cursor, to, null)
             addBeams(events, from)
             val bassEvents = if (input.originalAudio) buildList {
                 bass.appendBar(this, from, to, bar, beatsPerBar)
                 addBeams(this, from)
             } else emptyList()
-            val marks = buildList {
-                while (harmonyIndex < harmonies.size && harmonies[harmonyIndex].tick < to) {
-                    val mark = harmonies[harmonyIndex++]
-                    add(mark.copy(tick = mark.tick - from))
-                }
-            }
             val tempos = buildList {
                 var tick = from - from.mod(BEAT) + BEAT
                 while (tick < to) {
@@ -164,7 +194,7 @@ internal fun buildMelodyScore(
             val startMs = if (from == start) 0L else grid.millis(from).roundToLong()
             val endMs = if (to == end) input.durationMs else grid.millis(to).roundToLong()
             add(MelodyMeasure(number++, startMs, endMs, to - from, grid.tempo(from),
-                events, marks, to - from != barTicks, tempos, bassEvents))
+                events, marks, to - from != barTicks, tempos, bassEvents, from - bar))
             bar += barTicks
         }
     }
@@ -200,7 +230,13 @@ private class BeatGrid(private val beats: List<Long>) {
     }
 }
 
-private fun findTripletBeats(notes: List<GameNote>, grid: BeatGrid, start: Int, end: Int): Set<Int> {
+private fun findTripletBeats(
+    notes: List<GameNote>,
+    grid: BeatGrid,
+    start: Int,
+    end: Int,
+    straightStep: Int,
+): Set<Int> {
     val positions = notes.flatMap { listOf(it.start, it.end) }.map { grid.tick((it * 1_000).roundToLong()) }
     return positions.groupBy { floor(it / BEAT).toInt() }
         .filter { (beat, ticks) ->
@@ -209,7 +245,7 @@ private fun findTripletBeats(notes: List<GameNote>, grid: BeatGrid, start: Int, 
             val fitsTriplet = offsets.minOf { abs(it - 8) } <= 1.5 &&
                 offsets.minOf { abs(it - 16) } <= 1.5
             fitsTriplet && offsets.sumOf { abs(it - (it / TRIPLET_STEP).roundToInt() * TRIPLET_STEP) } <
-                offsets.sumOf { abs(it - (it / STRAIGHT_STEP).roundToInt() * STRAIGHT_STEP) }
+                offsets.sumOf { abs(it - (it / straightStep).roundToInt() * straightStep) }
         }.keys
 }
 
@@ -219,10 +255,11 @@ private fun quantize(
     tripletBeats: Set<Int>,
     start: Int,
     end: Int,
+    straightStep: Int,
 ): List<QuantizedNote> {
     fun snap(seconds: Double): Int {
         val tick = grid.tick((seconds * 1_000).roundToLong())
-        val step = if (floor(tick / BEAT).toInt() in tripletBeats) TRIPLET_STEP else STRAIGHT_STEP
+        val step = if (floor(tick / BEAT).toInt() in tripletBeats) TRIPLET_STEP else straightStep
         return ((tick / step).roundToInt() * step).coerceIn(start, end)
     }
 
@@ -235,7 +272,7 @@ private fun quantize(
             val (startTick, note) = candidate
             val next = candidates.getOrNull(index + 1)?.first ?: end
             val from = maxOf(cursor, startTick)
-            val step = if ((from - from.mod(BEAT)) / BEAT in tripletBeats) TRIPLET_STEP else STRAIGHT_STEP
+            val step = if ((from - from.mod(BEAT)) / BEAT in tripletBeats) TRIPLET_STEP else straightStep
             val to = minOf(next, maxOf(snap(note.end), from + step))
             if (to > from) {
                 add(QuantizedNote(from, to, note))
@@ -384,23 +421,32 @@ private fun alignHarmonies(
     grid: BeatGrid,
     start: Int,
     end: Int,
+    includeSilence: Boolean,
+    tripletBeats: Set<Int>,
 ): List<MelodyHarmony> {
-    val marks = linkedMapOf<Int, MelodyHarmony>()
-    var previous: ChordSymbol? = null
+    val marks = linkedMapOf<Int, ChordSymbol>()
     for (segment in timeline?.segments.orEmpty()) {
-        if (segment.uncertain && !segment.edited) continue
-        val step = if (segment.edited) STRAIGHT_STEP else BEAT / 2
-        val tick = (grid.tick(segment.startMs) / step).roundToInt() * step
+        val uncertain = segment.uncertain && !segment.edited
+        if (uncertain && !includeSilence) continue
+        val position = grid.tick(segment.startMs)
+        val step = when {
+            floor(position / BEAT).toInt() in tripletBeats -> TRIPLET_STEP
+            includeSilence || segment.edited -> STRAIGHT_STEP
+            else -> BEAT / 2
+        }
+        val tick = (position / step).roundToInt() * step
         val tolerance = (grid.millis(tick + BEAT) - grid.millis(tick)) * 0.12
-        if (tick !in start until end ||
-            abs(grid.millis(tick) - segment.startMs) > tolerance.coerceIn(25.0, 75.0)
-        ) continue
-        if (segment.symbol == ChordSymbol.NoChord) {
-            previous = null
-        } else if (segment.symbol != previous) {
-            marks[tick] = MelodyHarmony(tick, segment.symbol)
-            previous = segment.symbol
+        if (!includeSilence && abs(grid.millis(tick) - segment.startMs) > tolerance.coerceIn(25.0, 75.0)) continue
+        if (tick >= end) continue
+        marks[tick.coerceAtLeast(start)] = if (uncertain) ChordSymbol.NoChord else segment.symbol
+    }
+    var previous = ChordSymbol.NoChord
+    return buildList {
+        for ((tick, symbol) in marks) {
+            if (symbol != previous && (includeSilence || symbol != ChordSymbol.NoChord)) {
+                add(MelodyHarmony(tick, symbol))
+            }
+            previous = symbol
         }
     }
-    return marks.values.toList()
 }

@@ -62,6 +62,7 @@ import kotlin.math.abs
 internal fun MelodyScorePreview(
     score: MelodyScore,
     playingSong: Boolean,
+    jumpLabel: Int = R.string.melody_score_play_measure,
     positionMs: () -> Long,
     onJump: (Long) -> Unit,
 ) {
@@ -103,7 +104,7 @@ internal fun MelodyScorePreview(
                     Modifier.fillMaxWidth()
                         .clickable(
                             enabled = playingSong,
-                            onClickLabel = stringResource(R.string.melody_score_play_measure),
+                            onClickLabel = stringResource(jumpLabel),
                             role = Role.Button,
                         ) { onJump(measure.startMs) }
                         .semantics { selected = current }

@@ -19,39 +19,15 @@ internal class ChordStore(private val root: File) {
         if (data.getInt("version") != 1 || data.getLong("bytes") != source.bytes ||
             data.getLong("modified") != source.modified || data.getString("uri") != source.uri
         ) return null
-        val segments = data.getJSONArray("segments")
-        ChordTimeline(
-            durationMs = data.getLong("durationMs"),
-            segments = List(segments.length()) { index ->
-                val segment = segments.getJSONObject(index)
-                ChordSegment(
-                    segment.getLong("startMs"),
-                    requireNotNull(ChordSymbol.parse(segment.getString("symbol"))),
-                    uncertain = segment.getBoolean("uncertain"),
-                    edited = segment.getBoolean("edited"),
-                )
-            },
-            key = data.optJSONObject("key")?.let { ChordKey(it.getInt("tonic"), it.getBoolean("minor")) },
-            fromAccompaniment = data.getBoolean("fromAccompaniment"),
-        )
+        decodeChordTimeline(data)
     }.getOrNull()
 
     fun save(source: ChordSource, timeline: ChordTimeline) {
-        val data = JSONObject()
+        val data = encodeChordTimeline(timeline)
             .put("version", 1)
             .put("uri", source.uri)
             .put("bytes", source.bytes)
             .put("modified", source.modified)
-            .put("durationMs", timeline.durationMs)
-            .put("fromAccompaniment", timeline.fromAccompaniment)
-            .put("key", timeline.key?.let { JSONObject().put("tonic", it.tonic).put("minor", it.minor) })
-            .put("segments", JSONArray(timeline.segments.map { segment ->
-                JSONObject()
-                    .put("startMs", segment.startMs)
-                    .put("symbol", segment.symbol.displayName)
-                    .put("uncertain", segment.uncertain)
-                    .put("edited", segment.edited)
-            }))
         check(root.isDirectory || root.mkdirs() || root.isDirectory)
         val temp = Files.createTempFile(root.toPath(), "chords-", ".tmp")
         try {
@@ -61,4 +37,35 @@ internal class ChordStore(private val root: File) {
             Files.deleteIfExists(temp)
         }
     }
+}
+
+
+internal fun encodeChordTimeline(timeline: ChordTimeline): JSONObject = JSONObject()
+    .put("durationMs", timeline.durationMs)
+    .put("fromAccompaniment", timeline.fromAccompaniment)
+    .put("key", timeline.key?.let { JSONObject().put("tonic", it.tonic).put("minor", it.minor) })
+    .put("segments", JSONArray(timeline.segments.map { segment ->
+        JSONObject()
+            .put("startMs", segment.startMs)
+            .put("symbol", segment.symbol.displayName)
+            .put("uncertain", segment.uncertain)
+            .put("edited", segment.edited)
+    }))
+
+internal fun decodeChordTimeline(data: JSONObject): ChordTimeline {
+    val segments = data.getJSONArray("segments")
+    return ChordTimeline(
+        durationMs = data.getLong("durationMs"),
+        segments = List(segments.length()) { index ->
+            val segment = segments.getJSONObject(index)
+            ChordSegment(
+                segment.getLong("startMs"),
+                requireNotNull(ChordSymbol.parse(segment.getString("symbol"))),
+                uncertain = segment.getBoolean("uncertain"),
+                edited = segment.getBoolean("edited"),
+            )
+        },
+        key = data.optJSONObject("key")?.let { ChordKey(it.getInt("tonic"), it.getBoolean("minor")) },
+        fromAccompaniment = data.getBoolean("fromAccompaniment"),
+    )
 }

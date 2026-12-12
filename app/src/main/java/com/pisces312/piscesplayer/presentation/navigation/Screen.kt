@@ -101,8 +101,9 @@ sealed class Screen(val route: String) {
     object OriginalAudioScore : Screen("original_audio_score/{songId}") {
         fun createRoute(songId: String) = "original_audio_score/${Uri.encode(songId)}"
     }
-    object MelodyScore : Screen("melody_score/{songId}") {
-        fun createRoute(songId: String) = "melody_score/${Uri.encode(songId)}"
+    object MelodyScore : Screen("melody_score/{songId}?scoreRequest={scoreRequest}") {
+        internal fun createRoute(songId: String, request: com.pisces312.piscesplayer.presentation.score.ScoreRequest) =
+            "melody_score/${Uri.encode(songId)}?scoreRequest=${request.name}"
     }
 
     object MusicGameHub : Screen("music_games")

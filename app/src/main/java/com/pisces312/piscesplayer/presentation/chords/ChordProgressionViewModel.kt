@@ -2,9 +2,12 @@ package com.pisces312.piscesplayer.presentation.chords
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.pisces312.piscesplayer.data.analysis.AnalysisVersions
+import com.pisces312.piscesplayer.data.chords.ChordAnalysisSettings
 import com.pisces312.piscesplayer.data.chords.ChordAudioTooLong
 import com.pisces312.piscesplayer.data.chords.ChordRepository
 import com.pisces312.piscesplayer.data.chords.ChordSymbol
+import com.pisces312.piscesplayer.data.chords.ChordVersionData
 import com.pisces312.piscesplayer.data.chords.SongChords
 import com.pisces312.piscesplayer.data.model.Song
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -20,7 +23,15 @@ internal sealed interface ChordProgressionState {
     data object Loading : ChordProgressionState
     data object Failed : ChordProgressionState
     data object AudioTooLong : ChordProgressionState
-    data class Ready(val chords: SongChords, val saving: Boolean = false, val saveFailed: Boolean = false) : ChordProgressionState
+    data class Ready(
+        val chords: SongChords,
+        val draft: ChordVersionData? = null,
+        val analyzing: Boolean = false,
+        val saving: Boolean = false,
+        val saveFailed: Boolean = false,
+    ) : ChordProgressionState {
+        val result get() = draft ?: chords.versions.active?.result
+    }
 }
 
 @HiltViewModel
@@ -29,12 +40,14 @@ internal class ChordProgressionViewModel @Inject constructor(
 ) : ViewModel() {
     private val mutableState = MutableStateFlow<ChordProgressionState>(ChordProgressionState.Loading)
     val state = mutableState.asStateFlow()
-    private var loadJob: Job? = null
+    private var task: Job? = null
+    private var song: Song? = null
 
     fun load(song: Song) {
-        loadJob?.cancel()
+        task?.cancel()
+        this.song = song
         mutableState.value = ChordProgressionState.Loading
-        loadJob = viewModelScope.launch {
+        task = viewModelScope.launch {
             try {
                 mutableState.value = ChordProgressionState.Ready(repository.load(song))
             } catch (_: ChordAudioTooLong) {
@@ -48,23 +61,72 @@ internal class ChordProgressionViewModel @Inject constructor(
         }
     }
 
+    fun regenerate(settings: ChordAnalysisSettings) {
+        val ready = mutableState.value as? ChordProgressionState.Ready ?: return
+        val song = song ?: return
+        runTask(ready, analyzing = true) {
+            val draft = repository.generate(song, ready.chords.source, settings)
+            ready.copy(draft = draft, saveFailed = false)
+        }
+    }
+
+    fun cancelAnalysis() {
+        if ((mutableState.value as? ChordProgressionState.Ready)?.analyzing == true) task?.cancel()
+    }
+
+    fun discardDraft() {
+        val ready = mutableState.value as? ChordProgressionState.Ready ?: return
+        if (task?.isCompleted != false) mutableState.value = ready.copy(draft = null, saveFailed = false)
+    }
+
+    fun saveDraft(name: String) {
+        val ready = mutableState.value as? ChordProgressionState.Ready ?: return
+        val draft = ready.draft ?: return
+        changeVersions { it.add(draft, name.trim()) }
+    }
+
     fun correct(index: Int, startMs: Long, symbol: ChordSymbol) {
         val ready = mutableState.value as? ChordProgressionState.Ready ?: return
-        if (ready.saving) return
-        mutableState.value = ready.copy(saving = true, saveFailed = false)
-        viewModelScope.launch {
+        val result = ready.result ?: return
+        if (task?.isCompleted == false) return
+        if (ready.draft != null) {
+            mutableState.value = ready.copy(draft = result.copy(timeline = result.timeline.correct(index, startMs, symbol)))
+        } else {
+            val version = ready.chords.versions.active ?: return
+            changeVersions { versions ->
+                val latest = versions.entries.firstOrNull { it.id == version.id }?.result
+                check(latest == result && versions.activeId == version.id)
+                versions.update(version.id, result.copy(timeline = result.timeline.correct(index, startMs, symbol)))
+            }
+        }
+    }
+
+    fun changeVersions(change: (AnalysisVersions<ChordVersionData>) -> AnalysisVersions<ChordVersionData>) {
+        val ready = mutableState.value as? ChordProgressionState.Ready ?: return
+        val song = song ?: return
+        runTask(ready, analyzing = false) {
+            ChordProgressionState.Ready(repository.changeVersions(song, ready.chords.source, change))
+        }
+    }
+
+    private fun runTask(
+        ready: ChordProgressionState.Ready,
+        analyzing: Boolean,
+        action: suspend () -> ChordProgressionState.Ready,
+    ) {
+        if (task?.isCompleted == false) return
+        val busy = ready.copy(analyzing = analyzing, saving = !analyzing, saveFailed = false)
+        mutableState.value = busy
+        task = viewModelScope.launch {
             try {
-                val saved = repository.saveCorrection(ready.chords, index, startMs, symbol)
-                if ((mutableState.value as? ChordProgressionState.Ready)?.chords == ready.chords) {
-                    mutableState.value = ChordProgressionState.Ready(saved)
-                }
+                val result = action()
+                if (mutableState.value === busy) mutableState.value = result
             } catch (cancelled: CancellationException) {
+                if (mutableState.value === busy) mutableState.value = ready
                 throw cancelled
             } catch (error: Exception) {
-                Timber.w(error, "Chord correction could not be saved")
-                if ((mutableState.value as? ChordProgressionState.Ready)?.chords == ready.chords) {
-                    mutableState.value = ready.copy(saveFailed = true)
-                }
+                Timber.w(error, "Chord version operation failed")
+                if (mutableState.value === busy) mutableState.value = ready.copy(saveFailed = true)
             }
         }
     }

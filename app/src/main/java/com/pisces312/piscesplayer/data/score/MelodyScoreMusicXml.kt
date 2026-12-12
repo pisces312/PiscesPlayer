@@ -72,7 +72,9 @@ internal fun writeMelodyMusicXml(title: String, score: MelodyScore, output: Writ
             previousTempo = bpm
         }
         if (tempoCursor > 0) output.moveCursor("backup", tempoCursor)
-        measure.harmonies.forEach { output.harmony(it, score.key) }
+        if (score.originalAudio) {
+            measure.harmonies.forEach { output.harmony(it.symbol, score.key, it.tick) }
+        }
         output.staff(measure, measure.events, score.key, if (score.originalAudio) 1 else null)
         if (score.originalAudio) {
             output.moveCursor("backup", measure.ticks)
@@ -84,7 +86,9 @@ internal fun writeMelodyMusicXml(title: String, score: MelodyScore, output: Writ
 }
 
 private fun Writer.staff(measure: MelodyMeasure, events: List<MelodyEvent>, key: ChordKey?, staff: Int?) {
-    if (!measure.implicit && events.all { it.pitch == null }) {
+    val harmonies = if (staff == null) measure.harmonies.associate { it.tick to it.symbol } else emptyMap()
+    if (!measure.implicit && events.all { it.pitch == null } && harmonies.keys.all { it == 0 }) {
+        harmonies[0]?.let { harmony(it, key) }
         append("<note><rest measure=\"yes\"/><duration>${measure.ticks}</duration><voice>${staff ?: 1}</voice>")
         staff?.let { append("<staff>$it</staff>") }
         append("</note>\n")
@@ -92,6 +96,7 @@ private fun Writer.staff(measure: MelodyMeasure, events: List<MelodyEvent>, key:
     }
     var tupletTicks = 0
     for (event in events) {
+        harmonies[event.tick]?.let { harmony(it, key) }
         val startsTuplet = event.triplet && tupletTicks == 0
         if (event.triplet) tupletTicks += event.ticks
         val endsTuplet = event.triplet && tupletTicks == MELODY_TICKS_PER_BEAT
@@ -170,8 +175,13 @@ private fun Writer.note(
     append("</note>\n")
 }
 
-private fun Writer.harmony(harmony: MelodyHarmony, key: ChordKey?) {
-    val (tick, symbol) = harmony
+private fun Writer.harmony(symbol: ChordSymbol, key: ChordKey?, offset: Int = 0) {
+    if (symbol == ChordSymbol.NoChord) {
+        append("<harmony><root><root-step text=\"\">C</root-step></root><kind text=\"N.C.\">none</kind>")
+        if (offset > 0) append("<offset>$offset</offset>")
+        append("</harmony>\n")
+        return
+    }
     val (root, rootAlter) = melodyPitch(60 + symbol.root, key)
     append("<harmony><root><root-step>$root</root-step>")
     if (rootAlter != 0) append("<root-alter>$rootAlter</root-alter>")
@@ -186,7 +196,7 @@ private fun Writer.harmony(harmony: MelodyHarmony, key: ChordKey?) {
         append("<degree><degree-value>9</degree-value><degree-alter>0</degree-alter>")
         append("<degree-type>add</degree-type></degree>")
     }
-    if (tick != 0) append("<offset>$tick</offset>")
+    if (offset > 0) append("<offset>$offset</offset>")
     append("</harmony>\n")
 }
 

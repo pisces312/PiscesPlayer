@@ -58,6 +58,7 @@ import com.pisces312.piscesplayer.R
 import com.pisces312.piscesplayer.data.model.Song
 import com.pisces312.piscesplayer.presentation.navigation.Screen
 import com.pisces312.piscesplayer.presentation.navigation.navigateSafely
+import com.pisces312.piscesplayer.presentation.score.ScoreRequest
 import com.pisces312.piscesplayer.presentation.viewmodel.PlayerViewModel
 
 internal enum class SongTool(val label: Int, val icon: ImageVector, val localAudioOnly: Boolean = false) {
@@ -83,7 +84,7 @@ internal class SongTools(private val navigation: NavController, private val play
     fun open(tool: SongTool, song: Song, fromPlayer: Boolean = false) {
         when (tool) {
             SongTool.CHORDS -> navigation.navigateSafely(Screen.ChordProgression.createRoute(song.id))
-            SongTool.MELODY -> navigation.navigateSafely(Screen.MelodyScore.createRoute(song.id))
+            SongTool.MELODY -> navigation.navigateSafely(Screen.MelodyScore.createRoute(song.id, ScoreRequest.MELODY))
             SongTool.ORIGINAL_SCORE -> navigation.navigateSafely(Screen.OriginalAudioScore.createRoute(song.id))
             SongTool.SEPARATE -> separationSong = song
             SongTool.KARAOKE -> {
