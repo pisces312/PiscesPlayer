@@ -18,6 +18,7 @@ internal data class MelodyNotation(
     val compound: Boolean = false,
     val upper: MelodyClef? = null,
     val lower: MelodyClef? = null,
+    val sightReading: Boolean = false,
 ) {
     init {
         require(bpm == null || bpm in 30..300)
@@ -69,6 +70,7 @@ internal fun MelodyNotation.encodePiano(): JSONObject = JSONObject()
     .put("quantization", quantization.name).put("triplets", detectTriplets)
     .put("bpm", bpm ?: 0).put("pedal", pedal).put("compound", compound)
     .put("upper", upper?.name.orEmpty()).put("lower", lower?.name.orEmpty())
+    .put("sightReading", sightReading)
 
 internal fun decodePianoNotation(data: JSONObject) = MelodyNotation(
     data.getInt("meter"), data.getInt("downbeat"), data.getInt("offsetMs"),
@@ -76,4 +78,5 @@ internal fun decodePianoNotation(data: JSONObject) = MelodyNotation(
     data.getInt("bpm").takeIf { it > 0 }, data.getBoolean("pedal"), data.getBoolean("compound"),
     data.getString("upper").takeIf { it.isNotEmpty() }?.let(MelodyClef::valueOf),
     data.getString("lower").takeIf { it.isNotEmpty() }?.let(MelodyClef::valueOf),
+    data.optBoolean("sightReading"),
 )

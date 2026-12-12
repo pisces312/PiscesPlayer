@@ -2,12 +2,21 @@ package com.pisces312.piscesplayer.data.score
 
 import java.io.File
 import java.io.InputStream
+import java.io.IOException
 import java.io.OutputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.zip.ZipInputStream
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import okhttp3.OkHttpClient
 
 internal const val PIANO_MODEL = "transkun-2.0.1-16s-76479c28-ce8b71ca"
+private const val PIANO_ZIP_URL =
+    "https://github.com/pisces312/PiscesPlayer/releases/download/model-transkun-2.0.1-16s/transkun-2.0.1-16s.zip"
+private const val PIANO_ZIP_BYTES = 50_808_313L
+private const val PIANO_ZIP_SHA256 = "51c67ea0ade9f2d094b67dc7d30737a3be3839f04414dfa0a71ce429de4257a5"
+
 private data class ModelFile(val size: Long, val sha256: String)
 private val weights = mapOf(
     "attributes.onnx" to ModelFile(3423803L, "42096d491302c736b3dea393478ad62ab350bfe27bbb0047a415fd213c7a4bee"),
@@ -20,6 +29,33 @@ private val weights = mapOf(
 
 internal class PianoModels(private val root: File) {
     val folder = File(root, PIANO_MODEL)
+
+    fun hasWeights(): Boolean = weights.all { (name, weight) -> File(folder, name).length() == weight.size }
+
+    suspend fun download(
+        client: OkHttpClient,
+        scratch: File,
+        onDownload: (Float) -> Unit,
+        onInstall: (Float) -> Unit,
+    ) {
+        val job = currentCoroutineContext()
+        val check = { job.ensureActive() }
+        if (verified(check)) return
+        root.mkdirs()
+        val total = weights.values.sumOf { it.size }
+        if (root.usableSpace < PIANO_ZIP_BYTES + total) {
+            throw IOException("Not enough space for the piano model")
+        }
+        val archive = File.createTempFile("piano-model-", ".zip.part", scratch)
+        try {
+            downloadScoreModelArchive(client, archive, PIANO_ZIP_URL, PIANO_ZIP_BYTES, PIANO_ZIP_SHA256, onDownload)
+            check()
+            onInstall(0f)
+            archive.inputStream().use { install(it, check, onInstall) }
+        } finally {
+            archive.delete()
+        }
+    }
 
     fun verified(check: () -> Unit): Boolean {
         val sink = object : OutputStream() {

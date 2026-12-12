@@ -98,8 +98,12 @@ sealed class Screen(val route: String) {
         fun createRoute(songId: String) = "chord_progression/${Uri.encode(songId)}"
     }
 
-    object OriginalAudioScore : Screen("original_audio_score/{songId}") {
-        fun createRoute(songId: String) = "original_audio_score/${Uri.encode(songId)}"
+    object ScoreChoice : Screen("score_choice/{songId}") {
+        fun createRoute(songId: String) = "score_choice/${Uri.encode(songId)}"
+    }
+
+    object OriginalAudioScore : Screen("original_audio_score/{songId}?pianoMode={pianoMode}") {
+        fun createRoute(songId: String, piano: Boolean) = "original_audio_score/${Uri.encode(songId)}?pianoMode=$piano"
     }
     object MelodyScore : Screen("melody_score/{songId}?scoreRequest={scoreRequest}") {
         internal fun createRoute(songId: String, request: com.pisces312.piscesplayer.presentation.score.ScoreRequest) =

@@ -111,6 +111,35 @@ class PianoScoreTest {
         assertTrue(xml(score).contains("<tuplet type=\"stop\"/>"))
     }
 
+    @Test fun sightReadingKeepsAttacksAndHeldMelodyWhileTidyingOverlappingFigures() {
+        val notes = buildList {
+            for (measure in 0..1) {
+                val start = .015 + measure * 2.0
+                add(GameNote(start, start + 2, 84))
+                for (i in 0..15) {
+                    val attack = start + i * .125
+                    add(GameNote(attack, minOf(start + 2, attack + .200), listOf(60, 64, 67, 72)[i % 4]))
+                }
+            }
+        }
+        val source = input(notes, duration = 4200).copy(beatsMs = (163L..4163L step 500).toList())
+        val detailed = MelodyNotation.estimated(source)
+        val reading = detailed.copy(sightReading = true, detectTriplets = false, pedal = false)
+        val detailedScore = buildPianoScore(source, detailed)
+        val readingScore = buildPianoScore(source, reading)
+        fun events(score: MelodyScore) = score.measures.flatMap { it.events + it.bassEvents }
+        fun attacks(score: MelodyScore) = events(score).flatMap { event ->
+            listOfNotNull(event.pitch?.takeUnless { event.tieStop }) +
+                event.chord.filterNot { it.tieStop }.map { it.pitch }
+        }.sorted()
+        assertEquals(notes.map { it.pitch }.sorted(), attacks(readingScore))
+        assertEquals(1, readingScore.measures.first().number)
+        assertEquals(2, events(readingScore).count { it.pitch == 84 && it.ticks == 96 })
+        assertTrue(events(readingScore).count { it.pitch == null } < events(detailedScore).count { it.pitch == null })
+        assertEquals(reading, decodePianoNotation(reading.encodePiano()))
+        assertEquals(detailed, decodePianoNotation(detailed.encodePiano().apply { remove("sightReading") }))
+    }
+
     @Test fun streamingReaderKeepsOppositeChannelsAndPadsBothEdges() {
         val file = folder.newFile()
         file.writeBytes(byteArrayOf(0, 64, 0, -64, 0, 32, 0, -32))
@@ -159,7 +188,8 @@ class PianoScoreTest {
                 GameNote(start, minOf(4.0, start + random.nextDouble(.01, 1.5)), random.nextInt(30, 90))
             }
             val settings = MelodyNotation(3, run % 3, random.nextInt(-20, 21) * 25,
-                MelodyQuantization.entries[run % 2], bpm = random.nextInt(30, 301), compound = run % 5 == 0)
+                MelodyQuantization.entries[run % 2], bpm = random.nextInt(30, 301), compound = run % 5 == 0,
+                sightReading = run % 3 == 0)
             val score = buildPianoScore(input(notes), settings)
             for (m in score.measures) {
                 for (staff in listOf(m.events, m.bassEvents)) {

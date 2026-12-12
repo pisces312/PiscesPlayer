@@ -52,7 +52,7 @@
     <string name="original_score_grid_earlier">将拍格提前 25 毫秒</string>
     <string name="original_score_grid_later">将拍格推迟 25 毫秒</string>
     <string name="score_extract_title">提取五线谱</string>
-    <string name="score_extract_subtitle">从本机歌曲提取主旋律谱与和弦</string>
+    <string name="score_extract_subtitle">从本机歌曲生成主旋律谱、原声谱或钢琴独奏谱</string>
     <string name="score_part_melody">主旋律</string>
     <string name="score_part_accompaniment">伴奏</string>
     <string name="score_part_ensemble">合奏</string>
@@ -97,7 +97,6 @@
     <string name="piano_general">普通音乐</string>
     <string name="piano_solo">钢琴独奏</string>
     <string name="piano_choose">请选择原声类型。普通音乐使用 Basic Pitch，钢琴独奏使用 Transkun V2。选择会按歌曲保存。</string>
-    <string name="piano_import_hint">请从手机选择 transkun-2.0.1-16s.zip（约 51 MB），无需解压。支持单声道和双声道录音。转谱全程离线，可能需要几分钟。</string>
     <string name="piano_import_failed">模型包不完整或校验失败，请重新选择配套的 ZIP 文件。</string>
     <string name="piano_import">导入钢琴模型包</string>
     <string name="piano_importing">正在校验 Transkun V2 模型包…</string>
@@ -117,4 +116,18 @@
     <string name="score_transport_midi_source">MIDI · %1$s</string>
     <string name="score_transport_play">播放</string>
     <string name="score_transport_pause">暂停</string>
+    <string name="score_choice_title">五线谱</string>
+    <string name="score_choice_general">普通曲目</string>
+    <string name="score_choice_melody">主旋律</string>
+    <string name="score_choice_melody_summary">从人声提取旋律，可加和弦标记和 MIDI 伴奏。</string>
+    <string name="score_choice_original">原声制谱</string>
+    <string name="score_choice_original_summary">从整段录音识别音符，生成双谱表。</string>
+    <string name="score_choice_piano_summary">识别钢琴按键和踏板，生成钢琴双谱表。</string>
+    <string name="piano_model_hint">首次下载或导入约 51 MB 的 Transkun V2 模型。之后可离线制谱。</string>
+    <string name="piano_downloading">正在下载 Transkun V2…</string>
+    <string name="piano_download">下载钢琴模型</string>
+    <string name="piano_download_failed">钢琴模型下载或校验失败。请重试，也可以手动导入 ZIP。</string>
+    <string name="piano_style_detailed">详细版</string>
+    <string name="piano_style_reading">视奏版</string>
+    <string name="piano_style_reading_summary">规整音符时值，减少交叠声部。默认关闭踏板和三连音记号，可在拍格设置中开启。</string>
 </resources>

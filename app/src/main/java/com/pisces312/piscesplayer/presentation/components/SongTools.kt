@@ -58,13 +58,11 @@ import com.pisces312.piscesplayer.R
 import com.pisces312.piscesplayer.data.model.Song
 import com.pisces312.piscesplayer.presentation.navigation.Screen
 import com.pisces312.piscesplayer.presentation.navigation.navigateSafely
-import com.pisces312.piscesplayer.presentation.score.ScoreRequest
 import com.pisces312.piscesplayer.presentation.viewmodel.PlayerViewModel
 
 internal enum class SongTool(val label: Int, val icon: ImageVector, val localAudioOnly: Boolean = false) {
     CHORDS(R.string.chord_progression_title, Icons.Rounded.MusicNote, localAudioOnly = true),
-    MELODY(R.string.melody_score_title, Icons.Rounded.LibraryMusic, localAudioOnly = true),
-    ORIGINAL_SCORE(R.string.original_score_title, Icons.Rounded.Piano, localAudioOnly = true),
+    SCORE(R.string.score_choice_title, Icons.Rounded.LibraryMusic, localAudioOnly = true),
     SEPARATE(R.string.stem_separate, Icons.Rounded.GraphicEq, localAudioOnly = true),
     KARAOKE(R.string.karaoke_title, Icons.Rounded.Mic, localAudioOnly = true),
     RHYTHM(R.string.song_info_rhythm_game, Icons.Rounded.Piano),
@@ -84,8 +82,7 @@ internal class SongTools(private val navigation: NavController, private val play
     fun open(tool: SongTool, song: Song, fromPlayer: Boolean = false) {
         when (tool) {
             SongTool.CHORDS -> navigation.navigateSafely(Screen.ChordProgression.createRoute(song.id))
-            SongTool.MELODY -> navigation.navigateSafely(Screen.MelodyScore.createRoute(song.id, ScoreRequest.MELODY))
-            SongTool.ORIGINAL_SCORE -> navigation.navigateSafely(Screen.OriginalAudioScore.createRoute(song.id))
+            SongTool.SCORE -> navigation.navigateSafely(Screen.ScoreChoice.createRoute(song.id))
             SongTool.SEPARATE -> separationSong = song
             SongTool.KARAOKE -> {
                 val route = Screen.KaraokeStage.createRoute(song.id, player.karaokeSongPosition(song.id), fromPlayer)

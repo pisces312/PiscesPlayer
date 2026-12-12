@@ -19,37 +19,46 @@ internal const val GAME_MODEL_ZIP_BYTES = 45_676_364L
 private const val GAME_MODEL_ZIP_SHA256 = "00ba0c64115b6b874d9ea4afd3e6cf822abda2a04e52569233b0a044fd40e4e8"
 
 internal suspend fun downloadGameModelArchive(client: OkHttpClient, archive: File, onProgress: (Float) -> Unit) =
-    coroutineScope {
-        val request = Request.Builder().url(GAME_MODEL_ZIP_URL).header("Accept-Encoding", "identity").build()
-        val call = client.newCall(request)
-        val cancelCall = launch(start = CoroutineStart.UNDISPATCHED) {
-            try {
-                awaitCancellation()
-            } finally {
-                call.cancel()
-            }
-        }
+    downloadScoreModelArchive(client, archive, GAME_MODEL_ZIP_URL, GAME_MODEL_ZIP_BYTES, GAME_MODEL_ZIP_SHA256, onProgress)
+
+internal suspend fun downloadScoreModelArchive(
+    client: OkHttpClient,
+    archive: File,
+    url: String,
+    expectedBytes: Long,
+    sha256: String,
+    onProgress: (Float) -> Unit,
+) = coroutineScope {
+    val request = Request.Builder().url(url).header("Accept-Encoding", "identity").build()
+    val call = client.newCall(request)
+    val cancelCall = launch(start = CoroutineStart.UNDISPATCHED) {
         try {
-            call.execute().use { response ->
-                if (!response.isSuccessful) throw IOException("HTTP ${response.code} downloading GAME model")
-                val body = response.body
-                val length = body.contentLength()
-                if (length >= 0L && length != GAME_MODEL_ZIP_BYTES) throw IOException("Unexpected GAME archive length")
-                archive.outputStream().buffered().use { output ->
-                    copyVerifiedScoreModel(
-                        body.byteStream(), output, GAME_MODEL_ZIP_BYTES, GAME_MODEL_ZIP_SHA256,
-                        checkCancellation = { ensureActive() },
-                        onProgress = onProgress,
-                    )
-                }
-            }
-        } catch (error: IOException) {
-            ensureActive()
-            throw error
+            awaitCancellation()
         } finally {
-            cancelCall.cancel()
+            call.cancel()
         }
     }
+    try {
+        call.execute().use { response ->
+            if (!response.isSuccessful) throw IOException("HTTP ${response.code} downloading score model")
+            val body = response.body
+            val length = body.contentLength()
+            if (length >= 0L && length != expectedBytes) throw IOException("Unexpected score model archive length")
+            archive.outputStream().buffered().use { output ->
+                copyVerifiedScoreModel(
+                    body.byteStream(), output, expectedBytes, sha256,
+                    checkCancellation = { ensureActive() },
+                    onProgress = onProgress,
+                )
+            }
+        }
+    } catch (error: IOException) {
+        ensureActive()
+        throw error
+    } finally {
+        cancelCall.cancel()
+    }
+}
 
 internal fun copyVerifiedScoreModel(
     input: InputStream,

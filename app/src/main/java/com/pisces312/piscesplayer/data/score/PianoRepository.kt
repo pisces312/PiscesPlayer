@@ -12,6 +12,7 @@ import com.pisces312.piscesplayer.data.stems.StemSource
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.RandomAccessFile
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.roundToLong
@@ -21,6 +22,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
 
 internal data class PianoSong(val source: StemSource, val input: MelodyInput, val versions: AnalysisVersions<MelodyNotation>)
 
@@ -28,12 +30,20 @@ internal data class PianoSong(val source: StemSource, val input: MelodyInput, va
 internal class PianoRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val separation: StemSeparation,
+    baseClient: OkHttpClient,
 ) {
     private val models = PianoModels(File(context.noBackupFilesDir, "models"))
+    private val downloadClient = baseClient.newBuilder().readTimeout(120, TimeUnit.SECONDS).build()
     private val cache = MelodyCache(File(context.noBackupFilesDir, "piano-events"), PIANO_MODEL, originalAudio = true)
     private val versions = AnalysisVersionStore(File(context.noBackupFilesDir, "piano-versions"),
         MelodyNotation::encodePiano, ::decodePianoNotation)
     private val operation = Mutex()
+
+    fun hasModel(): Boolean = models.hasWeights()
+
+    suspend fun download(onDownload: (Float) -> Unit, onInstall: (Float) -> Unit) = withContext(Dispatchers.IO) {
+        operation.withLock { models.download(downloadClient, context.cacheDir, onDownload, onInstall) }
+    }
 
     suspend fun install(uri: Uri, progress: (Float) -> Unit) = withContext(Dispatchers.IO) {
         operation.withLock {

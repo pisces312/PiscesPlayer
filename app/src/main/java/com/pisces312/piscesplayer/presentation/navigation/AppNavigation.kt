@@ -82,6 +82,7 @@ import com.pisces312.piscesplayer.presentation.karaoke.KaraokePickerScreen
 import com.pisces312.piscesplayer.presentation.chords.ChordProgressionScreen
 import com.pisces312.piscesplayer.presentation.score.MelodyScoreScreen
 import com.pisces312.piscesplayer.presentation.score.ScoreRequest
+import com.pisces312.piscesplayer.presentation.score.ScoreChoiceScreen
 import com.pisces312.piscesplayer.presentation.karaoke.KaraokeStageScreen
 import com.pisces312.piscesplayer.presentation.musiclearning.MusicLearningScreen
 import com.pisces312.piscesplayer.presentation.midilibrary.MidiLibraryScreen
@@ -851,6 +852,19 @@ fun AppNavigation(
                 }
             }
             composable(
+                route = Screen.ScoreChoice.route,
+                arguments = listOf(navArgument("songId") { type = NavType.StringType }),
+            ) { entry ->
+                ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {
+                    val songId = requireNotNull(entry.arguments?.getString("songId"))
+                    ScoreChoiceScreen(
+                        onBack = { navController.popBackStack() },
+                        onMelody = { navController.navigateSafely(Screen.MelodyScore.createRoute(songId, ScoreRequest.MELODY)) },
+                        onOriginal = { piano -> navController.navigateSafely(Screen.OriginalAudioScore.createRoute(songId, piano)) },
+                    )
+                }
+            }
+            composable(
                 route = Screen.MelodyScore.route,
                 arguments = listOf(
                     navArgument("songId") { type = NavType.StringType },
@@ -874,6 +888,11 @@ fun AppNavigation(
                 route = Screen.OriginalAudioScore.route,
                 arguments = listOf(
                     navArgument("songId") { type = NavType.StringType },
+                    navArgument("pianoMode") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
                     navArgument("originalAudio") {
                         type = NavType.BoolType
                         defaultValue = true
@@ -932,7 +951,7 @@ fun AppNavigation(
                         paddingValues = paddingValues,
                         playerViewModel = playerViewModel,
                         onOpenScore = { song ->
-                            navController.navigateSafely(Screen.MelodyScore.createRoute(song.id, ScoreRequest.CHOOSE))
+                            navController.navigateSafely(Screen.ScoreChoice.createRoute(song.id))
                         },
                         onOpenClassical = {
                             navController.navigateSafely(Screen.ClassicalBrowse.route)

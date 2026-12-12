@@ -2,6 +2,7 @@
 PiscesPlayer 1.0.0 换名换包名后，以下 Release 已从 GitHub 删除；正文与资产清单在此留底，便于后续写总结或复盘。git tag 仍保留，需要时可从源码重建 APK。
 删除日期：2026-11-10（版本 1.0.0 发布时）
 > 注意：`dictionary-kuromoji-0.9.0`（日语词典资产，Pre-release）**不在删除范围**，应用内罗马音功能依赖它。
+> `model-transkun-2.0.1-16s` 用于应用内下载钢琴转谱模型，同样保留。
 
 ## 归档索引
 | Tag | 名称 | 发布时间 | 资产 || --- | --- | --- | --- || `v0.4.3-pisces.1` | PixelPlayerOSS 0.4.3-pisces.1 | 2026-09-19 | `pixelplayeross-arm64-v8a-0.4.3-pisces.1-release.apk` || `v0.4.2-pisces.1` | PixelPlayerOSS 0.4.2-pisces.1 | 2026-09-16 | `pixelplayeross-arm64-v8a-0.4.2-pisces.1-release.apk`, `release-0.4.2-ai-thinking-details.jpg`, `release-0.4.2-ai-thinking.jpg` || `v0.4.1-pisces.1` | PixelPlayerOSS 0.4.1-pisces.1 | 2026-09-12 | `pixelplayeross-arm64-v8a-0.4.1-pisces.1-release.apk`, `screenshot-ai-playlist.jpg`, `screenshot-serendipity.jpg` || `v0.4.0-pisces.1` | PixelPlayerOSS 0.4.0-pisces.1 | 2026-09-11 | `pixelplayeross-arm64-v8a-0.4.0-pisces.1-release.apk`, `screenshot-ai-playlist.jpg`, `screenshot-listening-stats.jpg` |

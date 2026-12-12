@@ -73,6 +73,7 @@ internal class MelodyScoreViewModel @Inject constructor(
     private val savedState: SavedStateHandle,
 ) : ViewModel() {
     val originalAudio: Boolean = savedState["originalAudio"] ?: false
+    val entryPianoMode = savedState.get<String>("pianoMode")?.toBooleanStrictOrNull()
     private val mutableState = MutableStateFlow<MelodyScoreState>(MelodyScoreState.Preparing)
     val state = mutableState.asStateFlow()
     private val mutableExporting = MutableStateFlow(false)
@@ -128,7 +129,6 @@ internal class MelodyScoreViewModel @Inject constructor(
         val active = song.versions.active
         if (active == null) {
             mutableAvailable.value = null
-            mutablePiano.value = null
             mutableState.value = MelodyScoreState.Choose
         } else {
             show(MelodyVersionData(song.input, active.result), null, draft = false)
@@ -196,16 +196,31 @@ internal class MelodyScoreViewModel @Inject constructor(
 
     fun downloadModel(song: Song) {
         val polyphonic = usingPolyphonicModel
-        val label = if (polyphonic) R.string.original_score_downloading else R.string.melody_score_downloading_model
+        val solo = piano.value == true
+        val label = when {
+            solo -> R.string.piano_downloading
+            polyphonic -> R.string.original_score_downloading
+            else -> R.string.melody_score_downloading_model
+        }
         runTask(
             label,
             MelodyScoreState.ModelDownloadFailed,
             onCancelled = {
-                val installed = if (polyphonic) originalRepository.hasModel() else repository.hasModel()
+                val installed = when {
+                    solo -> pianoRepository.hasModel()
+                    polyphonic -> originalRepository.hasModel()
+                    else -> repository.hasModel()
+                }
                 if (installed) MelodyScoreState.Cancelled else MelodyScoreState.NeedsModel
             },
         ) {
-            if (polyphonic) originalRepository.downloadModel { updateProgress(label, it) }
+            if (solo) {
+                pianoRepository.download(
+                    onDownload = { updateProgress(label, it) },
+                    onInstall = { updateProgress(R.string.piano_importing, it) },
+                )
+                updateProgress(R.string.melody_score_beats, null)
+            } else if (polyphonic) originalRepository.downloadModel { updateProgress(label, it) }
             else repository.downloadModel(
                 onDownload = { updateProgress(label, it) },
                 onInstall = { updateProgress(R.string.melody_score_importing, it) },
@@ -229,7 +244,7 @@ internal class MelodyScoreViewModel @Inject constructor(
     private suspend fun analyze(song: Song) {
         try {
             if (originalAudio) {
-                if (piano.value == null) mutablePiano.value = originalRepository.pianoMode(song, null)
+                if (piano.value == null) mutablePiano.value = originalRepository.pianoMode(song, entryPianoMode)
                 when (piano.value) {
                     true -> showPiano(pianoRepository.load(song, ::progress))
                     false -> {
@@ -385,8 +400,10 @@ internal class MelodyScoreViewModel @Inject constructor(
             } catch (failure: Exception) {
                 Timber.w(failure, "Melody task failed")
                 pendingProfile = null
-                val imported = failureState == MelodyScoreState.ModelImportFailed && piano.value == true &&
-                    (mutableState.value as? MelodyScoreState.Working)?.label != R.string.piano_importing
+                val workLabel = (mutableState.value as? MelodyScoreState.Working)?.label
+                val modelOperation = failureState == MelodyScoreState.ModelImportFailed || failureState == MelodyScoreState.ModelDownloadFailed
+                val imported = modelOperation && piano.value == true &&
+                    workLabel != R.string.piano_importing && workLabel != R.string.piano_downloading
                 mutableState.value = mutableAvailable.value?.copy(failed = true)
                     ?: if (imported) MelodyScoreState.Failed else failureState
             } finally {

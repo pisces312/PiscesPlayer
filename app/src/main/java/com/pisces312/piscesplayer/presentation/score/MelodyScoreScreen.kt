@@ -272,6 +272,7 @@ internal fun MelodyScoreScreen(
                                         val title = supportedSong.title
                                             .replace(Regex("""[\p{Cntrl}/\\:*?"<>|]"""), "_").take(80).trim('.', ' ')
                                         val suffix = when {
+                                            ready.result.notation.sightReading -> "-piano-sight-reading"
                                             ready.score.piano -> "-piano"
                                             originalAudio -> "-original"
                                             else -> ""
@@ -326,7 +327,7 @@ internal fun MelodyScoreScreen(
                     },
                 )
             }
-            if (originalAudio && supportedSong != null && !working && state != MelodyScoreState.Preparing) {
+            if (originalAudio && viewModel.entryPianoMode == null && supportedSong != null && !working && state != MelodyScoreState.Preparing) {
                 FlowRow(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (solo in listOf(false, true)) {
                         FilterChip(
@@ -428,6 +429,17 @@ internal fun MelodyScoreScreen(
                             captureViewport(notation)
                             viewModel.regenerate(supportedSong, it)
                         },
+                        onPianoStyle = { reading ->
+                            settingsOpen = false
+                            captureViewport(notation)
+                            viewModel.changePianoVersions(supportedSong) { versions ->
+                                val existing = versions.entries.firstOrNull { it.result.sightReading == reading }
+                                if (existing != null) versions.select(existing.id)
+                                else versions.add(ready.result.notation.copy(
+                                    sightReading = reading, pedal = !reading, detectTriplets = !reading,
+                                ))
+                            }
+                        },
                         onVersionsChange = {
                             captureViewport(notation)
                             viewModel.changeSavedVersions(supportedSong, it)
@@ -447,9 +459,14 @@ internal fun MelodyScoreScreen(
                     )
                 }
                 state == MelodyScoreState.Choose -> ScoreStatus {
-                    if (originalAudio) Text(stringResource(R.string.piano_choose))
-                    else Button(onClick = { viewModel.generate(supportedSong) }) {
-                        Text(stringResource(R.string.score_generate_melody))
+                    when {
+                        piano == true -> Button(onClick = { viewModel.load(supportedSong) }) {
+                            Text(stringResource(R.string.melody_score_generate))
+                        }
+                        originalAudio -> Text(stringResource(R.string.piano_choose))
+                        else -> Button(onClick = { viewModel.generate(supportedSong) }) {
+                            Text(stringResource(R.string.score_generate_melody))
+                        }
                     }
                 }
                 state is MelodyScoreState.Working -> {
@@ -487,12 +504,20 @@ internal fun MelodyScoreScreen(
                         },
                     ) { Text(stringResource(if (failed) R.string.stem_retry else R.string.stem_separate)) }
                 }
-                piano == true && (state == MelodyScoreState.NeedsModel || state == MelodyScoreState.ModelImportFailed) -> ScoreStatus {
-                    if (state == MelodyScoreState.ModelImportFailed) {
-                        Text(stringResource(R.string.piano_import_failed), color = MaterialTheme.colorScheme.error)
+                piano == true && (state == MelodyScoreState.NeedsModel || state == MelodyScoreState.ModelImportFailed ||
+                    state == MelodyScoreState.ModelDownloadFailed) -> ScoreStatus {
+                    val error = when (state) {
+                        MelodyScoreState.ModelImportFailed -> R.string.piano_import_failed
+                        MelodyScoreState.ModelDownloadFailed -> R.string.piano_download_failed
+                        else -> null
                     }
-                    Text(stringResource(R.string.piano_import_hint))
-                    Button(onClick = { originalModelPicker.launch(arrayOf("*/*")) }) {
+                    if (error != null) Text(stringResource(error), color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.piano_model_hint))
+                    Button(onClick = { viewModel.downloadModel(supportedSong) }) {
+                        Text(stringResource(if (state == MelodyScoreState.ModelDownloadFailed) R.string.stem_retry
+                            else R.string.piano_download))
+                    }
+                    TextButton(onClick = { originalModelPicker.launch(arrayOf("*/*")) }) {
                         Text(stringResource(R.string.piano_import))
                     }
                 }

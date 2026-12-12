@@ -52,7 +52,7 @@
     <string name="original_score_grid_earlier">Move the beat grid 25 milliseconds earlier</string>
     <string name="original_score_grid_later">Move the beat grid 25 milliseconds later</string>
     <string name="score_extract_title">Extract sheet music</string>
-    <string name="score_extract_subtitle">Generate a melody score with chords from a local song</string>
+    <string name="score_extract_subtitle">Transcribe lead melody, full recordings, or solo piano from a local file</string>
     <string name="score_part_melody">Melody</string>
     <string name="score_part_accompaniment">Accompaniment</string>
     <string name="score_part_ensemble">Ensemble</string>
@@ -97,7 +97,6 @@
     <string name="piano_general">General music</string>
     <string name="piano_solo">Solo piano</string>
     <string name="piano_choose">Choose Basic Pitch for general music or Transkun V2 for solo piano. Your choice is saved for this song.</string>
-    <string name="piano_import_hint">Select transkun-2.0.1-16s.zip (about 51 MB) without unpacking it. Mono and stereo recordings are supported. Offline transcription may take several minutes.</string>
     <string name="piano_import_failed">The model package is incomplete or invalid. Select the matching ZIP file and retry.</string>
     <string name="piano_import">Import piano model</string>
     <string name="piano_importing">Verifying Transkun V2…</string>
@@ -117,4 +116,18 @@
     <string name="score_transport_midi_source">MIDI · %1$s</string>
     <string name="score_transport_play">Play</string>
     <string name="score_transport_pause">Pause</string>
+    <string name="score_choice_title">Sheet music</string>
+    <string name="score_choice_general">General music</string>
+    <string name="score_choice_melody">Lead melody</string>
+    <string name="score_choice_melody_summary">Isolate the vocals and add chord symbols and optional MIDI backing.</string>
+    <string name="score_choice_original">Full recording</string>
+    <string name="score_choice_original_summary">Transcribe the notes heard in the mix to a grand staff.</string>
+    <string name="score_choice_piano_summary">Transcribe piano keys and pedals to a grand staff.</string>
+    <string name="piano_model_hint">Download or import the 51 MB Transkun V2 model once. Transcription runs offline.</string>
+    <string name="piano_downloading">Downloading Transkun V2…</string>
+    <string name="piano_download">Download piano model</string>
+    <string name="piano_download_failed">Could not download or verify the piano model. Try again or import the ZIP.</string>
+    <string name="piano_style_detailed">Detailed</string>
+    <string name="piano_style_reading">Sight-reading</string>
+    <string name="piano_style_reading_summary">Regularizes note lengths and reduces overlapping voices. Pedal and triplet marks start off and can be enabled in the grid settings.</string>
 </resources>

@@ -12,6 +12,7 @@ internal data class PianoPedal(val start: Double, val end: Double, val control: 
 internal data class ScorePedal(val from: Int, val to: Int, val control: Int)
 
 private const val Q = MELODY_TICKS_PER_BEAT
+private val sightReadingLengths = intArrayOf(4 * Q, 3 * Q, 2 * Q, 3 * Q / 2, Q, 3 * Q / 4, Q / 2, Q / 4)
 
 // Prefer a stable pulse only when attacks throughout the recording support it.
 internal fun pianoBeats(grid: OriginalBeatGrid, notes: List<GameNote>, duration: Long): OriginalBeatGrid {
@@ -52,16 +53,42 @@ internal fun pianoBeats(grid: OriginalBeatGrid, notes: List<GameNote>, duration:
 
 internal fun pianoGrid(input: MelodyInput, notation: MelodyNotation): List<Long> {
     val tempo = notation.bpm
-    val first = input.beatsMs.first() + notation.offsetMs
-    if (tempo == null) return input.beatsMs.map { it + notation.offsetMs }
+    val phase = if (notation.sightReading && tempo == null && !notation.compound) sightReadingPhase(input, notation) else 0L
+    val offset = phase + notation.offsetMs
+    val first = input.beatsMs.first() + offset
+    if (tempo == null) return input.beatsMs.map { it + offset }
     val period = 60000.0 / tempo
     return List(maxOf(2, ((input.durationMs - first) / period).roundToInt() + 2)) {
         first + (it * period).roundToLong()
     }
 }
 
+private fun sightReadingPhase(input: MelodyInput, notation: MelodyNotation): Long {
+    if (input.notes.size < 16) return 0L
+    val grid = BeatGrid(input.beatsMs)
+    val step = notation.quantization.ticks
+    val attacks = input.notes.map { grid.tick((it.start * 1000).roundToLong()) }
+    fun agreement(shift: Int): Double = attacks.sumOf { tick ->
+        val position = (tick - shift) / step
+        maxOf(0.0, 1.0 - abs(position - position.roundToInt()) / .38)
+    } / attacks.size
+    val unshifted = agreement(0)
+    val best = (-step / 2..step / 2).maxBy { agreement(it) - abs(it) * .001 }
+    if (agreement(best) < maxOf(.57, unshifted + .045)) return 0L
+    val first = attacks.first()
+    val period = notation.meter * Q
+    val repeatedOpening = input.notes.zip(attacks).any { (note, tick) ->
+        val elapsed = tick - first
+        note.pitch == input.notes.first().pitch &&
+            (abs(elapsed - period) < step / 2.0 || abs(elapsed - period / 2.0) < step / 2.0)
+    }
+    val opening = best + ((first - best) / step).roundToInt() * step
+    val shift = if (repeatedOpening && abs(opening) <= Q / 2) opening else best
+    return grid.millis(shift).roundToLong() - input.beatsMs.first()
+}
+
 private fun pianoNotes(
-    input: MelodyInput, grid: BeatGrid, start: Int, end: Int, triplets: Set<Int>, step: Int,
+    input: MelodyInput, grid: BeatGrid, start: Int, end: Int, triplets: Set<Int>, step: Int, sightReading: Boolean,
 ): List<QuantizedNote> {
     val velocities = requireNotNull(input.piano).velocities
     fun division(tick: Int) = if (Math.floorDiv(tick, Q) in triplets) 8 else step
@@ -73,7 +100,7 @@ private fun pianoNotes(
         val value = grid.tick((time * 1000).roundToLong())
         val size = division(floor(value).toInt())
         val next = kotlin.math.ceil(value / 12).toInt() * 12
-        if (release && size == 6 && next - value < 5.5) return next
+        if (!sightReading && release && size == 6 && next - value < 5.5) return next
         return (value / size).roundToInt() * size
     }
     val last = IntArray(128) { start - 1 }
@@ -92,6 +119,48 @@ private fun pianoNotes(
         next[pitch] = minOf(next[pitch], note.from)
         if (to > note.from) note.copy(to = to) else null
     }.sortedWith(compareBy({ it.from }, { it.source.pitch }))
+}
+
+private fun sightReadingFigures(
+    notes: List<QuantizedNote>,
+    upper: Boolean,
+    step: Int,
+    triplets: Set<Int>,
+): List<QuantizedNote> {
+    val attacks = notes.groupBy { it.from }.entries.toList()
+    return attacks.flatMapIndexed { i, (from, chord) ->
+        val next = attacks.getOrNull(i + 1)
+        val slot = if (Math.floorDiv(from, Q) in triplets) 8 else step
+        val limit = next?.key ?: (from + Q)
+        val gap = limit - from
+        if (gap < slot || Math.floorDiv(limit, Q) in triplets || slot == 8) return@flatMapIndexed chord
+        val (held, moving) = chord.partition { note ->
+            val pitch = note.source.pitch
+            val duration = note.to - from
+            val foreground = if (upper) {
+                pitch == chord.maxOf { it.source.pitch } &&
+                    next?.value.orEmpty().none { it.source.pitch >= pitch }
+            } else {
+                pitch == chord.minOf { it.source.pitch } &&
+                    next?.value.orEmpty().none { it.source.pitch <= pitch }
+            }
+            foreground && duration >= (if (upper) Q * 3 / 4 else Q) && duration >= gap * 2
+        }
+        if (moving.isEmpty()) return@flatMapIndexed held
+        val typicalEnd = moving.map { it.to }.sorted().let { it[it.size / 2] }
+        val end = when {
+            next == null -> typicalEnd
+            gap <= Q / 2 -> limit
+            gap <= Q && typicalEnd >= limit - slot -> limit
+            else -> minOf(limit, typicalEnd)
+        }
+        val inBeat = from.mod(Q)
+        val room = if (inBeat == 0) end - from else minOf(end - from, Q - inBeat)
+        val length = sightReadingLengths.firstOrNull { value ->
+            value in slot..room && (from + value).let { it.mod(Q) == 0 || Math.floorDiv(it, Q) !in triplets }
+        } ?: slot
+        chord.map { note -> if (note in held) note else note.copy(to = from + length) }
+    }
 }
 
 // Find a continuous split through the sounding pitches, including held notes.
@@ -238,7 +307,10 @@ private fun pianoKey(notes: List<GameNote>): ChordKey? {
 internal fun buildPianoScore(input: MelodyInput, notation: MelodyNotation): MelodyScore {
     val performance = requireNotNull(input.piano)
     val grid = BeatGrid(pianoGrid(input, notation))
-    val start = grid.straightTick(0)
+    val rawStart = grid.straightTick(0)
+    val start = if (notation.sightReading && rawStart == -6 && notation.downbeat == 0 &&
+        (input.notes.firstOrNull()?.let { grid.straightTick((it.start * 1000).roundToLong()) } ?: -6) >= 0
+    ) 0 else rawStart
     val meter = notation.meter
     val length = meter * Q
     val last = input.notes.maxOfOrNull { grid.straightTick((it.end * 1000).roundToLong()) }
@@ -247,9 +319,13 @@ internal fun buildPianoScore(input: MelodyInput, notation: MelodyNotation): Melo
     val step = notation.quantization.ticks
     val triplets = if (notation.detectTriplets && !notation.compound)
         findTripletBeats(input.notes, grid, start, end, step) else emptySet()
-    val (upper, lower) = splitStaves(pianoNotes(input, grid, start, end, triplets, step))
-    val right = PianoStaff(regularFigures(upper, length, notation.downbeat * Q))
-    val left = PianoStaff(regularFigures(lower, length, notation.downbeat * Q))
+    val (upper, lower) = splitStaves(pianoNotes(input, grid, start, end, triplets, step, notation.sightReading))
+    fun staff(notes: List<QuantizedNote>, top: Boolean): PianoStaff {
+        val regular = regularFigures(notes, length, notation.downbeat * Q)
+        return PianoStaff(if (notation.sightReading) sightReadingFigures(regular, top, step, triplets) else regular)
+    }
+    val right = staff(upper, true)
+    val left = staff(lower, false)
     val bars = mutableListOf<MelodyMeasure>()
     var bar = start - (start - notation.downbeat * Q).mod(length)
     var number = if (bar == start) 1 else 0

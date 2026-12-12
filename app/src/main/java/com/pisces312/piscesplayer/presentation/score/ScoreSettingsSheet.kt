@@ -71,6 +71,7 @@ internal fun ScoreSettingsSheet(
     transpose: Int,
     onArrangementChange: (AccompanimentPattern, Int) -> Unit,
     onNotation: (MelodyNotation) -> Unit,
+    onPianoStyle: (Boolean) -> Unit,
     onRegenerate: (VocalNoteProfile) -> Unit,
     onVersionsChange: ((AnalysisVersions<MelodyVersionData>) -> AnalysisVersions<MelodyVersionData>) -> Unit,
     onPianoVersionsChange: ((AnalysisVersions<MelodyNotation>) -> AnalysisVersions<MelodyNotation>) -> Unit,
@@ -111,7 +112,8 @@ internal fun ScoreSettingsSheet(
                     details = { notation ->
                         val meter = if (notation.compound) "6/8" else "${notation.meter}/4"
                         val tempo = notation.bpm?.toString() ?: stringResource(R.string.piano_auto)
-                        "$meter · $tempo BPM · ${notation.offsetMs} ms · ${stringResource(notation.quantization.label())}"
+                        val style = stringResource(if (notation.sightReading) R.string.piano_style_reading else R.string.piano_style_detailed)
+                        "$style · $meter · $tempo BPM · ${notation.offsetMs} ms"
                     },
                     onDismiss = onDismiss,
                     onChange = onPianoVersionsChange,
@@ -148,6 +150,25 @@ internal fun ScoreSettingsSheet(
                                     HorizontalDivider()
                                 }
                                 Text(stringResource(R.string.score_settings_notation), style = MaterialTheme.typography.titleSmall)
+                                if (ready.score.piano) {
+                                    val reading = ready.result.notation.sightReading
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        FilterChip(
+                                            selected = !reading,
+                                            onClick = { if (reading) onPianoStyle(false) },
+                                            label = { Text(stringResource(R.string.piano_style_detailed)) },
+                                        )
+                                        FilterChip(
+                                            selected = reading,
+                                            onClick = { if (!reading) onPianoStyle(true) },
+                                            label = { Text(stringResource(R.string.piano_style_reading)) },
+                                        )
+                                    }
+                                    if (reading) Text(
+                                        stringResource(R.string.piano_style_reading_summary),
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
                                 TextButton(onClick = { page = SettingsPage.GRID }) {
                                     Text(stringResource(R.string.melody_score_adjust_grid))
                                 }
@@ -252,7 +273,7 @@ private fun BeatGridSettings(
     var lower by rememberSaveable { mutableStateOf(notation.lower) }
     val valid = tempo.isEmpty() || (tempo.toIntOrNull() ?: 0) in 30..300
     val settings = MelodyNotation(meter, downbeat, beatOffset, quantization, triplets,
-        tempo.toIntOrNull()?.takeIf { valid }, pedal, compound, upper, lower)
+        tempo.toIntOrNull()?.takeIf { valid }, pedal, compound, upper, lower, notation.sightReading)
     val firstBeat = if (solo) pianoGrid(ready.input, settings).getOrNull(downbeat) ?: 0L
         else (ready.input.beatsMs.getOrNull(downbeat) ?: 0L) + beatOffset
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -365,10 +386,10 @@ private fun BeatGridSettings(
             downbeat = ready.input.downbeatIndex
             beatOffset = 0
             quantization = MelodyQuantization.SIXTEENTH
-            triplets = true
+            triplets = !notation.sightReading
             tempo = ""
             compound = false
-            pedal = true
+            pedal = !notation.sightReading
             upper = null
             lower = null
         }, contentPadding = PaddingValues(horizontal = 6.dp)) {
