@@ -761,10 +761,12 @@ class MainActivity : ComponentActivity() {
             )
         }
         val navBackStackEntry by navController.currentBackStackEntryAsState()
-        val currentRoute = navBackStackEntry?.destination?.route
+        val currentRoute = if (navBackStackEntry?.destination?.route == Screen.ScoreChoice.route) {
+            navController.previousBackStackEntry?.destination?.route
+        } else navBackStackEntry?.destination?.route
         val suppressPlayerSheet = currentRoute == Screen.KaraokeStage.route ||
             currentRoute == Screen.ChordProgression.route || currentRoute == Screen.MelodyScore.route ||
-            currentRoute == Screen.OriginalAudioScore.route || currentRoute == Screen.ScoreChoice.route
+            currentRoute == Screen.OriginalAudioScore.route
         var isSearchBarActive by remember { mutableStateOf(false) }
         val windowSizeClass = currentWindowAdaptiveInfo().windowSizeClass
         val useNavigationRail =
@@ -807,7 +809,6 @@ class MainActivity : ComponentActivity() {
                 Screen.KaraokePicker.route,
                 Screen.KaraokeStage.route,
                 Screen.ChordProgression.route,
-                Screen.ScoreChoice.route,
                 Screen.MelodyScore.route,
                 Screen.OriginalAudioScore.route,
                 Screen.Updates.route,
@@ -1093,7 +1094,6 @@ class MainActivity : ComponentActivity() {
                                 Screen.KaraokePicker.route,
                                 Screen.KaraokeStage.route,
                                 Screen.ChordProgression.route,
-                                Screen.ScoreChoice.route,
                                 Screen.MelodyScore.route,
                                 Screen.OriginalAudioScore.route,
                                 Screen.MusicQuiz.route,

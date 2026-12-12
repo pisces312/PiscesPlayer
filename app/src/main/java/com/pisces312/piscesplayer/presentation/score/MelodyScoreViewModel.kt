@@ -2,6 +2,7 @@ package com.pisces312.piscesplayer.presentation.score
 
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -30,9 +31,11 @@ import com.pisces312.piscesplayer.data.score.writeMelodyMusicXml
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
+import kotlin.math.roundToLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -53,7 +56,12 @@ internal sealed interface MelodyScoreState {
     data object AudioTooLong : MelodyScoreState
     data object Cancelling : MelodyScoreState
     data object Cancelled : MelodyScoreState
-    data class Working(val label: Int, val progress: Float? = null) : MelodyScoreState
+    data class Working(
+        val label: Int,
+        val progress: Float? = null,
+        val startedAtMs: Long? = null,
+        val estimatedFinishMs: Long? = null,
+    ) : MelodyScoreState
     data class Ready(
         val input: MelodyInput,
         val score: MelodyScore,
@@ -95,6 +103,20 @@ internal class MelodyScoreViewModel @Inject constructor(
     private val mutablePianoSong = MutableStateFlow<PianoSong?>(null)
     val pianoSong = mutablePianoSong.asStateFlow()
     val usingPolyphonicModel get() = originalAudio && piano.value != true
+    val pianoThreadOptions = 1..pianoRepository.maxCpuThreads
+    private val mutablePianoThreads = MutableStateFlow(pianoRepository.cpuThreads)
+    val pianoThreads = mutablePianoThreads.asStateFlow()
+
+    fun setPianoThreads(threads: Int) {
+        if (threads !in pianoThreadOptions || work?.isCompleted == false) return
+        pianoRepository.cpuThreads = threads
+        mutablePianoThreads.value = threads
+    }
+
+    fun generatePiano(song: Song) {
+        if (piano.value != true || mutableExporting.value) return
+        runTask(R.string.piano_loading_model) { analyze(song, cpuThreads = pianoThreads.value) }
+    }
 
     fun chooseOriginal(song: Song, solo: Boolean) {
         if (work?.isCompleted == false || mutableExporting.value) return
@@ -231,7 +253,9 @@ internal class MelodyScoreViewModel @Inject constructor(
 
     private fun progress(stage: MelodyStage, progress: Float?) {
         val label = when (stage) {
+            MelodyStage.DECODING -> R.string.piano_decoding_audio
             MelodyStage.BEATS -> R.string.melody_score_beats
+            MelodyStage.MODEL_LOADING -> R.string.piano_loading_model
             MelodyStage.INFERENCE -> when {
                 piano.value == true -> R.string.piano_inference
                 originalAudio -> R.string.original_score_inference
@@ -241,12 +265,19 @@ internal class MelodyScoreViewModel @Inject constructor(
         updateProgress(label, progress)
     }
 
-    private suspend fun analyze(song: Song) {
+    private suspend fun analyze(song: Song, cpuThreads: Int? = null) {
         try {
             if (originalAudio) {
                 if (piano.value == null) mutablePiano.value = originalRepository.pianoMode(song, entryPianoMode)
                 when (piano.value) {
-                    true -> showPiano(pianoRepository.load(song, ::progress))
+                    true -> {
+                        val piano = pianoRepository.load(song, cpuThreads, ::progress)
+                        if (piano == null) mutableState.value = MelodyScoreState.Choose
+                        else {
+                            updateProgress(R.string.piano_building_score, null)
+                            showPiano(piano)
+                        }
+                    }
                     false -> {
                         val input = originalRepository.load(song, progress = ::progress)
                         show(MelodyVersionData(input), input.chords, draft = false)
@@ -398,6 +429,7 @@ internal class MelodyScoreViewModel @Inject constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
+                ensureActive()
                 Timber.w(failure, "Melody task failed")
                 pendingProfile = null
                 val workLabel = (mutableState.value as? MelodyScoreState.Working)?.label
@@ -417,7 +449,14 @@ internal class MelodyScoreViewModel @Inject constructor(
 
     private fun updateProgress(label: Int, progress: Float?) {
         mutableState.update { current ->
-            if (current is MelodyScoreState.Working) MelodyScoreState.Working(label, progress) else current
+            if (current !is MelodyScoreState.Working) return@update current
+            if (label != R.string.piano_inference || progress == null) return@update MelodyScoreState.Working(label, progress)
+            val now = SystemClock.elapsedRealtime()
+            val startedAt = current.startedAtMs ?: now
+            val finish = if (progress > 0f && progress < 1f) {
+                now + ((now - startedAt) * (1.0 - progress) / progress).roundToLong()
+            } else null
+            MelodyScoreState.Working(label, progress, startedAt, finish)
         }
     }
 

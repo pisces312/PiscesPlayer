@@ -7,6 +7,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
+import ai.onnxruntime.OrtException
 import ai.onnxruntime.OrtSession
 import com.pisces312.piscesplayer.data.rhythm.RealFft
 import java.io.File
@@ -17,6 +18,12 @@ import kotlin.math.abs
 import kotlin.math.expm1
 import kotlin.math.ln
 import kotlin.math.sqrt
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 
 private const val RATE = 44100
 private const val FFT = 4096
@@ -101,6 +108,7 @@ private class Spectrum(folder: File) {
         var sum = 0.0
         var square = 0.0
         for (signal in signals) for (frame in 0 until frames) {
+            if (frame % 16 == 0) check()
             for (i in frame * HOP until frame * HOP + FFT) {
                 val x = signal[i].toDouble()
                 sum += x
@@ -138,13 +146,14 @@ internal data class PianoInterval(val symbol: Int, val from: Int, val to: Int) {
     }
 }
 
-private fun decode(scores: FloatBuffer, base: Int, forced: IntArray): List<PianoInterval> = buildList {
+private fun decode(scores: FloatBuffer, base: Int, forced: IntArray, check: () -> Unit): List<PianoInterval> = buildList {
     val best = FloatArray(FRAMES)
     val next = IntArray(FRAMES)
     repeat(BATCH) { local ->
         val symbol = base + local
         val offset = local * FRAMES * FRAMES
         for (start in FRAMES - 1 downTo 0) {
+            if (start % 32 == 0) check()
             var value = if (start + 1 < FRAMES) best[start + 1] else 0f
             var chosen = 0
             for (end in start + 1 until FRAMES) {
@@ -180,26 +189,47 @@ internal class Transkun private constructor(
     private val encoder: OrtSession,
     private val projection: OrtSession,
     private val head: OrtSession,
+    private val options: OrtSession.RunOptions,
     private val check: () -> Unit,
 ) {
     companion object {
-        fun <T> run(folder: File, check: () -> Unit, block: (Transkun) -> T): T {
-            fun session(name: String) = OrtSession.SessionOptions().use {
-                check()
-                it.setIntraOpNumThreads(2)
-                it.setInterOpNumThreads(1)
-                it.setCPUArenaAllocator(false)
-                it.setMemoryPatternOptimization(false)
-                OrtEnvironment.getEnvironment().createSession(File(folder, "$name.onnx").absolutePath, it)
-            }
-            session("encoder").use { encoder ->
-                session("projection").use { projection ->
-                    session("attributes").use { head ->
-                        return block(Transkun(Spectrum(folder), encoder, projection, head, check))
+        suspend fun <T> run(folder: File, cpuThreads: Int, block: (Transkun) -> T): T =
+            OrtSession.RunOptions().use { options ->
+                coroutineScope {
+                    val check = { ensureActive() }
+                    val cancelRun = launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
+                        try {
+                            awaitCancellation()
+                        } finally {
+                            options.setTerminate(true)
+                        }
+                    }
+                    fun session(name: String) = OrtSession.SessionOptions().use {
+                        check()
+                        it.setIntraOpNumThreads(cpuThreads)
+                        it.setInterOpNumThreads(1)
+                        it.addConfigEntry("session.intra_op.allow_spinning", "0")
+                        it.setCPUArenaAllocator(false)
+                        it.setMemoryPatternOptimization(false)
+                        OrtEnvironment.getEnvironment().createSession(File(folder, "$name.onnx").absolutePath, it)
+                    }
+                    try {
+                        session("encoder").use { encoder ->
+                            session("projection").use { projection ->
+                                session("attributes").use { head ->
+                                    check()
+                                    block(Transkun(Spectrum(folder), encoder, projection, head, options, check))
+                                }
+                            }
+                        }
+                    } catch (failure: OrtException) {
+                        check()
+                        throw failure
+                    } finally {
+                        cancelRun.cancel()
                     }
                 }
             }
-        }
     }
 
     private val ort = OrtEnvironment.getEnvironment()
@@ -213,7 +243,7 @@ internal class Transkun private constructor(
         val f = FRAMES.toLong()
         val n = BATCH.toLong()
         OnnxTensor.createTensor(ort, FloatBuffer.wrap(data), shape).use { input ->
-            encoder.run(mapOf("features" to input)).use { result ->
+            encoder.run(mapOf("features" to input), options).use { result ->
                 val context = result[0] as OnnxTensor
                 OnnxTensor.createTensor(ort, scores, longArrayOf(1, n, f, f)).use { matrix ->
                     OnnxTensor.createTensor(ort, chunk, longArrayOf(1, n, f, WIDTH.toLong())).use { vectors ->
@@ -222,8 +252,8 @@ internal class Transkun private constructor(
                             for (base in 0 until SYMBOLS step BATCH) {
                                 check()
                                 OnnxTensor.createTensor(ort, LongArray(BATCH) { base.toLong() + it }).use { ids ->
-                                    projection.run(mapOf("context" to context, "ids" to ids), outputs).use {
-                                        val path = decode(scores, base, forced)
+                                    projection.run(mapOf("context" to context, "ids" to ids), emptySet(), outputs, options).use {
+                                        val path = decode(scores, base, forced, check)
                                         if (path.isNotEmpty()) addAll(attributes(path, base))
                                     }
                                 }
@@ -248,7 +278,7 @@ internal class Transkun private constructor(
         }
         endpoints(true).use { a ->
             endpoints(false).use { b ->
-                head.run(mapOf("first" to a, "last" to b)).use { attrs ->
+                head.run(mapOf("first" to a, "last" to b), options).use { attrs ->
                     val velocity = (attrs[0] as OnnxTensor).floatBuffer
                     val fine = (attrs[1] as OnnxTensor).floatBuffer
                     val last = DoubleArray(SYMBOLS)
@@ -268,14 +298,17 @@ internal class Transkun private constructor(
     fun transcribe(pcm: PianoPcm, progress: (Float) -> Unit): List<PianoEvent> {
         val padding = SAMPLES / 2
         val step = (padding + HOP - 1) / HOP
+        val stride = step.toLong() * HOP
+        val windowCount = (pcm.frames + SAMPLES + stride - 1) / stride
         val forced = IntArray(SYMBOLS) { padding / HOP }
         val tracks = Array(SYMBOLS) { mutableListOf<PianoEvent>() }
         val signals = Array(pcm.channels) { FloatArray((FRAMES - 1) * HOP + FFT) }
-        for (start in -padding.toLong() until pcm.frames + padding step step.toLong() * HOP) {
+        progress(0f)
+        for (index in 0 until windowCount) {
             check()
+            val start = index * stride - padding
             pcm.read(start, signals, check)
             val events = window(signals, forced)
-            progress(((start + padding + step * HOP).toFloat() / (pcm.frames + SAMPLES)).coerceAtMost(1f))
             forced.fill(0)
             for (event in events) {
                 val symbol = event.interval.symbol
@@ -289,6 +322,7 @@ internal class Transkun private constructor(
                         previous.copy(end = maxOf(previous.end, cur.end), offset = cur.offset)
                 } else if (cur.onset) track.add(cur)
             }
+            progress((index + 1).toFloat() / windowCount)
         }
         return tracks.flatMap { track ->
             track.filterIndexed { i, event -> (event.offset || i == track.lastIndex) && event.end > event.start }

@@ -31,6 +31,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.dialog
 import androidx.navigation.navArgument
 import com.pisces312.piscesplayer.data.preferences.LaunchTab
 import com.pisces312.piscesplayer.data.preferences.UserPreferencesRepository
@@ -82,7 +83,7 @@ import com.pisces312.piscesplayer.presentation.karaoke.KaraokePickerScreen
 import com.pisces312.piscesplayer.presentation.chords.ChordProgressionScreen
 import com.pisces312.piscesplayer.presentation.score.MelodyScoreScreen
 import com.pisces312.piscesplayer.presentation.score.ScoreRequest
-import com.pisces312.piscesplayer.presentation.score.ScoreChoiceScreen
+import com.pisces312.piscesplayer.presentation.score.ScoreChoiceDialog
 import com.pisces312.piscesplayer.presentation.karaoke.KaraokeStageScreen
 import com.pisces312.piscesplayer.presentation.musiclearning.MusicLearningScreen
 import com.pisces312.piscesplayer.presentation.midilibrary.MidiLibraryScreen
@@ -851,18 +852,16 @@ fun AppNavigation(
                     )
                 }
             }
-            composable(
+            dialog(
                 route = Screen.ScoreChoice.route,
                 arguments = listOf(navArgument("songId") { type = NavType.StringType }),
             ) { entry ->
-                ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {
-                    val songId = requireNotNull(entry.arguments?.getString("songId"))
-                    ScoreChoiceScreen(
-                        onBack = { navController.popBackStack() },
-                        onMelody = { navController.navigateSafely(Screen.MelodyScore.createRoute(songId, ScoreRequest.MELODY)) },
-                        onOriginal = { piano -> navController.navigateSafely(Screen.OriginalAudioScore.createRoute(songId, piano)) },
-                    )
-                }
+                val songId = requireNotNull(entry.arguments?.getString("songId"))
+                ScoreChoiceDialog(
+                    onDismiss = { navController.popBackStack(Screen.ScoreChoice.route, inclusive = true) },
+                    onMelody = { navController.navigateSafely(Screen.MelodyScore.createRoute(songId, ScoreRequest.MELODY)) },
+                    onOriginal = { piano -> navController.navigateSafely(Screen.OriginalAudioScore.createRoute(songId, piano)) },
+                )
             }
             composable(
                 route = Screen.MelodyScore.route,

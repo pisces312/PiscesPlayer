@@ -38,6 +38,11 @@ internal class PianoRepository @Inject constructor(
     private val versions = AnalysisVersionStore(File(context.noBackupFilesDir, "piano-versions"),
         MelodyNotation::encodePiano, ::decodePianoNotation)
     private val operation = Mutex()
+    private val preferences = context.getSharedPreferences("piano-transcription", Context.MODE_PRIVATE)
+    val maxCpuThreads: Int = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
+    var cpuThreads: Int
+        get() = preferences.getInt("cpuThreads", 2).coerceIn(1, maxCpuThreads)
+        set(value) { preferences.edit().putInt("cpuThreads", value.coerceIn(1, maxCpuThreads)).apply() }
 
     fun hasModel(): Boolean = models.hasWeights()
 
@@ -54,24 +59,29 @@ internal class PianoRepository @Inject constructor(
         }
     }
 
-    suspend fun load(song: Song, progress: (MelodyStage, Float?) -> Unit): PianoSong = withContext(Dispatchers.IO) {
+    suspend fun load(song: Song, cpuThreads: Int?, progress: (MelodyStage, Float?) -> Unit): PianoSong? = withContext(Dispatchers.IO) {
         operation.withLock {
             require(separation.supports(song))
             val source = separation.source(song)
-            val input = cache.load(source, PIANO_MODEL)?.takeIf { it.piano != null } ?: run {
+            val cached = if (cpuThreads == null) cache.load(source, PIANO_MODEL)?.takeIf { it.piano != null } else null
+            val input = cached ?: run {
+                if (!hasModel()) throw MelodyModelMissing()
+                if (cpuThreads == null) return@withLock null
                 val job = currentCoroutineContext()
                 val check = { job.ensureActive() }
+                progress(MelodyStage.MODEL_LOADING, null)
                 if (!models.verified(check)) throw MelodyModelMissing()
+                progress(MelodyStage.DECODING, null)
                 val scratch = File.createTempFile("piano-", ".pcm", context.cacheDir)
                 val result = try {
                     val pcm = RhythmPcmDecoder.decodeToFile(context, Uri.parse(source.uri), song.mimeType, scratch, check)
                     val duration = (pcm.frames * 1000.0 / pcm.sampleRate).roundToLong().coerceAtLeast(1)
                     progress(MelodyStage.BEATS, null)
                     val grid = detectOriginalBeats(pcm, duration, check)
-                    progress(MelodyStage.INFERENCE, 0f)
+                    progress(MelodyStage.MODEL_LOADING, null)
                     val events = RandomAccessFile(scratch, "r").use { file ->
                         val audio = PianoPcm(file, pcm.sampleRate, pcm.channels)
-                        Transkun.run(models.folder, check) { model ->
+                        Transkun.run(models.folder, cpuThreads) { model ->
                             model.transcribe(audio) { progress(MelodyStage.INFERENCE, it) }
                         }
                     }

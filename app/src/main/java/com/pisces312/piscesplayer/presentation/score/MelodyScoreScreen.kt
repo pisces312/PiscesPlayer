@@ -1,6 +1,8 @@
 package com.pisces312.piscesplayer.presentation.score
 
 import android.content.ActivityNotFoundException
+import android.os.SystemClock
+import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +21,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -38,6 +41,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -105,7 +109,12 @@ internal fun MelodyScoreScreen(
     }
     val ready = state as? MelodyScoreState.Ready
     val available by viewModel.available.collectAsStateWithLifecycle()
-    val titleRes = if (originalAudio) R.string.original_score_title else R.string.melody_score_title
+    val titleRes = when {
+        piano == true || viewModel.entryPianoMode == true -> R.string.piano_solo
+        originalAudio -> R.string.original_score_title
+        else -> R.string.melody_score_title
+    }
+    val pianoThreads by viewModel.pianoThreads.collectAsStateWithLifecycle()
     val auditions = remember(ready?.score) { ready?.score?.auditions().orEmpty() }
     val trackPlayback = current != null && ready != null
     LifecycleStartEffect(trackPlayback) {
@@ -234,11 +243,13 @@ internal fun MelodyScoreScreen(
 
     var settingsOpen by remember(songId) { mutableStateOf(false) }
     var exportMenuOpen by remember(songId) { mutableStateOf(false) }
+    var retranscribeOpen by rememberSaveable(songId) { mutableStateOf(false) }
     var saveOpen by rememberSaveable(songId) { mutableStateOf(false) }
     LaunchedEffect(ready != null) {
         if (ready == null) {
             settingsOpen = false
             exportMenuOpen = false
+            retranscribeOpen = false
             saveOpen = false
         }
     }
@@ -248,7 +259,13 @@ internal fun MelodyScoreScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Text(song?.title?.takeIf { it.isNotBlank() } ?: exportTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val songTitle = song?.title?.takeIf { it.isNotBlank() }
+                    Column {
+                        Text(songTitle ?: exportTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (songTitle != null) {
+                            Text(exportTitle, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -280,6 +297,15 @@ internal fun MelodyScoreScreen(
                                         xmlPicker.launch(title.ifBlank { exportTitle } + "$suffix.musicxml")
                                     },
                                 )
+                                if (ready.score.piano) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.piano_retranscribe)) },
+                                        onClick = {
+                                            exportMenuOpen = false
+                                            retranscribeOpen = true
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
@@ -346,6 +372,29 @@ internal fun MelodyScoreScreen(
                 }
                 ready != null -> {
                     val notation = ready.score
+                    if (retranscribeOpen && ready.score.piano) {
+                        var selectedThreads by rememberSaveable { mutableIntStateOf(pianoThreads) }
+                        AlertDialog(
+                            onDismissRequest = { retranscribeOpen = false },
+                            title = { Text(stringResource(R.string.piano_retranscribe)) },
+                            text = {
+                                Column {
+                                    PianoThreadPicker(selectedThreads, viewModel.pianoThreadOptions) { selectedThreads = it }
+                                }
+                            },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    retranscribeOpen = false
+                                    captureViewport(notation)
+                                    viewModel.setPianoThreads(selectedThreads)
+                                    viewModel.generatePiano(supportedSong)
+                                }) { Text(stringResource(R.string.melody_score_generate)) }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { retranscribeOpen = false }) { Text(stringResource(R.string.stem_cancel)) }
+                            },
+                        )
+                    }
                     val selectedSource = selection?.takeIf(auditions::contains)
                     val following = if (selectedSource == null) current != null && playback.isPlaying else midi.playing
                     if (ready.draft) {
@@ -460,8 +509,11 @@ internal fun MelodyScoreScreen(
                 }
                 state == MelodyScoreState.Choose -> ScoreStatus {
                     when {
-                        piano == true -> Button(onClick = { viewModel.load(supportedSong) }) {
-                            Text(stringResource(R.string.melody_score_generate))
+                        piano == true -> {
+                            PianoThreadPicker(pianoThreads, viewModel.pianoThreadOptions, viewModel::setPianoThreads)
+                            Button(onClick = { viewModel.generatePiano(supportedSong) }) {
+                                Text(stringResource(R.string.melody_score_generate))
+                            }
                         }
                         originalAudio -> Text(stringResource(R.string.piano_choose))
                         else -> Button(onClick = { viewModel.generate(supportedSong) }) {
@@ -476,6 +528,7 @@ internal fun MelodyScoreScreen(
                         val progress = work.progress
                         if (progress == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                         else LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                        if (work.label == R.string.piano_inference) PianoTimeEstimate(work.estimatedFinishMs)
                         TextButton(onClick = viewModel::cancel) { Text(stringResource(R.string.stem_cancel)) }
                     }
                 }
@@ -519,6 +572,11 @@ internal fun MelodyScoreScreen(
                     }
                     TextButton(onClick = { originalModelPicker.launch(arrayOf("*/*")) }) {
                         Text(stringResource(R.string.piano_import))
+                    }
+                    if (available != null) {
+                        TextButton(onClick = viewModel::openAvailable) {
+                            Text(stringResource(R.string.score_open_available))
+                        }
                     }
                 }
                 state == MelodyScoreState.NeedsModel || state == MelodyScoreState.ModelImportFailed ||
@@ -564,7 +622,12 @@ internal fun MelodyScoreScreen(
                         else -> R.string.melody_score_failed
                     }
                     Text(stringResource(message))
-                    Button(onClick = { viewModel.load(supportedSong) }) {
+                    if (piano == true) {
+                        PianoThreadPicker(pianoThreads, viewModel.pianoThreadOptions, viewModel::setPianoThreads)
+                    }
+                    Button(onClick = {
+                        if (piano == true) viewModel.generatePiano(supportedSong) else viewModel.load(supportedSong)
+                    }) {
                         Text(stringResource(if (cancelled) R.string.melody_score_generate else R.string.chord_progression_retry))
                     }
                 }
@@ -586,6 +649,39 @@ internal fun MelodyScoreScreen(
             }
         }
     }
+}
+
+@Composable
+private fun PianoThreadPicker(selected: Int, options: IntRange, onSelect: (Int) -> Unit) {
+    Text(stringResource(R.string.piano_cpu_threads), style = MaterialTheme.typography.titleSmall)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (threads in options) {
+            FilterChip(
+                selected = selected == threads,
+                onClick = { onSelect(threads) },
+                label = { Text(stringResource(R.string.piano_cpu_threads_count, threads)) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun PianoTimeEstimate(deadlineMs: Long?) {
+    fun remainingSeconds(): Long? = deadlineMs?.let { (it - SystemClock.elapsedRealtime() + 999) / 1_000 }
+    val remaining by produceState(remainingSeconds(), deadlineMs) {
+        value = remainingSeconds()
+        while ((value ?: 0) > 0) {
+            delay(1_000)
+            value = remainingSeconds()
+        }
+    }
+    val seconds = remaining
+    Text(
+        if (seconds != null && seconds > 0) {
+            stringResource(R.string.piano_remaining_time, DateUtils.formatElapsedTime(seconds))
+        } else stringResource(R.string.piano_estimating_time),
+        style = MaterialTheme.typography.bodyMedium,
+    )
 }
 
 @Composable

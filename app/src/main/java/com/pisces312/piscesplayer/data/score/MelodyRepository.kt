@@ -33,7 +33,7 @@ import okhttp3.OkHttpClient
 import org.json.JSONArray
 import timber.log.Timber
 
-internal enum class MelodyStage { BEATS, INFERENCE }
+internal enum class MelodyStage { DECODING, BEATS, MODEL_LOADING, INFERENCE }
 
 internal class MelodyStemsMissing : IOException("Spleeter stems are not available")
 internal class MelodyAudioTooLong : IOException("The vocal WAV exceeds GAME's supported frame range")
