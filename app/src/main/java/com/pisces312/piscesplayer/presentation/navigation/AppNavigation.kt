@@ -858,6 +858,9 @@ fun AppNavigation(
             ) { entry ->
                 val songId = requireNotNull(entry.arguments?.getString("songId"))
                 ScoreChoiceDialog(
+                    songId = songId,
+                    playerViewModel = playerViewModel,
+                    recommendationViewModel = hiltViewModel(),
                     onDismiss = { navController.popBackStack(Screen.ScoreChoice.route, inclusive = true) },
                     onMelody = { navController.navigateSafely(Screen.MelodyScore.createRoute(songId, ScoreRequest.MELODY)) },
                     onOriginal = { piano -> navController.navigateSafely(Screen.OriginalAudioScore.createRoute(songId, piano)) },

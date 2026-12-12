@@ -18,6 +18,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -25,14 +28,32 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pisces312.piscesplayer.R
+import com.pisces312.piscesplayer.presentation.viewmodel.PlayerViewModel
 
 @Composable
 internal fun ScoreChoiceDialog(
+    songId: String,
+    playerViewModel: PlayerViewModel,
+    recommendationViewModel: ScoreRecommendationViewModel,
     onDismiss: () -> Unit,
     onMelody: () -> Unit,
     onOriginal: (piano: Boolean) -> Unit,
 ) {
+    val playback by playerViewModel.stablePlayerState.collectAsStateWithLifecycle()
+    val observedSong by remember(songId) { playerViewModel.observeSong(songId) }
+        .collectAsStateWithLifecycle(initialValue = null)
+    val song = (observedSong ?: playback.currentSong?.takeIf { it.id == songId })
+        ?.takeIf(playerViewModel.stemSeparation::supports)
+    val recommendation by produceState<ScoreRecommendation?>(null, song?.contentUriString, song?.dateModified) {
+        value = song?.let { recommendationViewModel.recommend(it) }
+    }
+    val badge = when (recommendation?.remembered) {
+        true -> R.string.score_choice_last_used
+        false -> R.string.score_choice_recommended
+        null -> null
+    }
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
@@ -46,11 +67,11 @@ internal fun ScoreChoiceDialog(
             )
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                 ScoreChoiceItem(R.string.score_choice_melody, R.string.score_choice_melody_summary,
-                    Icons.Rounded.LibraryMusic, onMelody)
+                    Icons.Rounded.LibraryMusic, onClick = onMelody)
                 ScoreChoiceItem(R.string.score_choice_original, R.string.score_choice_original_summary,
-                    Icons.Rounded.GraphicEq) { onOriginal(false) }
+                    Icons.Rounded.GraphicEq, badge.takeIf { recommendation?.piano == false }) { onOriginal(false) }
                 ScoreChoiceItem(R.string.piano_solo, R.string.score_choice_piano_summary,
-                    Icons.Rounded.Piano) { onOriginal(true) }
+                    Icons.Rounded.Piano, badge.takeIf { recommendation?.piano == true }) { onOriginal(true) }
             }
             TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End).padding(end = 16.dp)) {
                 Text(stringResource(R.string.stem_cancel))
@@ -60,9 +81,12 @@ internal fun ScoreChoiceDialog(
 }
 
 @Composable
-private fun ScoreChoiceItem(title: Int, summary: Int, icon: ImageVector, onClick: () -> Unit) {
+private fun ScoreChoiceItem(title: Int, summary: Int, icon: ImageVector, badge: Int? = null, onClick: () -> Unit) {
     ListItem(
         supportingContent = { Text(stringResource(summary)) },
+        overlineContent = badge?.let { label ->
+            { Text(stringResource(label), color = MaterialTheme.colorScheme.primary) }
+        },
         leadingContent = { Icon(icon, contentDescription = null) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.clickable(role = Role.Button, onClick = onClick).padding(vertical = 4.dp),

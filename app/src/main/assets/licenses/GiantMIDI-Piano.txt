@@ -1,0 +1,16 @@
+GiantMIDI-Piano PianoSoloDetector
+
+Classifier trained by Bochen Li and prepared by Qiuqiang Kong for the
+ByteDance GiantMIDI-Piano project by Qiuqiang Kong, Bochen Li,
+Jitong Chen, and Yuxuan Wang.
+
+Source (commit 930d535a3882f301f7dd8b4c1389072e04989037):
+https://github.com/bytedance/GiantMIDI-Piano/tree/930d535a3882f301f7dd8b4c1389072e04989037
+
+The upstream README specifies Creative Commons Attribution 4.0 International:
+https://creativecommons.org/licenses/by/4.0/
+
+PiscesPlayer converted resources/piano_solo_model_32k.pth to ONNX with
+dynamic batch size and the piano probability as the output. The pretrained
+weights were retained. PiscesPlayer implements the spectrogram separately
+and samples three short clips of the recording.

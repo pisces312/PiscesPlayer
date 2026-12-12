@@ -218,12 +218,30 @@ object RhythmPcmDecoder {
         return RhythmPcmFile(outputFile, rate, channels)
     }
 
+    internal fun decodeClip(
+        context: Context,
+        uri: Uri,
+        mimeType: String?,
+        startMs: Long,
+        durationMs: Long,
+        checkCancellation: () -> Unit,
+    ): RhythmPcmAudio {
+        require(!isMidi(uri, mimeType))
+        val output = ByteArrayOutputStream()
+        val clip = AudioClip(startMs * 1_000, (startMs + durationMs) * 1_000)
+        val (rate, channels) = decodeAudio(context, uri, output, pcm16 = true, checkCancellation, clip)
+        return RhythmPcmAudio(output.toByteArray(), rate, channels)
+    }
+
+    private data class AudioClip(val startUs: Long, val endUs: Long)
+
     private fun decodeAudio(
         context: Context,
         uri: Uri,
         output: OutputStream,
         pcm16: Boolean,
         checkCancellation: () -> Unit,
+        clip: AudioClip? = null,
     ): Pair<Int, Int> {
         checkCancellation()
         val extractor = MediaExtractor()
@@ -247,13 +265,20 @@ object RhythmPcmDecoder {
             }
             val audioFormat = format ?: throw DecodeException("The song has no audio track")
             extractor.selectTrack(trackIndex)
+            val clipTimestamps = clip?.let {
+                val originUs = extractor.sampleTime.coerceAtLeast(0L)
+                AudioClip(originUs + it.startUs, originUs + it.endUs).also { range ->
+                    // Decode a short lead-in for formats with a bit reservoir.
+                    extractor.seekTo((range.startUs - 100_000).coerceAtLeast(originUs), MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+                }
+            }
             val mime = audioFormat.getString(MediaFormat.KEY_MIME)!!
             val decoder = MediaCodec.createDecoderByType(mime)
             try {
                 if (pcm16) audioFormat.setInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
                 decoder.configure(audioFormat, null, null, 0)
                 decoder.start()
-                return drain(decoder, extractor, output, pcm16, checkCancellation)
+                return drain(decoder, extractor, output, pcm16, checkCancellation, clipTimestamps)
             } finally {
                 decoder.release()
             }
@@ -345,6 +370,7 @@ object RhythmPcmDecoder {
         output: OutputStream,
         pcm16: Boolean,
         checkCancellation: () -> Unit,
+        clip: AudioClip?,
     ): Pair<Int, Int> {
         val chunk = ByteArray(16_384)
         val info = MediaCodec.BufferInfo()
@@ -378,6 +404,16 @@ object RhythmPcmDecoder {
                         if (info.size > 0) {
                             buffer.position(info.offset)
                             buffer.limit(info.offset + info.size)
+                            if (clip != null) {
+                                val frameBytes = channels * if (encoding == AudioFormat.ENCODING_PCM_FLOAT) 4 else 2
+                                val frames = info.size / frameBytes
+                                fun frameAt(timeUs: Long) =
+                                    (((timeUs - info.presentationTimeUs) * sampleRate + 999_999) / 1_000_000)
+                                        .coerceIn(0L, frames.toLong()).toInt()
+                                buffer.limit(info.offset + frameAt(clip.endUs) * frameBytes)
+                                buffer.position(info.offset + frameAt(clip.startUs) * frameBytes)
+                                outputDone = info.presentationTimeUs + frames * 1_000_000L / sampleRate >= clip.endUs
+                            }
                             if (pcm16 && encoding == AudioFormat.ENCODING_PCM_FLOAT) {
                                 buffer.order(ByteOrder.LITTLE_ENDIAN)
                                 var size = 0

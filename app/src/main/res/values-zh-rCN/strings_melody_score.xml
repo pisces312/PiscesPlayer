@@ -125,6 +125,8 @@
     <string name="score_transport_play">播放</string>
     <string name="score_transport_pause">暂停</string>
     <string name="score_choice_title">五线谱</string>
+    <string name="score_choice_recommended">按录音推荐</string>
+    <string name="score_choice_last_used">上次使用</string>
     <string name="score_choice_melody">主旋律</string>
     <string name="score_choice_melody_summary">Spleeter 分离人声，GAME 提取旋律，可加和弦与 MIDI 伴奏。</string>
     <string name="score_choice_original">普通曲目原声</string>
