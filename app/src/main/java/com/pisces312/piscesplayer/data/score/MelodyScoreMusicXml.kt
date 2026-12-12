@@ -53,15 +53,29 @@ internal fun writeMelodyMusicXml(title: String, score: MelodyScore, output: Writ
         }
     }
     output.append("</miscellaneous-field>\n</miscellaneous></identification>\n")
-    val partName = if (score.originalAudio) "Original audio" else "Melody"
+    val partName = if (score.piano) "Piano" else if (score.originalAudio) "Original audio" else "Melody"
     output.append("<part-list><score-part id=\"P1\"><part-name>$partName</part-name></score-part></part-list>\n")
     output.append("<part id=\"P1\">\n")
     var previousTempo: Double? = null
+    val pedals = score.pedals.flatMap {
+        listOf(Triple(it.from, it.control, true), Triple(it.to, it.control, false))
+    }.sortedWith(compareBy({ it.first }, { it.third }))
+    var pedalIndex = 0
+    var start = 0
     for ((index, measure) in score.measures.withIndex()) {
         output.append("<measure number=\"${measure.number}\"")
         if (measure.implicit) output.append(" implicit=\"yes\"")
         output.append(">\n")
         if (index == 0) output.attributes(score)
+        else if (score.piano) {
+            val last = score.measures[index - 1]
+            if (last.upperClef != measure.upperClef || last.lowerClef != measure.lowerClef) {
+                output.append("<attributes>")
+                if (last.upperClef != measure.upperClef) output.clef(1, requireNotNull(measure.upperClef))
+                if (last.lowerClef != measure.lowerClef) output.clef(2, measure.lowerClef)
+                output.append("</attributes>\n")
+            }
+        }
         var tempoCursor = 0
         for ((tick, bpm) in listOf(MelodyTempo(0, measure.tempo)) + measure.tempoChanges) {
             if (bpm == previousTempo) continue
@@ -72,24 +86,51 @@ internal fun writeMelodyMusicXml(title: String, score: MelodyScore, output: Writ
             previousTempo = bpm
         }
         if (tempoCursor > 0) output.moveCursor("backup", tempoCursor)
+        while (pedalIndex < pedals.size) {
+            val (tick, control, on) = pedals[pedalIndex]
+            if (tick >= start + measure.ticks && index < score.measures.lastIndex) break
+            output.pedal(tick - start, control, on)
+            pedalIndex++
+        }
+        start += measure.ticks
         if (score.originalAudio) {
             measure.harmonies.forEach { output.harmony(it.symbol, score.key, it.tick) }
         }
-        output.staff(measure, measure.events, score.key, if (score.originalAudio) 1 else null)
+        output.voices(measure, measure.events, score, if (score.originalAudio) 1 else null)
         if (score.originalAudio) {
             output.moveCursor("backup", measure.ticks)
-            output.staff(measure, measure.bassEvents, score.key, 2)
+            output.voices(measure, measure.bassEvents, score, 2)
         }
         output.append("</measure>\n")
     }
     output.append("</part>\n</score-partwise>\n")
 }
 
-private fun Writer.staff(measure: MelodyMeasure, events: List<MelodyEvent>, key: ChordKey?, staff: Int?) {
+private fun Writer.pedal(tick: Int, control: Int, on: Boolean) {
+    val action = if (on) "start" else "stop"
+    val sound = if (control == 64) "damper-pedal" else "soft-pedal"
+    append("<direction placement=\"below\"><direction-type>")
+    if (control == 64) append("<pedal type=\"$action\" line=\"yes\"/>")
+    else append("<words>${if (on) "una corda" else "tre corde"}</words>")
+    append("</direction-type><offset sound=\"yes\">$tick</offset><staff>2</staff>")
+    append("<sound $sound=\"${if (on) "yes" else "no"}\"/></direction>\n")
+}
+
+private fun Writer.voices(measure: MelodyMeasure, events: List<MelodyEvent>, score: MelodyScore, staff: Int?) {
+    events.groupBy { it.voice }.entries.forEachIndexed { index, (lane, part) ->
+        if (index != 0) moveCursor("backup", measure.ticks)
+        val voice = if (score.piano) lane + (if (staff == 2) 4 else 0) else staff ?: 1
+        staff(measure, part, score.key, staff, voice, score.piano)
+    }
+}
+
+private fun Writer.staff(
+    measure: MelodyMeasure, events: List<MelodyEvent>, key: ChordKey?, staff: Int?, voice: Int, piano: Boolean,
+) {
     val harmonies = if (staff == null) measure.harmonies.associate { it.tick to it.symbol } else emptyMap()
     if (!measure.implicit && events.all { it.pitch == null } && harmonies.keys.all { it == 0 }) {
         harmonies[0]?.let { harmony(it, key) }
-        append("<note><rest measure=\"yes\"/><duration>${measure.ticks}</duration><voice>${staff ?: 1}</voice>")
+        append("<note><rest measure=\"yes\"/><duration>${measure.ticks}</duration><voice>$voice</voice>")
         staff?.let { append("<staff>$it</staff>") }
         append("</note>\n")
         return
@@ -101,12 +142,16 @@ private fun Writer.staff(measure: MelodyMeasure, events: List<MelodyEvent>, key:
         if (event.triplet) tupletTicks += event.ticks
         val endsTuplet = event.triplet && tupletTicks == MELODY_TICKS_PER_BEAT
         if (endsTuplet) tupletTicks = 0
-        note(event, key, startsTuplet, endsTuplet, staff)
+        note(event, key, startsTuplet, endsTuplet, staff, voice, piano)
         for (tone in event.chord) {
-            note(event.copy(pitch = tone.pitch, tieStart = tone.tieStart, tieStop = tone.tieStop,
-                beams = emptyList(), chord = emptyList()), key, false, false, staff, chordTone = true)
+            note(event.copy(pitch = tone.pitch, velocity = tone.velocity, tieStart = tone.tieStart, tieStop = tone.tieStop,
+                beams = emptyList(), chord = emptyList()), key, false, false, staff, voice, piano, chordTone = true)
         }
     }
+}
+
+private fun Writer.clef(number: Int, clef: MelodyClef) {
+    append("<clef number=\"$number\"><sign>${clef.sign}</sign><line>${clef.line}</line></clef>")
 }
 
 private fun Writer.attributes(score: MelodyScore) {
@@ -114,10 +159,12 @@ private fun Writer.attributes(score: MelodyScore) {
     score.key?.let { key ->
         append("<key><fifths>${melodyFifths(key)}</fifths><mode>${if (key.minor) "minor" else "major"}</mode></key>")
     }
-    append("<time><beats>${score.beatsPerBar}</beats><beat-type>4</beat-type></time>")
+    if (score.compound) append("<time><beats>6</beats><beat-type>8</beat-type></time>")
+    else append("<time><beats>${score.beatsPerBar}</beats><beat-type>4</beat-type></time>")
     if (score.originalAudio) {
-        append("<staves>2</staves><clef number=\"1\"><sign>G</sign><line>2</line></clef>")
-        append("<clef number=\"2\"><sign>F</sign><line>4</line></clef>")
+        append("<staves>2</staves>")
+        clef(1, score.measures.first().upperClef ?: MelodyClef.TREBLE)
+        clef(2, score.measures.first().lowerClef)
     } else {
         append("<clef><sign>${score.clef.sign}</sign><line>${score.clef.line}</line></clef>")
     }
@@ -138,9 +185,10 @@ private fun Writer.tempo(bpm: Double, visible: Boolean) {
 
 private fun Writer.note(
     event: MelodyEvent, key: ChordKey?, startsTuplet: Boolean, endsTuplet: Boolean,
-    staff: Int?, chordTone: Boolean = false,
+    staff: Int?, voice: Int, piano: Boolean, chordTone: Boolean = false,
 ) {
-    append("<note>")
+    if (piano && event.pitch != null) append("<note dynamics=\"${event.velocity.coerceAtLeast(1) * 100 / 90}\">")
+    else append("<note>")
     if (chordTone) append("<chord/>")
     val midi = event.pitch
     if (midi == null) {
@@ -154,11 +202,14 @@ private fun Writer.note(
     append("<duration>${event.ticks}</duration>")
     if (event.tieStop) append("<tie type=\"stop\"/>")
     if (event.tieStart) append("<tie type=\"start\"/>")
-    append("<voice>${staff ?: 1}</voice><type>${event.type}</type>")
+    append("<voice>$voice</voice><type>${event.type}</type>")
     repeat(event.dots) { append("<dot/>") }
     if (event.triplet) {
         append("<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes>")
         append("<normal-type>eighth</normal-type></time-modification>")
+    }
+    if (midi != null && event.type != "whole") event.stemDown?.let {
+        append("<stem>${if (it) "down" else "up"}</stem>")
     }
     staff?.let { append("<staff>$it</staff>") }
     event.beams.forEachIndexed { index, beam ->

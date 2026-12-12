@@ -51,7 +51,16 @@ internal fun writeScoreMidi(
     val tracks = buildList {
         add(tempos)
         if (audition != ScoreAudition.ACCOMPANIMENT) {
-            add(noteTrack(writtenTones(score), firstTick, 0, transpose))
+            val notes = noteTrack(writtenTones(score), firstTick, 0, transpose)
+            val pedals = score.pedals.flatMap { pedal ->
+                val from = (pedal.from * MIDI_SCALE - firstTick).coerceAtLeast(0)
+                val to = pedal.to * MIDI_SCALE - firstTick
+                if (to <= from) emptyList() else listOf(
+                    MidiMessage(from, byteArrayOf(0xB0.toByte(), pedal.control.toByte(), 127)),
+                    MidiMessage(to, byteArrayOf(0xB0.toByte(), pedal.control.toByte(), 0)),
+                )
+            }
+            add(if (pedals.isEmpty()) notes else (pedals + notes).sortedBy { it.tick })
         }
         if (audition.usesHarmony) add(noteTrack(accompanimentTones(score, pattern), firstTick, 1, transpose))
     }
@@ -73,15 +82,15 @@ private fun writtenTones(score: MelodyScore): List<MidiTone> = buildList {
     val attacks = IntArray(128)
     var start = 0
     for (measure in score.measures) {
-        for (event in measure.events + measure.bassEvents) {
+        for (event in (measure.events + measure.bassEvents).sortedBy { it.tick }) {
             val tick = start + event.tick
             val release = tick + event.ticks
-            fun addTone(pitch: Int, tieStart: Boolean, tieStop: Boolean) {
+            fun addTone(pitch: Int, tieStart: Boolean, tieStop: Boolean, velocity: Int) {
                 if (!tieStop) attacks[pitch] = tick
-                if (!tieStart) add(MidiTone(attacks[pitch], release, pitch, 80))
+                if (!tieStart) add(MidiTone(attacks[pitch], release, pitch, velocity.coerceAtLeast(1)))
             }
-            event.pitch?.let { addTone(it, event.tieStart, event.tieStop) }
-            event.chord.forEach { addTone(it.pitch, it.tieStart, it.tieStop) }
+            event.pitch?.let { addTone(it, event.tieStart, event.tieStop, event.velocity) }
+            event.chord.forEach { addTone(it.pitch, it.tieStart, it.tieStop, it.velocity) }
         }
         start += measure.ticks
     }

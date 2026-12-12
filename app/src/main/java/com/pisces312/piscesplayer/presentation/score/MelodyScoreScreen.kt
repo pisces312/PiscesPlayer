@@ -31,6 +31,11 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import com.pisces312.piscesplayer.data.score.MelodyClef
+import com.pisces312.piscesplayer.data.score.pianoGrid
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -94,6 +99,8 @@ internal fun MelodyScoreScreen(
     val separation = playerViewModel.stemSeparation
     val supportedSong = song?.takeIf(separation::supports)
     val originalAudio = viewModel.originalAudio
+    val piano by viewModel.piano.collectAsStateWithLifecycle()
+    val pianoSong by viewModel.pianoSong.collectAsStateWithLifecycle()
     val stemState = supportedSong?.takeUnless { originalAudio }?.let { target ->
         key(target.contentUriString, target.dateModified) {
             remember(target) { separation.observe(target) }.collectAsStateWithLifecycle(initialValue = null).value
@@ -209,7 +216,7 @@ internal fun MelodyScoreScreen(
                                 val title = supportedSong.title
                                     .replace(Regex("""[\p{Cntrl}/\\:*?"<>|]"""), "_").take(80).trim('.', ' ')
                                 val name = title.ifBlank { context.getString(titleRes) }
-                                val suffix = if (originalAudio) "-original" else ""
+                                val suffix = if (ready.score.piano) "-piano" else if (originalAudio) "-original" else ""
                                 xmlPicker.launch("$name$suffix.musicxml")
                             },
                         ) {
@@ -248,6 +255,18 @@ internal fun MelodyScoreScreen(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            if (originalAudio && supportedSong != null && !working && state != MelodyScoreState.Preparing) {
+                FlowRow(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (solo in listOf(false, true)) {
+                        FilterChip(
+                            selected = piano == solo,
+                            enabled = !exporting && ready?.updating != true,
+                            onClick = { if (piano != solo) viewModel.chooseOriginal(supportedSong, solo) },
+                            label = { Text(stringResource(if (solo) R.string.piano_solo else R.string.piano_general)) },
+                        )
+                    }
+                }
+            }
             val runningStem = stemState?.runningTask
             when {
                 supportedSong == null -> ScoreStatus {
@@ -260,7 +279,7 @@ internal fun MelodyScoreScreen(
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                stringResource(R.string.melody_score_meter_value, ready.score.beatsPerBar),
+                                if (ready.score.compound) "6/8" else stringResource(R.string.melody_score_meter_value, ready.score.beatsPerBar),
                                 style = MaterialTheme.typography.titleSmall,
                             )
                             Text(
@@ -335,6 +354,27 @@ internal fun MelodyScoreScreen(
                             },
                         )
                     }
+                    if (ready.score.piano) {
+                        val versions = pianoSong?.versions
+                        val active = versions?.active
+                        if (active != null) {
+                            TextButton(
+                                enabled = !ready.updating && !exporting,
+                                onClick = { versionsOpen = true },
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                            ) { Text(stringResource(R.string.score_version_active_name, active.displayName()), maxLines = 1) }
+                            if (versionsOpen) AnalysisVersionsDialog(
+                                versions = versions,
+                                details = { notation ->
+                                    val meter = if (notation.compound) "6/8" else "${notation.meter}/4"
+                                    val bpm = notation.bpm?.toString() ?: stringResource(R.string.piano_auto)
+                                    "$meter · $bpm BPM · ${notation.offsetMs} ms · ${stringResource(notation.quantization.label())}"
+                                },
+                                onDismiss = { versionsOpen = false },
+                                onChange = { viewModel.changePianoVersions(supportedSong, it) },
+                            )
+                        }
+                    }
                     if (ready.failed) {
                         Text(
                             stringResource(R.string.score_version_operation_failed),
@@ -346,7 +386,7 @@ internal fun MelodyScoreScreen(
                     if (ready.updating || exporting) LinearProgressIndicator(Modifier.fillMaxWidth())
                     if (originalAudio) {
                         Text(
-                            stringResource(R.string.original_score_draft),
+                            stringResource(if (ready.score.piano) R.string.piano_draft else R.string.original_score_draft),
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall,
@@ -370,7 +410,7 @@ internal fun MelodyScoreScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             for (mode in auditions) {
-                                val label = stringResource(mode.label())
+                                val label = stringResource(if (ready.score.piano) R.string.piano_solo else mode.label())
                                 val playingMode = midi.mode == mode && midi.playing
                                 FilterChip(
                                     selected = midi.mode == mode,
@@ -448,13 +488,16 @@ internal fun MelodyScoreScreen(
                         ready = ready,
                         onDismiss = { adjusting = false },
                         onApply = { notation ->
-                            viewModel.changeNotation(notation)
+                            if (ready.score.piano && ready.result.notation != notation) {
+                                viewModel.changePianoVersions(supportedSong) { it.add(notation) }
+                            } else viewModel.changeNotation(notation)
                             adjusting = false
                         },
                     )
                 }
                 state == MelodyScoreState.Choose -> ScoreStatus {
-                    Button(onClick = { viewModel.generate(supportedSong) }) {
+                    if (originalAudio) Text(stringResource(R.string.piano_choose))
+                    else Button(onClick = { viewModel.generate(supportedSong) }) {
                         Text(stringResource(R.string.score_generate_melody))
                     }
                 }
@@ -492,6 +535,15 @@ internal fun MelodyScoreScreen(
                             else setupSong = supportedSong
                         },
                     ) { Text(stringResource(if (failed) R.string.stem_retry else R.string.stem_separate)) }
+                }
+                piano == true && (state == MelodyScoreState.NeedsModel || state == MelodyScoreState.ModelImportFailed) -> ScoreStatus {
+                    if (state == MelodyScoreState.ModelImportFailed) {
+                        Text(stringResource(R.string.piano_import_failed), color = MaterialTheme.colorScheme.error)
+                    }
+                    Text(stringResource(R.string.piano_import_hint))
+                    Button(onClick = { originalModelPicker.launch(arrayOf("*/*")) }) {
+                        Text(stringResource(R.string.piano_import))
+                    }
                 }
                 state == MelodyScoreState.NeedsModel || state == MelodyScoreState.ModelImportFailed ||
                     state == MelodyScoreState.ModelDownloadFailed -> ScoreStatus {
@@ -637,7 +689,17 @@ private fun BeatGridDialog(
     var beatOffset by rememberSaveable { mutableIntStateOf(notation.offsetMs) }
     var quantization by rememberSaveable { mutableStateOf(notation.quantization) }
     var triplets by rememberSaveable { mutableStateOf(notation.detectTriplets) }
-    val firstBeat = (ready.input.beatsMs.getOrNull(downbeat) ?: 0) + beatOffset
+    val solo = ready.score.piano
+    var tempo by rememberSaveable { mutableStateOf(notation.bpm?.toString().orEmpty()) }
+    var compound by rememberSaveable { mutableStateOf(notation.compound) }
+    var pedal by rememberSaveable { mutableStateOf(notation.pedal) }
+    var upper by rememberSaveable { mutableStateOf(notation.upper) }
+    var lower by rememberSaveable { mutableStateOf(notation.lower) }
+    val valid = tempo.isEmpty() || (tempo.toIntOrNull() ?: 0) in 30..300
+    val settings = MelodyNotation(meter, downbeat, beatOffset, quantization, triplets,
+        tempo.toIntOrNull()?.takeIf { valid }, pedal, compound, upper, lower)
+    val firstBeat = if (solo) pianoGrid(ready.input, settings).getOrNull(downbeat) ?: 0L
+        else (ready.input.beatsMs.getOrNull(downbeat) ?: 0L) + beatOffset
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.melody_score_adjust_grid)) },
@@ -647,18 +709,41 @@ private fun BeatGridDialog(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(stringResource(R.string.melody_score_meter))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (value in 2..4) {
                         FilterChip(
-                            selected = value == meter,
+                            selected = value == meter && !compound,
                             onClick = {
+                                compound = false
                                 meter = value
                                 downbeat = downbeat.coerceAtMost(value - 1)
                             },
                             label = { Text(stringResource(R.string.melody_score_meter_value, value)) },
                         )
                     }
+                    if (solo) FilterChip(
+                        selected = compound,
+                        onClick = {
+                            meter = 3
+                            downbeat = minOf(downbeat, 2)
+                            compound = true
+                        },
+                        label = { Text("6/8") },
+                    )
                 }
+                if (solo) OutlinedTextField(
+                    value = tempo,
+                    onValueChange = { if (it.length <= 3 && it.all(Char::isDigit)) tempo = it },
+                    singleLine = true,
+                    isError = !valid,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    label = { Text(stringResource(R.string.piano_tempo)) },
+                    placeholder = {
+                        val beats = ready.input.beatsMs
+                        val estimate = 60000L * (beats.size - 1) / (beats.last() - beats.first())
+                        Text("${stringResource(R.string.piano_auto)} · $estimate BPM")
+                    },
+                )
                 Text(stringResource(R.string.melody_score_downbeat))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(enabled = downbeat > 0, onClick = { downbeat-- }) {
@@ -682,7 +767,29 @@ private fun BeatGridDialog(
                         Icon(Icons.Rounded.Add, stringResource(R.string.original_score_grid_later))
                     }
                 }
-                if (!ready.input.originalAudio) {
+                if (solo) {
+                    FilterChip(selected = pedal, onClick = { pedal = !pedal },
+                        label = { Text(stringResource(R.string.piano_pedals)) })
+                    for (top in listOf(true, false)) {
+                        Text(stringResource(if (top) R.string.piano_upper else R.string.piano_lower))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            for (clef in listOf(null, MelodyClef.TREBLE, MelodyClef.BASS)) {
+                                FilterChip(
+                                    selected = clef == (if (top) upper else lower),
+                                    onClick = { if (top) upper = clef else lower = clef },
+                                    label = {
+                                        Text(stringResource(when (clef) {
+                                            null -> R.string.piano_auto
+                                            MelodyClef.TREBLE -> R.string.piano_treble
+                                            MelodyClef.BASS -> R.string.piano_bass
+                                        }))
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+                if (!ready.input.originalAudio || solo) {
                     Text(stringResource(R.string.score_notation_quantization))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (value in MelodyQuantization.entries) {
@@ -694,7 +801,8 @@ private fun BeatGridDialog(
                         }
                     }
                     FilterChip(
-                        selected = triplets,
+                        enabled = !compound,
+                        selected = triplets && !compound,
                         onClick = { triplets = !triplets },
                         label = { Text(stringResource(R.string.score_notation_triplets)) },
                     )
@@ -705,14 +813,23 @@ private fun BeatGridDialog(
                     beatOffset = 0
                     quantization = MelodyQuantization.SIXTEENTH
                     triplets = true
+                    tempo = ""
+                    compound = false
+                    pedal = true
+                    upper = null
+                    lower = null
                 }, contentPadding = PaddingValues(horizontal = 6.dp)) {
                     Text(stringResource(R.string.melody_score_reset_grid))
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onApply(MelodyNotation(meter, downbeat, beatOffset, quantization, triplets)) }) {
-                Text(stringResource(if (ready.input.originalAudio) R.string.chord_progression_save else R.string.score_version_preview))
+            TextButton(enabled = valid, onClick = { onApply(settings) }) {
+                Text(stringResource(when {
+                    solo -> R.string.score_version_save_new
+                    ready.input.originalAudio -> R.string.chord_progression_save
+                    else -> R.string.score_version_preview
+                }))
             }
         },
         dismissButton = {

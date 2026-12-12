@@ -44,6 +44,19 @@ internal class OriginalAudioScoreRepository @Inject constructor(
     private val cache = MelodyCache(File(context.noBackupFilesDir, "original-audio-transcriptions"), MODEL_ID, originalAudio = true)
     private val operation = Mutex()
 
+    private val modes by lazy { context.getSharedPreferences("original-score-mode", Context.MODE_PRIVATE) }
+
+    suspend fun pianoMode(song: Song, selection: Boolean?): Boolean? = withContext(Dispatchers.IO) {
+        val source = separation.source(song)
+        val key = source.key
+        if (selection != null) modes.edit().putBoolean(key, selection).apply()
+        when {
+            modes.contains(key) -> modes.getBoolean(key, false)
+            cache.load(source, MODEL_ID) != null -> false
+            else -> null
+        }
+    }
+
     fun hasModel(): Boolean = model.isFile && model.length() == MODEL_BYTES
 
     suspend fun installModel(uri: Uri, progress: (Float) -> Unit) = withContext(Dispatchers.IO) {

@@ -47,13 +47,13 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.pisces312.piscesplayer.R
-import com.pisces312.piscesplayer.data.chords.ChordKey
 import com.pisces312.piscesplayer.data.score.MELODY_TICKS_PER_BEAT
 import com.pisces312.piscesplayer.data.score.MelodyBeam
 import com.pisces312.piscesplayer.data.score.MelodyClef
 import com.pisces312.piscesplayer.data.score.MelodyEvent
 import com.pisces312.piscesplayer.data.score.MelodyMeasure
 import com.pisces312.piscesplayer.data.score.MelodyScore
+import com.pisces312.piscesplayer.data.score.ScorePedal
 import com.pisces312.piscesplayer.data.score.melodyFifths
 import com.pisces312.piscesplayer.data.score.melodyPitch
 import kotlin.math.abs
@@ -67,6 +67,7 @@ internal fun MelodyScorePreview(
     onJump: (Long) -> Unit,
 ) {
     val listState = rememberLazyListState()
+    val barTicks = remember(score) { score.measures.runningFold(0) { tick, bar -> tick + bar.ticks } }
     val latestPosition by rememberUpdatedState(positionMs)
     val currentMeasure by remember(score, playingSong) {
         derivedStateOf {
@@ -119,12 +120,17 @@ internal fun MelodyScorePreview(
                         Text(formatMelodyTime(measure.startMs), style = MaterialTheme.typography.labelMedium)
                     }
                     val scroll = rememberScrollState()
-                    MelodyStaff(measure, score.beatsPerBar, score.key, score.clef, scroll)
+                    MelodyStaff(measure, score, measure.upperClef ?: score.clef, scroll)
                     if (score.originalAudio) {
                         val lower = remember(measure) {
                             measure.copy(events = measure.bassEvents, bassEvents = measure.events, harmonies = emptyList())
                         }
-                        MelodyStaff(lower, score.beatsPerBar, score.key, MelodyClef.BASS, scroll)
+                        val pedals = remember(score, index) {
+                            val start = barTicks[index]
+                            score.pedals.filter { it.from < barTicks[index + 1] && it.to > start }
+                                .map { it.copy(from = it.from - start, to = it.to - start) }
+                        }
+                        MelodyStaff(lower, score, measure.lowerClef, scroll, pedals)
                     }
                 }
             }
@@ -152,8 +158,10 @@ private data class BeamStem(val tipY: Float, val down: Boolean)
 
 @Composable
 private fun MelodyStaff(
-    measure: MelodyMeasure, beatsPerBar: Int, key: ChordKey?, clef: MelodyClef, scroll: ScrollState,
+    measure: MelodyMeasure, score: MelodyScore, clef: MelodyClef, scroll: ScrollState,
+    pedals: List<ScorePedal> = emptyList(),
 ) {
+    val key = score.key
     val foreground = androidx.compose.material3.LocalContentColor.current
     val fifths = key?.let(::melodyFifths) ?: 0
     val notes = remember(measure, key, clef) {
@@ -172,11 +180,11 @@ private fun MelodyStaff(
                 if (!event.tieStop) accidentals[position] = pitch.alter
                 StaffNote(event, position, accidental)
             }
-        measure.events.map { event ->
+        measure.events.sortedBy { it.tick }.map { event ->
             staffNote(event).copy(chord = event.chord.map { tone ->
                 staffNote(event.copy(pitch = tone.pitch, tieStart = tone.tieStart, tieStop = tone.tieStop))
             })
-        }
+        }.sortedBy { it.event.voice }
     }
     val beamGroups = remember(notes) {
         buildList {
@@ -205,7 +213,7 @@ private fun MelodyStaff(
     val topPosition = maxOf(10, pitchPositions.maxOrNull() ?: 4)
     val bottomPosition = minOf(-2, pitchPositions.minOrNull() ?: 4)
     val chordHeight = if (harmonies.isEmpty()) 0 else 18
-    val staffHeight = (topPosition - bottomPosition) * 4 + chordHeight + 66
+    val staffHeight = (topPosition - bottomPosition) * 4 + chordHeight + 66 + if (pedals.isEmpty()) 0 else 30
     val signatureWidth = 8 * abs(fifths)
     val bodyStart = 51 + signatureWidth
     val requiredWidth = bodyStart + anchors.sumOf { it.advanceDp } + 14
@@ -248,8 +256,8 @@ private fun MelodyStaff(
             }
             val meterX = (32 + signatureWidth).dp.toPx()
             symbolPaint.typeface = android.graphics.Typeface.DEFAULT_BOLD
-            canvas.drawText(beatsPerBar.toString(), meterX, bottom - gap * 2 - 1.dp.toPx(), symbolPaint)
-            canvas.drawText("4", meterX, bottom - 1.dp.toPx(), symbolPaint)
+            canvas.drawText(if (score.compound) "6" else score.beatsPerBar.toString(), meterX, bottom - gap * 2 - 1.dp.toPx(), symbolPaint)
+            canvas.drawText(if (score.compound) "8" else "4", meterX, bottom - 1.dp.toPx(), symbolPaint)
 
             val trailingWidth = 14.dp.toPx()
             val reserve = anchors.sumOf { it.advanceDp }.dp.toPx()
@@ -271,26 +279,53 @@ private fun MelodyStaff(
             symbolPaint.typeface = android.graphics.Typeface.DEFAULT
             symbolPaint.textSize = 14.dp.toPx()
             symbolPaint.textAlign = Paint.Align.CENTER
+            if (pedals.isNotEmpty()) {
+                fun pedalX(tick: Int): Float {
+                    if (tick <= 0) return bodyStart.dp.toPx()
+                    val left = anchors.last { it.tick <= tick }
+                    val right = anchors.firstOrNull { it.tick > tick }
+                    val x = positions.getValue(left.tick)
+                    val end = right?.let { positions.getValue(it.tick) } ?: staffEnd
+                    val fraction = (minOf(tick, measure.ticks) - left.tick).toFloat() / ((right?.tick ?: measure.ticks) - left.tick)
+                    return x + fraction * (end - x)
+                }
+                symbolPaint.textSize = 10.dp.toPx()
+                for (pedal in pedals) {
+                    val y = size.height - (if (pedal.control == 64) 19 else 5).dp.toPx()
+                    val left = pedalX(pedal.from)
+                    val right = pedalX(pedal.to)
+                    canvas.drawText(if (pedal.control == 64) "Ped." else "una", bodyStart.dp.toPx() - 16.dp.toPx(), y, symbolPaint)
+                    drawLine(foreground, Offset(left, y), Offset(right, y), 1.dp.toPx())
+                    if (pedal.from >= 0) drawLine(foreground, Offset(left, y), Offset(left, y - gap), 1.dp.toPx())
+                    if (pedal.to <= measure.ticks) drawLine(foreground, Offset(right, y), Offset(right, y - gap), 1.dp.toPx())
+                }
+                symbolPaint.textSize = 14.dp.toPx()
+            }
             val beamStems = buildMap {
                 for (group in beamGroups) {
                     val tips = drawBeams(group, positions, bottom, gap, foreground)
-                    for ((index, note) in group.withIndex()) put(note.event.tick, tips[index])
+                    for ((index, note) in group.withIndex()) put(note.event, tips[index])
                 }
             }
             var tupletTicks = 0
             notes.forEachIndexed { index, note ->
                 val x = positions[note.event.tick] ?: return@forEachIndexed
                 val position = note.position
-                val y = bottom - (position ?: 4) * gap / 2
+                val restShift = when (note.event.stemDown) {
+                    true -> 2 * gap
+                    false -> -2 * gap
+                    null -> 0f
+                }
+                val y = if (position == null) bottom + restShift - 2 * gap else bottom - position * gap / 2
                 if (position == null) {
-                    drawRest(note.event.type, x, bottom, gap, foreground)
+                    drawRest(note.event.type, x, bottom + restShift, gap, foreground)
                 } else {
                     val sounding = note.pitches()
-                    val stem = beamStems[note.event.tick]
-                    val stemDown = stem?.down ?: (sounding.mapNotNull(StaffNote::position).average() >= 4)
+                    val stem = beamStems[note.event]
+                    val stemDown = stem?.down ?: note.event.stemDown ?: (sounding.mapNotNull(StaffNote::position).average() >= 4)
                     val outerY = bottom - (sounding.last().position ?: position) * gap / 2
-                    val previous = notes.getOrNull(index - 1)?.pitches().orEmpty()
-                    val next = notes.getOrNull(index + 1)?.pitches().orEmpty()
+                    val previous = notes.getOrNull(index - 1)?.takeIf { it.event.voice == note.event.voice }?.pitches().orEmpty()
+                    val next = notes.getOrNull(index + 1)?.takeIf { it.event.voice == note.event.voice }?.pitches().orEmpty()
                     var displaced = false
                     for ((toneIndex, tone) in sounding.withIndex()) {
                         val pitchPosition = requireNotNull(tone.position)
@@ -325,7 +360,7 @@ private fun MelodyStaff(
                 }
                 if (note.event.triplet) {
                     if (tupletTicks == 0) {
-                        val above = beamStems[note.event.tick]?.tipY ?: y
+                        val above = beamStems[note.event]?.tipY ?: y
                         canvas.drawText("3", x, minOf(y - gap * 3.9f, above - gap, bottom - gap * 4.8f), symbolPaint)
                     }
                     tupletTicks = (tupletTicks + note.event.ticks) % MELODY_TICKS_PER_BEAT
@@ -396,7 +431,7 @@ private fun DrawScope.drawBeams(
     color: Color,
 ): List<BeamStem> {
     val notePositions = group.map { note -> note.pitches().mapNotNull(StaffNote::position) }
-    val down = notePositions.flatten().average() >= 4
+    val down = group.first().event.stemDown ?: (notePositions.flatten().average() >= 4)
     val pitchPositions = notePositions.map { if (down) it.first() else it.last() }
     val direction = if (down) 1 else -1
     val xs = group.map { positions.getValue(it.event.tick) - direction * gap * 0.595f }

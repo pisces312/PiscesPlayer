@@ -55,6 +55,12 @@ internal fun encodeMelodyInput(result: MelodyInput): JSONObject = JSONObject()
     .put("beats", JSONArray(result.beatsMs))
     .put("downbeat", result.downbeatIndex)
     .put("meter", result.beatsPerBar)
+    .apply {
+        result.piano?.let { piano ->
+            put("velocities", JSONArray(piano.velocities))
+            put("pedals", JSONArray(piano.pedals.map { JSONArray(listOf(it.start, it.end, it.control)) }))
+        }
+    }
     .put("notes", JSONArray(result.notes.map { note -> JSONArray(listOf(note.start, note.end, note.pitch)) }))
 
 internal fun decodeMelodyInput(payload: JSONObject, originalAudio: Boolean = false): MelodyInput {
@@ -80,5 +86,14 @@ internal fun decodeMelodyInput(payload: JSONObject, originalAudio: Boolean = fal
     } else {
         require(notes.zipWithNext().all { (a, b) -> a.end <= b.start })
     }
-    return MelodyInput(durationMs, beats, downbeat, meter, notes, chords = null, originalAudio = originalAudio)
+    val piano = payload.optJSONArray("velocities")?.let { velocities ->
+        require(originalAudio && velocities.length() == notes.size)
+        val pedals = payload.getJSONArray("pedals")
+        PianoPerformance(List(notes.size) { velocities.getInt(it).also { v -> require(v in 0..127) } },
+            List(pedals.length()) {
+                val row = pedals.getJSONArray(it)
+                PianoPedal(row.getDouble(0), row.getDouble(1), row.getInt(2))
+            })
+    }
+    return MelodyInput(durationMs, beats, downbeat, meter, notes, chords = null, originalAudio = originalAudio, piano = piano)
 }

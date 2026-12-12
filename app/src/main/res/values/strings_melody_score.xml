@@ -97,4 +97,20 @@
     <string name="score_notation_triplets">Detect triplets</string>
     <string name="score_melody_version_summary">%1$s · %2$d/4 · %3$s</string>
     <string name="score_notation_adjusted">Custom notation settings</string>
+    <string name="piano_general">General music</string>
+    <string name="piano_solo">Solo piano</string>
+    <string name="piano_choose">Choose Basic Pitch for general music or Transkun V2 for solo piano. Your choice is saved for this song.</string>
+    <string name="piano_import_hint">Select transkun-2.0.1-16s.zip (about 51 MB) without unpacking it. Mono and stereo recordings are supported. Offline transcription may take several minutes.</string>
+    <string name="piano_import_failed">The model package is incomplete or invalid. Select the matching ZIP file and retry.</string>
+    <string name="piano_import">Import piano model</string>
+    <string name="piano_importing">Verifying Transkun V2…</string>
+    <string name="piano_inference">Transcribing piano keys and pedals…</string>
+    <string name="piano_draft">Transkun V2 · Check voices and pedals against the recording. Grid edits save a new version without transcribing again.</string>
+    <string name="piano_tempo">Quarter note tempo (30–300 BPM)</string>
+    <string name="piano_auto">Auto</string>
+    <string name="piano_pedals">Use pedals in playback and export</string>
+    <string name="piano_upper">Upper staff clef</string>
+    <string name="piano_lower">Lower staff clef</string>
+    <string name="piano_treble">Treble</string>
+    <string name="piano_bass">Bass</string>
 </resources>

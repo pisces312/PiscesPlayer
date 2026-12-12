@@ -13,8 +13,15 @@ internal data class MelodyNotation(
     val offsetMs: Int = 0,
     val quantization: MelodyQuantization = MelodyQuantization.SIXTEENTH,
     val detectTriplets: Boolean = true,
+    val bpm: Int? = null,
+    val pedal: Boolean = true,
+    val compound: Boolean = false,
+    val upper: MelodyClef? = null,
+    val lower: MelodyClef? = null,
 ) {
     init {
+        require(bpm == null || bpm in 30..300)
+        require(!compound || meter == 3)
         require(meter in 2..4 && downbeat in 0 until meter && offsetMs in -500..500)
     }
 
@@ -56,3 +63,17 @@ internal data class MelodyVersionData(
 }
 
 internal data class SongMelody(val source: StemSource, val versions: AnalysisVersions<MelodyVersionData>)
+
+internal fun MelodyNotation.encodePiano(): JSONObject = JSONObject()
+    .put("meter", meter).put("downbeat", downbeat).put("offsetMs", offsetMs)
+    .put("quantization", quantization.name).put("triplets", detectTriplets)
+    .put("bpm", bpm ?: 0).put("pedal", pedal).put("compound", compound)
+    .put("upper", upper?.name.orEmpty()).put("lower", lower?.name.orEmpty())
+
+internal fun decodePianoNotation(data: JSONObject) = MelodyNotation(
+    data.getInt("meter"), data.getInt("downbeat"), data.getInt("offsetMs"),
+    MelodyQuantization.valueOf(data.getString("quantization")), data.getBoolean("triplets"),
+    data.getInt("bpm").takeIf { it > 0 }, data.getBoolean("pedal"), data.getBoolean("compound"),
+    data.getString("upper").takeIf { it.isNotEmpty() }?.let(MelodyClef::valueOf),
+    data.getString("lower").takeIf { it.isNotEmpty() }?.let(MelodyClef::valueOf),
+)

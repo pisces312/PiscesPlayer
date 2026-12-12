@@ -22,6 +22,7 @@ internal data class MelodyInput(
     val notes: List<GameNote>,
     val chords: ChordTimeline?,
     val originalAudio: Boolean = false,
+    val piano: PianoPerformance? = null,
 )
 
 internal data class MelodyScore(
@@ -30,6 +31,9 @@ internal data class MelodyScore(
     val key: ChordKey?,
     val clef: MelodyClef,
     val originalAudio: Boolean = false,
+    val piano: Boolean = false,
+    val pedals: List<ScorePedal> = emptyList(),
+    val compound: Boolean = false,
 ) {
     fun auditions(): List<ScoreAudition> {
         val hasNotes = measures.any { measure ->
@@ -67,6 +71,8 @@ internal data class MelodyMeasure(
     val tempoChanges: List<MelodyTempo>,
     val bassEvents: List<MelodyEvent> = emptyList(),
     val beatOffsetTicks: Int = 0,
+    val upperClef: MelodyClef? = null,
+    val lowerClef: MelodyClef = MelodyClef.BASS,
 )
 
 internal data class MelodyEvent(
@@ -82,6 +88,9 @@ internal data class MelodyEvent(
     val triplet: Boolean,
     val beams: List<MelodyBeam> = emptyList(),
     val chord: List<MelodyChordTone> = emptyList(),
+    val voice: Int = 1,
+    val stemDown: Boolean? = null,
+    val velocity: Int = 80,
 )
 
 internal data class MelodyChordTone(
@@ -90,12 +99,13 @@ internal data class MelodyChordTone(
     val originalEndMs: Long,
     val tieStart: Boolean,
     val tieStop: Boolean,
+    val velocity: Int = 80,
 )
 
 internal data class MelodyHarmony(val tick: Int, val symbol: ChordSymbol)
 internal data class MelodyTempo(val tick: Int, val bpm: Double)
 
-private data class QuantizedNote(val from: Int, val to: Int, val source: GameNote)
+internal data class QuantizedNote(val from: Int, val to: Int, val source: GameNote, val velocity: Int = 80)
 private data class NoteValue(val ticks: Int, val type: String, val dots: Int = 0)
 
 private val straightValues = listOf(
@@ -201,7 +211,7 @@ internal fun buildMelodyScore(
     return MelodyScore(measures, beatsPerBar, chords?.key, clef, input.originalAudio)
 }
 
-private class BeatGrid(private val beats: List<Long>) {
+internal class BeatGrid(private val beats: List<Long>) {
     init {
         require(beats.size >= 2 && beats.zipWithNext().all { (a, b) -> b > a })
     }
@@ -230,7 +240,7 @@ private class BeatGrid(private val beats: List<Long>) {
     }
 }
 
-private fun findTripletBeats(
+internal fun findTripletBeats(
     notes: List<GameNote>,
     grid: BeatGrid,
     start: Int,
@@ -299,11 +309,11 @@ private fun quantizeOriginalPitches(
     }
 }.sortedWith(compareBy({ it.from }, { it.source.pitch }))
 
-private class PolyphonicStaff(private val notes: List<QuantizedNote>) {
+internal class PolyphonicStaff(private val notes: List<QuantizedNote>) {
     private val active = mutableListOf<QuantizedNote>()
     private var index = 0
 
-    fun appendBar(events: MutableList<MelodyEvent>, from: Int, to: Int, bar: Int, meter: Int) {
+    fun appendBar(events: MutableList<MelodyEvent>, from: Int, to: Int, bar: Int, meter: Int, triplets: Set<Int> = emptySet()) {
         var tick = from
         while (tick < to) {
             active.removeAll { it.to <= tick }
@@ -311,7 +321,7 @@ private class PolyphonicStaff(private val notes: List<QuantizedNote>) {
             val boundary = minOf(to, notes.getOrNull(index)?.from ?: to, active.minOfOrNull { it.to } ?: to)
             val sounding = active.sortedBy { it.source.pitch }
             val first = events.size
-            addEvents(events, tick, boundary, from, bar, meter, sounding.firstOrNull(), emptySet())
+            addEvents(events, tick, boundary, from, bar, meter, sounding.firstOrNull(), triplets)
             if (sounding.size > 1) {
                 for (i in first until events.size) {
                     val event = events[i]
@@ -320,7 +330,7 @@ private class PolyphonicStaff(private val notes: List<QuantizedNote>) {
                         MelodyChordTone(
                             note.source.pitch, (note.source.start * 1_000).roundToLong(),
                             (note.source.end * 1_000).roundToLong(), tieStart = startTick + event.ticks < note.to,
-                            tieStop = startTick > note.from,
+                            tieStop = startTick > note.from, velocity = note.velocity,
                         )
                     })
                 }
@@ -370,24 +380,24 @@ private fun addEvents(
             note?.source?.let { (it.start * 1_000).roundToLong() },
             note?.source?.let { (it.end * 1_000).roundToLong() },
             note != null && next < note.to, note != null && tick > note.from,
-            value.type, value.dots, triplet,
+            value.type, value.dots, triplet, velocity = note?.velocity ?: 80,
         )
         tick = next
     }
 }
 
-private fun addBeams(events: MutableList<MelodyEvent>, measureStart: Int) {
+internal fun addBeams(events: MutableList<MelodyEvent>, measureStart: Int, group: Int = BEAT) {
     fun levels(event: MelodyEvent): Int = if (event.pitch == null) 0 else when (event.type) {
         "eighth" -> 1
         "16th" -> 2
         else -> 0
     }
-    val beatOffset = measureStart.mod(BEAT)
+    val beatOffset = measureStart.mod(group)
     fun connected(left: Int, right: Int): Boolean {
         val a = events.getOrNull(left) ?: return false
         val b = events.getOrNull(right) ?: return false
         return levels(a) > 0 && levels(b) > 0 && a.triplet == b.triplet &&
-            (a.tick + beatOffset) / BEAT == (b.tick + beatOffset) / BEAT
+            (a.tick + beatOffset) / group == (b.tick + beatOffset) / group
     }
     fun beam(before: Boolean, after: Boolean): MelodyBeam = when {
         before && after -> MelodyBeam.CONTINUE

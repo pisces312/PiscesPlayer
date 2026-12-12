@@ -97,4 +97,20 @@
     <string name="score_notation_triplets">自动识别三连音</string>
     <string name="score_melody_version_summary">%1$s · %2$d/4 · %3$s</string>
     <string name="score_notation_adjusted">自定义记谱设置</string>
+    <string name="piano_general">普通音乐</string>
+    <string name="piano_solo">钢琴独奏</string>
+    <string name="piano_choose">请选择原声类型。普通音乐使用 Basic Pitch，钢琴独奏使用 Transkun V2。选择会按歌曲保存。</string>
+    <string name="piano_import_hint">请从手机选择 transkun-2.0.1-16s.zip（约 51 MB），无需解压。支持单声道和双声道录音。转谱全程离线，可能需要几分钟。</string>
+    <string name="piano_import_failed">模型包不完整或校验失败，请重新选择配套的 ZIP 文件。</string>
+    <string name="piano_import">导入钢琴模型包</string>
+    <string name="piano_importing">正在校验 Transkun V2 模型包…</string>
+    <string name="piano_inference">正在识别钢琴按键与踏板…</string>
+    <string name="piano_draft">Transkun V2 · 请对照原曲复核声部与踏板。调整拍格会另存版本，无需重新识别。</string>
+    <string name="piano_tempo">四分音符速度（30–300 BPM）</string>
+    <string name="piano_auto">自动</string>
+    <string name="piano_pedals">试听和导出使用踏板</string>
+    <string name="piano_upper">上谱表谱号</string>
+    <string name="piano_lower">下谱表谱号</string>
+    <string name="piano_treble">高音</string>
+    <string name="piano_bass">低音</string>
 </resources>
