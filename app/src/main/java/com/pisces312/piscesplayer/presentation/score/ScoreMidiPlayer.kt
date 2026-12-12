@@ -4,7 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.media3.common.AudioAttributes
@@ -18,6 +18,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.pisces312.piscesplayer.data.score.AccompanimentPattern
 import com.pisces312.piscesplayer.data.score.MelodyScore
 import com.pisces312.piscesplayer.data.score.ScoreAudition
+import com.pisces312.piscesplayer.data.score.ScoreMidi
+import com.pisces312.piscesplayer.data.score.measureIndexAt
 import com.pisces312.piscesplayer.data.score.writeScoreMidi
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -41,22 +43,25 @@ internal class ScoreMidiPlayer(
         private set
     var loading by mutableStateOf(false)
         private set
-    var measureIndex by mutableIntStateOf(0)
+    var positionMs by mutableLongStateOf(0L)
         private set
 
     private var player: ExoPlayer? = null
     private var file: File? = null
     private var task: Job? = null
-    private var measurePositions = emptyList<Long>()
+    private var clip: ScoreMidi? = null
+    private var notation: MelodyScore? = null
     private var startMeasure = 0
+    private var sourceStartMs = 0L
     private var pendingPlay = false
+    val wantsPlayback get() = player?.playWhenReady ?: pendingPlay
     private var pattern = AccompanimentPattern.BLOCK
     private var transpose = 0
 
     fun toggle(
         score: MelodyScore,
         next: ScoreAudition,
-        index: Int,
+        sourcePositionMs: Long,
         pattern: AccompanimentPattern,
         transpose: Int,
     ) {
@@ -72,31 +77,43 @@ internal class ScoreMidiPlayer(
             }
             return
         }
-        start(score, next, index, play = true)
+        prepare(score, next, sourcePositionMs, play = true, pattern, transpose)
     }
 
-    private fun start(score: MelodyScore, next: ScoreAudition, index: Int, play: Boolean) {
+    fun prepare(
+        score: MelodyScore,
+        next: ScoreAudition,
+        sourcePositionMs: Long,
+        play: Boolean,
+        pattern: AccompanimentPattern,
+        transpose: Int,
+    ) {
         stop()
+        this.pattern = pattern
+        this.transpose = transpose
+        notation = score
         if (play) pauseOriginal()
         pendingPlay = play
+        val index = score.measureIndexAt(sourcePositionMs)
+        val measure = score.measures[index]
+        val start = sourcePositionMs.coerceIn(measure.startMs, (measure.endMs - 1).coerceAtLeast(measure.startMs))
         startMeasure = index
+        sourceStartMs = start
         mode = next
         loading = true
-        measureIndex = index
-        val pattern = this.pattern
-        val transpose = this.transpose
+        positionMs = start
         task = scope.launch {
             var pendingFile: File? = null
             try {
                 val scoreMidi = withContext(Dispatchers.IO) {
-                    writeScoreMidi(score, next, index, pattern, transpose).also { midi ->
+                    writeScoreMidi(score, next, index, pattern, transpose, start).also { midi ->
                         pendingFile = File.createTempFile("score-audition-", ".mid", context.cacheDir)
                         requireNotNull(pendingFile).writeBytes(midi.bytes)
                     }
                 }
                 file = pendingFile
                 pendingFile = null
-                measurePositions = scoreMidi.measurePositionsMs
+                clip = scoreMidi
                 val renderers = DefaultRenderersFactory(context)
                     .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
                 val engine = ExoPlayer.Builder(context, renderers).build()
@@ -114,6 +131,7 @@ internal class ScoreMidiPlayer(
                     override fun onPlaybackStateChanged(playbackState: Int) {
                         if (playbackState == Player.STATE_READY) loading = false
                         if (playbackState == Player.STATE_ENDED) {
+                            positionMs = score.measures.last().endMs
                             loading = false
                             engine.pause()
                         }
@@ -140,22 +158,22 @@ internal class ScoreMidiPlayer(
     }
 
     fun updateArrangement(score: MelodyScore, pattern: AccompanimentPattern, transpose: Int) {
-        val rebuild = this.transpose != transpose || mode?.usesHarmony == true
-        this.pattern = pattern
-        this.transpose = transpose
-        if (rebuild) seek(score, measureIndex)
-    }
-
-    fun seek(score: MelodyScore, index: Int) {
         val audition = mode ?: return
-        start(score, audition, index, play = player?.playWhenReady ?: pendingPlay)
+        val rebuild = this.transpose != transpose || (this.pattern != pattern && audition.usesHarmony)
+        if (rebuild) prepare(score, audition, currentPosition(), wantsPlayback, pattern, transpose)
     }
 
     fun refreshPosition() {
-        val engine = player ?: return
-        if (engine.playbackState != Player.STATE_READY) return
-        val index = measurePositions.binarySearch(engine.currentPosition)
-        measureIndex = startMeasure + if (index >= 0) index else (-index - 2).coerceAtLeast(0)
+        positionMs = currentPosition()
+    }
+
+    fun currentPosition(): Long {
+        val player = player ?: return positionMs
+        val clip = clip ?: return positionMs
+        val score = notation ?: return positionMs
+        return if (player.playbackState == Player.STATE_READY) {
+            clip.sourcePositionMs(score, startMeasure, sourceStartMs, player.currentPosition)
+        } else positionMs
     }
 
     fun stop() {
@@ -165,7 +183,8 @@ internal class ScoreMidiPlayer(
         player = null
         file?.delete()
         file = null
-        measurePositions = emptyList()
+        clip = null
+        notation = null
         pendingPlay = false
         mode = null
         loading = false

@@ -41,6 +41,7 @@ internal fun <T> AnalysisVersionsDialog(
     details: @Composable (T) -> String,
     onDismiss: () -> Unit,
     onChange: ((AnalysisVersions<T>) -> AnalysisVersions<T>) -> Unit,
+    inSheet: Boolean = false,
 ) {
     var renaming by rememberSaveable { mutableStateOf<String?>(null) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
@@ -68,10 +69,8 @@ internal fun <T> AnalysisVersionsDialog(
             },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.stem_cancel)) } },
         )
-        else -> AlertDialog(
-            onDismissRequest = onDismiss,
-            title = { Text(stringResource(R.string.score_versions)) },
-            text = {
+        else -> {
+            val list: @Composable () -> Unit = {
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth().heightIn(max = 400.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -101,9 +100,14 @@ internal fun <T> AnalysisVersionsDialog(
                         }
                     }
                 }
-            },
-            confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.score_version_close)) } },
-        )
+            }
+            if (inSheet) list() else AlertDialog(
+                onDismissRequest = onDismiss,
+                title = { Text(stringResource(R.string.score_versions)) },
+                text = list,
+                confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.score_version_close)) } },
+            )
+        }
     }
 }
 

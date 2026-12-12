@@ -16,8 +16,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -61,12 +61,14 @@ import kotlin.math.abs
 @Composable
 internal fun MelodyScorePreview(
     score: MelodyScore,
+    listState: LazyListState,
     playingSong: Boolean,
+    followPlayback: Boolean,
+    modifier: Modifier = Modifier,
     jumpLabel: Int = R.string.melody_score_play_measure,
     positionMs: () -> Long,
     onJump: (Long) -> Unit,
 ) {
-    val listState = rememberLazyListState()
     val latestPosition by rememberUpdatedState(positionMs)
     val currentMeasure by remember(score, playingSong) {
         derivedStateOf {
@@ -78,14 +80,15 @@ internal fun MelodyScorePreview(
             }
         }
     }
-    LaunchedEffect(currentMeasure) {
-        if (currentMeasure >= 0 && !listState.isScrollInProgress &&
+    LaunchedEffect(currentMeasure, followPlayback) {
+        if (followPlayback && currentMeasure >= 0 && !listState.isScrollInProgress &&
             listState.layoutInfo.visibleItemsInfo.none { it.index == currentMeasure }
         ) {
             listState.scrollToItem(currentMeasure)
         }
     }
     LazyColumn(
+        modifier = modifier,
         state = listState,
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),

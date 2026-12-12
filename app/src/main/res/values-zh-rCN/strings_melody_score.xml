@@ -65,9 +65,6 @@
     <string name="score_midi_loading">正在准备 MIDI…</string>
     <string name="score_midi_failed">无法播放谱面 MIDI</string>
     <string name="score_midi_play_bar">将 MIDI 定位到这小节</string>
-    <string name="score_original_playback">播放或暂停原曲</string>
-    <string name="score_midi_play">播放%1$s MIDI</string>
-    <string name="score_midi_pause">暂停%1$s MIDI</string>
     <string name="score_original_track">原曲</string>
     <string name="score_pattern_block">柱式和弦</string>
     <string name="score_pattern_bass_chord">低音＋和弦</string>
@@ -97,4 +94,11 @@
     <string name="score_notation_triplets">自动识别三连音</string>
     <string name="score_melody_version_summary">%1$s · %2$d/4 · %3$s</string>
     <string name="score_notation_adjusted">自定义记谱设置</string>
+    <string name="score_settings_title">谱面设置</string>
+    <string name="score_settings_audition">MIDI 试听</string>
+    <string name="score_settings_notation">制谱设置</string>
+    <string name="score_more_actions">更多谱面操作</string>
+    <string name="score_transport_midi_source">MIDI · %1$s</string>
+    <string name="score_transport_play">播放</string>
+    <string name="score_transport_pause">暂停</string>
 </resources>

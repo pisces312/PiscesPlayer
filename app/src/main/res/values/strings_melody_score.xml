@@ -65,9 +65,6 @@
     <string name="score_midi_loading">Preparing MIDI…</string>
     <string name="score_midi_failed">Could not play the score MIDI</string>
     <string name="score_midi_play_bar">Seek MIDI to this bar</string>
-    <string name="score_original_playback">Play or pause original track</string>
-    <string name="score_midi_play">Play %1$s MIDI</string>
-    <string name="score_midi_pause">Pause %1$s MIDI</string>
     <string name="score_original_track">Original</string>
     <string name="score_pattern_block">Block chords</string>
     <string name="score_pattern_bass_chord">Bass + chord</string>
@@ -97,4 +94,11 @@
     <string name="score_notation_triplets">Detect triplets</string>
     <string name="score_melody_version_summary">%1$s · %2$d/4 · %3$s</string>
     <string name="score_notation_adjusted">Custom notation settings</string>
+    <string name="score_settings_title">Score settings</string>
+    <string name="score_settings_audition">MIDI playback</string>
+    <string name="score_settings_notation">Notation</string>
+    <string name="score_more_actions">More score actions</string>
+    <string name="score_transport_midi_source">MIDI · %1$s</string>
+    <string name="score_transport_play">Play</string>
+    <string name="score_transport_pause">Pause</string>
 </resources>
