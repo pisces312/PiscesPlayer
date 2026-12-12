@@ -4,6 +4,7 @@ import com.pisces312.piscesplayer.data.chords.ChordSymbol
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 internal enum class ScoreAudition {
     MELODY, ACCOMPANIMENT, ENSEMBLE, ORIGINAL;
@@ -13,7 +14,27 @@ internal enum class ScoreAudition {
 
 internal enum class AccompanimentPattern { BLOCK, BASS_CHORD, ARPEGGIO }
 
-internal data class ScoreMidi(val bytes: ByteArray, val measurePositionsMs: List<Long>)
+internal data class ScoreMidi(
+    val bytes: ByteArray,
+    val measurePositionsMs: List<Long>,
+    val durationMs: Long,
+) {
+    fun sourcePositionMs(score: MelodyScore, startMeasure: Int, sourceStartMs: Long, positionMs: Long): Long {
+        if (positionMs <= 0L) return sourceStartMs
+        val index = measurePositionsMs.binarySearch(positionMs).let { if (it >= 0) it else (-it - 2).coerceAtLeast(0) }
+        val measure = score.measures[startMeasure + index]
+        val sourceStart = if (index == 0) sourceStartMs else measure.startMs
+        val midiStart = measurePositionsMs[index]
+        val midiEnd = measurePositionsMs.getOrNull(index + 1) ?: durationMs
+        val fraction = (positionMs - midiStart).toDouble() / (midiEnd - midiStart).coerceAtLeast(1L)
+        return (sourceStart + fraction.coerceIn(0.0, 1.0) * (measure.endMs - sourceStart)).roundToLong()
+    }
+}
+
+internal fun MelodyScore.measureIndexAt(positionMs: Long): Int =
+    measures.binarySearchBy(positionMs, selector = MelodyMeasure::startMs).let {
+        if (it >= 0) it else (-it - 2).coerceAtLeast(0)
+    }
 
 private const val MIDI_PPQ = 480
 private const val MIDI_SCALE = MIDI_PPQ / MELODY_TICKS_PER_BEAT
@@ -24,30 +45,34 @@ internal fun writeScoreMidi(
     startMeasure: Int = 0,
     pattern: AccompanimentPattern = AccompanimentPattern.BLOCK,
     transpose: Int = 0,
+    startPositionMs: Long = score.measures[startMeasure].startMs,
 ): ScoreMidi {
     require(startMeasure in score.measures.indices)
-    val firstTick = score.measures.take(startMeasure).sumOf(MelodyMeasure::ticks) * MIDI_SCALE
+    val startBar = score.measures[startMeasure]
+    val startOffset = startBar.midiOffsetAt(startPositionMs)
+    val firstTick = score.measures.take(startMeasure).sumOf(MelodyMeasure::ticks) * MIDI_SCALE + startOffset
     require(audition in score.auditions())
     require(transpose in -12..12)
     val measurePositions = mutableListOf<Long>()
     val tempos = mutableListOf<MidiMessage>()
     var measureStart = 0
     var elapsed = 0L
-    for (measure in score.measures.drop(startMeasure)) {
-        measurePositions.add((elapsed + MIDI_PPQ * 500) / (MIDI_PPQ * 1_000))
-        val changes = listOf(MelodyTempo(0, measure.tempo)) + measure.tempoChanges
-        changes.forEachIndexed { index, change ->
-            val micros = (60_000_000.0 / change.bpm).roundToInt().coerceIn(1, 0xFFFFFF)
-            val tick = (measureStart + change.tick) * MIDI_SCALE
+    for ((index, measure) in score.measures.drop(startMeasure).withIndex()) {
+        measurePositions.add(elapsed.toMidiMilliseconds())
+        val offset = if (index == 0) startOffset else 0
+        for (span in measure.tempoSpans()) {
+            if (span.end <= offset) continue
+            val from = maxOf(span.start, offset)
+            val tick = measureStart + from - offset
+            val micros = span.micros
             tempos.add(MidiMessage(tick, byteArrayOf(
                 0xFF.toByte(), 0x51, 3, (micros shr 16).toByte(), (micros shr 8).toByte(), micros.toByte(),
             )))
-            val next = changes.getOrNull(index + 1)?.tick ?: measure.ticks
-            elapsed += (next - change.tick).toLong() * MIDI_SCALE * micros
+            elapsed += (span.end - from).toLong() * micros
         }
-        measureStart += measure.ticks
+        measureStart += measure.ticks * MIDI_SCALE - offset
     }
-    val end = measureStart * MIDI_SCALE
+    val end = measureStart
     val tracks = buildList {
         add(tempos)
         if (audition != ScoreAudition.ACCOMPANIMENT) {
@@ -73,8 +98,35 @@ internal fun writeScoreMidi(
         output.writeShort(MIDI_PPQ)
         tracks.forEach { output.track(it, end) }
     }
-    return ScoreMidi(bytes.toByteArray(), measurePositions)
+    return ScoreMidi(bytes.toByteArray(), measurePositions, elapsed.toMidiMilliseconds())
 }
+
+private data class TempoSpan(val start: Int, val end: Int, val micros: Int) {
+    val durationScaled get() = (end - start).toLong() * micros
+}
+
+private fun MelodyMeasure.tempoSpans(): List<TempoSpan> {
+    val changes = listOf(MelodyTempo(0, tempo)) + tempoChanges
+    return changes.mapIndexed { index, change ->
+        val end = changes.getOrNull(index + 1)?.tick ?: ticks
+        TempoSpan(change.tick * MIDI_SCALE, end * MIDI_SCALE,
+            (60_000_000.0 / change.bpm).roundToInt().coerceIn(1, 0xFFFFFF))
+    }
+}
+
+private fun MelodyMeasure.midiOffsetAt(positionMs: Long): Int {
+    if (positionMs <= startMs) return 0
+    val spans = tempoSpans()
+    val fraction = (positionMs - startMs).toDouble() / (endMs - startMs).coerceAtLeast(1L)
+    var elapsed = (fraction.coerceAtMost(1.0) * spans.sumOf(TempoSpan::durationScaled)).roundToLong()
+    for (span in spans) {
+        if (elapsed < span.durationScaled) return span.start + (elapsed / span.micros).toInt()
+        elapsed -= span.durationScaled
+    }
+    return ticks * MIDI_SCALE - 1
+}
+
+private fun Long.toMidiMilliseconds(): Long = (this + MIDI_PPQ * 500) / (MIDI_PPQ * 1_000)
 
 private data class MidiTone(val attack: Int, val release: Int, val pitch: Int, val velocity: Int)
 

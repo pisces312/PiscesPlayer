@@ -91,6 +91,29 @@ class ExtractedScoreTest {
         ), tones)
     }
 
+    @Test fun changingMidiSettingsResumesInsideTheBarAtTheLocalTempo() {
+        val score = buildMelodyScore(melody.copy(notes = melody.notes + GameNote(1.25, 1.9, 67)))
+        val time = 1_475L
+        val index = score.measureIndexAt(time)
+        val clip = writeScoreMidi(score, ScoreAudition.ENSEMBLE, index, transpose = 2, startPositionMs = time)
+        assertEquals(listOf(0L, 625L), clip.measurePositionsMs)
+        assertEquals(listOf(0L to 69), messages(clip, 1, ShortMessage.NOTE_ON))
+        assertEquals(listOf(480L to 69), messages(clip, 1, ShortMessage.NOTE_OFF))
+        assertEquals(listOf(45, 57, 61, 64), messages(clip, 2, ShortMessage.NOTE_ON).map { it.second })
+        assertEquals(1_475L, clip.sourcePositionMs(score, index, time, 0L))
+        assertEquals(1_600L, clip.sourcePositionMs(score, index, time, 125L))
+        assertEquals(2_100L, clip.sourcePositionMs(score, index, time, 625L))
+    }
+
+    @Test fun aClippedPickupKeepsSongTimeWhenTheNextBarStarts() {
+        val score = buildMelodyScore(melody)
+        val clip = writeScoreMidi(score, ScoreAudition.MELODY, startPositionMs = 125L)
+        assertEquals(listOf(0L, 125L, 1_975L), clip.measurePositionsMs)
+        assertEquals(200L, clip.sourcePositionMs(score, 0, 125L, 75L))
+        assertEquals(250L, clip.sourcePositionMs(score, 0, 125L, 125L))
+        assertEquals(3_200L, clip.sourcePositionMs(score, 0, 125L, clip.durationMs))
+    }
+
     private fun messages(midi: ScoreMidi, track: Int, command: Int): List<Pair<Long, Int>> {
         val events = MidiSystem.getSequence(ByteArrayInputStream(midi.bytes)).tracks[track]
         return (0 until events.size()).mapNotNull {
