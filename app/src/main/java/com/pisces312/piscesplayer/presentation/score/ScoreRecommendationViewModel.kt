@@ -12,6 +12,7 @@ import com.pisces312.piscesplayer.data.score.resampleSoloClip
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -20,24 +21,46 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 
-internal data class ScoreRecommendation(val piano: Boolean, val remembered: Boolean = false)
+internal const val MIN_SCORE_DETECTION_MS = 12_000L
+
+internal sealed interface ScoreRecommendation {
+    data class LastUsed(val piano: Boolean) : ScoreRecommendation
+    data object Checking : ScoreRecommendation
+    data class Detected(val outcome: ScoreDetection, val elapsedMs: Long) : ScoreRecommendation
+}
+
+internal enum class ScoreDetection(val piano: Boolean? = null) {
+    PIANO(true), FULL_RECORDING(false), INCONCLUSIVE, TIMED_OUT, UNAVAILABLE,
+}
 
 @HiltViewModel
 internal class ScoreRecommendationViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val original: OriginalAudioScoreRepository,
 ) : ViewModel() {
-    suspend fun recommend(song: Song): ScoreRecommendation? = try {
-        original.pianoMode(song, null)?.let { ScoreRecommendation(it, remembered = true) }
-            ?: if (song.duration >= 12_000) classify(song) else null
+    suspend fun lastUsed(song: Song): ScoreRecommendation.LastUsed? = try {
+        original.pianoMode(song, null)?.let { ScoreRecommendation.LastUsed(it) }
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (failure: Exception) {
-        Timber.d(failure, "Score recommendation unavailable")
+        Timber.d(failure, "Last used score mode unavailable")
         null
     }
 
-    private suspend fun classify(song: Song): ScoreRecommendation? = withTimeoutOrNull(3_000) {
+    suspend fun detect(song: Song): ScoreRecommendation.Detected {
+        val started = TimeSource.Monotonic.markNow()
+        val outcome = try {
+            withTimeoutOrNull(3_000) { classify(song) } ?: ScoreDetection.TIMED_OUT
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            Timber.d(failure, "Score recommendation unavailable")
+            ScoreDetection.UNAVAILABLE
+        }
+        return ScoreRecommendation.Detected(outcome, started.elapsedNow().inWholeMilliseconds)
+    }
+
+    private suspend fun classify(song: Song): ScoreDetection =
         withContext(Dispatchers.IO) {
             val job = currentCoroutineContext()
             val check = { job.ensureActive() }
@@ -48,7 +71,10 @@ internal class ScoreRecommendationViewModel @Inject constructor(
                 resampleSoloClip(audio.toMonoFloat(check), audio.sampleRate)
             }
             val model = context.assets.open("models/giantmidi-piano-solo.onnx").use { it.readBytes() }
-            detectPianoSolo(model, clips, check)?.let { ScoreRecommendation(it) }
+            when (detectPianoSolo(model, clips, check)) {
+                true -> ScoreDetection.PIANO
+                false -> ScoreDetection.FULL_RECORDING
+                null -> ScoreDetection.INCONCLUSIVE
+            }
         }
-    }
 }

@@ -127,6 +127,12 @@
     <string name="score_choice_title">Sheet music</string>
     <string name="score_choice_recommended">Suggested for this recording</string>
     <string name="score_choice_last_used">Last used</string>
+    <string name="score_choice_redetect">Detect again</string>
+    <string name="score_choice_checking">Checking the recording…</string>
+    <string name="score_choice_detection_elapsed">Detection took %1$d ms</string>
+    <string name="score_choice_detection_inconclusive">No clear recommendation · %1$d ms</string>
+    <string name="score_choice_detection_timeout">Detection timed out · %1$d ms</string>
+    <string name="score_choice_detection_unavailable">Could not check this recording · %1$d ms</string>
     <string name="score_choice_melody">Lead melody</string>
     <string name="score_choice_melody_summary">Spleeter isolates the vocals. GAME transcribes the melody, with optional chords and MIDI backing.</string>
     <string name="score_choice_original">Full recording</string>

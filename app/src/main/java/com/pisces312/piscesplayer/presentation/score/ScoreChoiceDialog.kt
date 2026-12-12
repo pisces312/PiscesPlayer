@@ -1,7 +1,9 @@
 package com.pisces312.piscesplayer.presentation.score
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -19,14 +21,18 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pisces312.piscesplayer.R
@@ -46,13 +52,44 @@ internal fun ScoreChoiceDialog(
         .collectAsStateWithLifecycle(initialValue = null)
     val song = (observedSong ?: playback.currentSong?.takeIf { it.id == songId })
         ?.takeIf(playerViewModel.stemSeparation::supports)
-    val recommendation by produceState<ScoreRecommendation?>(null, song?.contentUriString, song?.dateModified) {
-        value = song?.let { recommendationViewModel.recommend(it) }
+    val canDetect = song != null && song.duration >= MIN_SCORE_DETECTION_MS
+    var detectionRequest by remember(song?.id, song?.contentUriString, song?.dateModified) { mutableIntStateOf(0) }
+    val recommendation by produceState<ScoreRecommendation?>(
+        null, song?.id, song?.contentUriString, song?.dateModified, canDetect, detectionRequest,
+    ) {
+        value = null
+        if (song == null) return@produceState
+        val lastUsed = if (detectionRequest == 0) recommendationViewModel.lastUsed(song) else null
+        if (lastUsed != null) {
+            value = lastUsed
+        } else if (canDetect) {
+            value = ScoreRecommendation.Checking
+            value = recommendationViewModel.detect(song)
+        }
     }
-    val badge = when (recommendation?.remembered) {
-        true -> R.string.score_choice_last_used
-        false -> R.string.score_choice_recommended
-        null -> null
+    val current = recommendation
+    val piano = when (current) {
+        is ScoreRecommendation.LastUsed -> current.piano
+        is ScoreRecommendation.Detected -> current.outcome.piano
+        else -> null
+    }
+    val badge = if (current is ScoreRecommendation.LastUsed) {
+        R.string.score_choice_last_used
+    } else {
+        R.string.score_choice_recommended
+    }
+    val detectionStatus = when (current) {
+        ScoreRecommendation.Checking -> stringResource(R.string.score_choice_checking)
+        is ScoreRecommendation.Detected -> {
+            val label = when (current.outcome) {
+                ScoreDetection.PIANO, ScoreDetection.FULL_RECORDING -> R.string.score_choice_detection_elapsed
+                ScoreDetection.INCONCLUSIVE -> R.string.score_choice_detection_inconclusive
+                ScoreDetection.TIMED_OUT -> R.string.score_choice_detection_timeout
+                ScoreDetection.UNAVAILABLE -> R.string.score_choice_detection_unavailable
+            }
+            stringResource(label, current.elapsedMs)
+        }
+        else -> null
     }
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -69,12 +106,30 @@ internal fun ScoreChoiceDialog(
                 ScoreChoiceItem(R.string.score_choice_melody, R.string.score_choice_melody_summary,
                     Icons.Rounded.LibraryMusic, onClick = onMelody)
                 ScoreChoiceItem(R.string.score_choice_original, R.string.score_choice_original_summary,
-                    Icons.Rounded.GraphicEq, badge.takeIf { recommendation?.piano == false }) { onOriginal(false) }
+                    Icons.Rounded.GraphicEq, badge.takeIf { piano == false }) { onOriginal(false) }
                 ScoreChoiceItem(R.string.piano_solo, R.string.score_choice_piano_summary,
-                    Icons.Rounded.Piano, badge.takeIf { recommendation?.piano == true }) { onOriginal(true) }
+                    Icons.Rounded.Piano, badge.takeIf { piano == true }) { onOriginal(true) }
             }
-            TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End).padding(end = 16.dp)) {
-                Text(stringResource(R.string.stem_cancel))
+            if (detectionStatus != null) {
+                Text(
+                    detectionStatus,
+                    Modifier.padding(horizontal = 24.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = if (canDetect) Arrangement.SpaceBetween else Arrangement.End,
+            ) {
+                if (canDetect) {
+                    TextButton(onClick = { detectionRequest++ }, enabled = current != null && current != ScoreRecommendation.Checking) {
+                        Text(stringResource(R.string.score_choice_redetect))
+                    }
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.stem_cancel))
+                }
             }
         }
     }
