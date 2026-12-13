@@ -5,7 +5,7 @@
 package com.pisces312.piscesplayer.presentation.rhythm
 
 import androidx.compose.ui.graphics.Color
-import com.pisces312.piscesplayer.data.rhythm.RhythmTimingPoint
+import io.github.pisces312.rhythm.RhythmTimingPoint
 
 /*
  * Pure, JVM-testable logic behind the neon playfield: grade mapping, beat-grid math, combo

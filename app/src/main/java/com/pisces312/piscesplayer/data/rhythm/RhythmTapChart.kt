@@ -5,6 +5,8 @@
  */
 package com.pisces312.piscesplayer.data.rhythm
 
+import io.github.pisces312.rhythm.RhythmChart
+import io.github.pisces312.rhythm.RhythmNote
 import kotlin.math.roundToInt
 
 /**

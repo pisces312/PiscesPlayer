@@ -5,8 +5,12 @@
  */
 package com.pisces312.piscesplayer.presentation.rhythm
 
-import com.pisces312.piscesplayer.data.rhythm.RhythmChart
 import com.pisces312.piscesplayer.data.rhythm.RhythmSongClock
+import io.github.pisces312.rhythm.RhythmChart
+import io.github.pisces312.rhythm.RhythmJudgementConfig
+import io.github.pisces312.rhythm.RhythmJudgementEngine
+import io.github.pisces312.rhythm.RhythmJudgementEvent
+import io.github.pisces312.rhythm.RhythmSessionResult
 
 /**
  * One gameplay run: one chart + injected clock + judgement engine.

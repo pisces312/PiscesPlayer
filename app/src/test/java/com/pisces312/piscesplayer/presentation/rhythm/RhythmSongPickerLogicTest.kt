@@ -1,7 +1,7 @@
 package com.pisces312.piscesplayer.presentation.rhythm
 
 import com.pisces312.piscesplayer.data.classical.NameSet
-import com.pisces312.piscesplayer.data.rhythm.RhythmChart
+import io.github.pisces312.rhythm.RhythmChart
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

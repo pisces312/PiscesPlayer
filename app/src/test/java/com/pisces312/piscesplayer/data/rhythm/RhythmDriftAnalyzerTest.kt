@@ -1,5 +1,6 @@
 package com.pisces312.piscesplayer.data.rhythm
 
+import io.github.pisces312.rhythm.RhythmNote
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test

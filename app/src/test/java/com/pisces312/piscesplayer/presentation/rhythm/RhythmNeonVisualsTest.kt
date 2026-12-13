@@ -4,7 +4,7 @@
  */
 package com.pisces312.piscesplayer.presentation.rhythm
 
-import com.pisces312.piscesplayer.data.rhythm.RhythmTimingPoint
+import io.github.pisces312.rhythm.RhythmTimingPoint
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue

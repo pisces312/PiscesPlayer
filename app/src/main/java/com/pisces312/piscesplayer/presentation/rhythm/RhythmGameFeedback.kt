@@ -19,6 +19,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pisces312.piscesplayer.R
+import io.github.pisces312.rhythm.RhythmJudgement
+import io.github.pisces312.rhythm.RhythmJudgementEvent
 import kotlin.math.roundToInt
 
 /** How long a PERFECT/GREAT/GOOD/MISS word stays on screen, and how long the ring expands. */

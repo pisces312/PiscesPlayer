@@ -12,7 +12,6 @@ import com.pisces312.piscesplayer.data.database.toSong
 import com.pisces312.piscesplayer.data.karaoke.KaraokeDraftStore
 import com.pisces312.piscesplayer.data.karaoke.karaokeWavFrames
 import com.pisces312.piscesplayer.data.karaoke.legacyDraftName
-import com.pisces312.piscesplayer.data.rhythm.RhythmChart
 import com.pisces312.piscesplayer.data.rhythm.RhythmChartSettings
 import com.pisces312.piscesplayer.data.rhythm.RhythmRepository
 import com.pisces312.piscesplayer.data.rhythm.RhythmTapTake
@@ -24,6 +23,7 @@ import com.pisces312.piscesplayer.data.stems.StemSource
 import com.pisces312.piscesplayer.data.stems.StemStore
 import com.pisces312.piscesplayer.data.stems.retainStemFiles
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.pisces312.rhythm.RhythmChart
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files

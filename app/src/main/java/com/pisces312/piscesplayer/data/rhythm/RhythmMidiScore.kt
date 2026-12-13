@@ -5,6 +5,8 @@
  */
 package com.pisces312.piscesplayer.data.rhythm
 
+import io.github.pisces312.rhythm.RhythmTimingPoint
+
 /**
  * One note of a MIDI part. [startMs] is absolute song time in milliseconds, converted
  * through the file's tempo map — for MIDI this is exact, unlike DSP-detected onsets.

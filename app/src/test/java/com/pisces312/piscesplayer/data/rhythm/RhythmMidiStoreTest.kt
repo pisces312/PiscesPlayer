@@ -4,6 +4,9 @@
  */
 package com.pisces312.piscesplayer.data.rhythm
 
+import io.github.pisces312.rhythm.RhythmChart
+import io.github.pisces312.rhythm.RhythmNote
+import io.github.pisces312.rhythm.RhythmTimingPoint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Rule

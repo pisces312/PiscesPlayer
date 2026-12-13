@@ -1,8 +1,8 @@
 package com.pisces312.piscesplayer.presentation.gameshare
 
 import com.pisces312.piscesplayer.R
-import com.pisces312.piscesplayer.presentation.rhythm.RhythmJudgement
-import com.pisces312.piscesplayer.presentation.rhythm.RhythmSessionResult
+import io.github.pisces312.rhythm.RhythmJudgement
+import io.github.pisces312.rhythm.RhythmSessionResult
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

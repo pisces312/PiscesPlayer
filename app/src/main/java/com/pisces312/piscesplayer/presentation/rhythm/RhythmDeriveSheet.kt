@@ -49,19 +49,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.pisces312.piscesplayer.R
-import com.pisces312.piscesplayer.data.rhythm.BeatDrumGate
-import com.pisces312.piscesplayer.data.rhythm.DspDifficultySpec
-import com.pisces312.piscesplayer.data.rhythm.LaneStrategy
-import com.pisces312.piscesplayer.data.rhythm.OnsetSelection
-import com.pisces312.piscesplayer.data.rhythm.RhythmChart
-import com.pisces312.piscesplayer.data.rhythm.RhythmChartDeriver
-import com.pisces312.piscesplayer.data.rhythm.RhythmCustomDifficulty
-import com.pisces312.piscesplayer.data.rhythm.RhythmDeriveMode
-import com.pisces312.piscesplayer.data.rhythm.RhythmDerivePreset
-import com.pisces312.piscesplayer.data.rhythm.RhythmDeriveSettings
-import com.pisces312.piscesplayer.data.rhythm.RhythmTimingVariantKey
-import com.pisces312.piscesplayer.data.rhythm.spec
 import com.pisces312.piscesplayer.presentation.components.rememberModalSheetState
+import io.github.pisces312.rhythm.BeatDrumGate
+import io.github.pisces312.rhythm.DspDifficultySpec
+import io.github.pisces312.rhythm.LaneStrategy
+import io.github.pisces312.rhythm.OnsetSelection
+import io.github.pisces312.rhythm.RhythmChart
+import io.github.pisces312.rhythm.RhythmChartDeriver
+import io.github.pisces312.rhythm.RhythmCustomDifficulty
+import io.github.pisces312.rhythm.RhythmDeriveMode
+import io.github.pisces312.rhythm.RhythmDerivePreset
+import io.github.pisces312.rhythm.RhythmDeriveSettings
+import io.github.pisces312.rhythm.RhythmTimingVariantKey
+import io.github.pisces312.rhythm.spec
 import java.util.Locale
 
 private val LOUDNESS_CHOICES = listOf<Pair<Int?, Int>>(

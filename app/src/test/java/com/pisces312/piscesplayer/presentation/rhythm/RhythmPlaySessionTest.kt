@@ -1,9 +1,10 @@
 package com.pisces312.piscesplayer.presentation.rhythm
 
-import com.pisces312.piscesplayer.data.rhythm.RhythmChart
 import com.pisces312.piscesplayer.data.rhythm.RhythmManualSongClock
-import com.pisces312.piscesplayer.data.rhythm.RhythmNote
 import com.pisces312.piscesplayer.data.rhythm.RhythmSongClock
+import io.github.pisces312.rhythm.RhythmChart
+import io.github.pisces312.rhythm.RhythmJudgement
+import io.github.pisces312.rhythm.RhythmNote
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

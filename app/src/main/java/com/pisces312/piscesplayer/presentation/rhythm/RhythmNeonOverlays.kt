@@ -48,6 +48,8 @@ import androidx.compose.ui.unit.sp
 import com.pisces312.piscesplayer.R
 import com.pisces312.piscesplayer.data.rhythm.RhythmDriftKind
 import com.pisces312.piscesplayer.data.rhythm.RhythmDriftReport
+import io.github.pisces312.rhythm.RhythmJudgement
+import io.github.pisces312.rhythm.RhythmSessionResult
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.isActive

@@ -3,8 +3,8 @@ package com.pisces312.piscesplayer.presentation.rhythm
 import com.pisces312.piscesplayer.data.classical.NameSet
 import com.pisces312.piscesplayer.data.model.Song
 import com.pisces312.piscesplayer.data.model.SortOption
-import com.pisces312.piscesplayer.data.rhythm.DspDifficultySpec
-import com.pisces312.piscesplayer.data.rhythm.RhythmChart
+import io.github.pisces312.rhythm.DspDifficultySpec
+import io.github.pisces312.rhythm.RhythmChart
 import java.text.Collator
 import java.util.Locale
 

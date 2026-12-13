@@ -1,5 +1,9 @@
 package com.pisces312.piscesplayer.data.rhythm
 
+import io.github.pisces312.rhythm.DspDifficulty
+import io.github.pisces312.rhythm.LaneStrategy
+import io.github.pisces312.rhythm.RhythmChart
+import io.github.pisces312.rhythm.RhythmChartDeriver
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -325,6 +329,53 @@ class RhythmChartGeneratorTest {
         assertEquals(1f, progress.last(), 0f)
         for (index in 1 until progress.size) {
             assertTrue("progress went backwards at $index", progress[index] >= progress[index - 1])
+        }
+    }
+
+    @Test
+    fun derivingFromTheMasterMatchesTheDirectRender() {
+        // The real equivalence claim: thinning the master must reproduce what the generator
+        // produces when it snaps the same onsets directly. Only rounding to whole milliseconds
+        // separates the two paths, hence the 1 ms tolerance.
+        val audio = RhythmTestAudio.drumLoop(20.0, 44100)
+        val analysis = RhythmChartGenerator.analyze(
+            pcmMono = audio,
+            sampleRate = 44100,
+            durationMs = 20_000,
+            params = RhythmAnalysisParams(),
+        )
+        val master = RhythmChartGenerator.renderMaster(analysis, LaneStrategy.BAND_ORDER)
+
+        for (maxChord in 1..RhythmChartDeriver.MAX_CHORD_NOTES) {
+            for (difficulty in DspDifficulty.entries) {
+                val direct = RhythmChartGenerator.render(
+                    analysis,
+                    difficulty,
+                    LaneStrategy.BAND_ORDER,
+                    maxChord,
+                )
+                val derived = RhythmChartDeriver.derive(
+                    master,
+                    difficulty,
+                    LaneStrategy.BAND_ORDER,
+                    maxChord,
+                )
+
+                assertEquals(
+                    "${difficulty.name}/$maxChord: note count ${derived.noteCount()} vs ${direct.noteCount()}",
+                    direct.noteCount(),
+                    derived.noteCount(),
+                )
+                for (index in direct.notes.indices) {
+                    val expected = direct.notes[index]
+                    val actual = derived.notes[index]
+                    assertTrue(
+                        "${difficulty.name}/$maxChord #$index: ${actual.timeMs} vs ${expected.timeMs}",
+                        abs(actual.timeMs - expected.timeMs) <= 1,
+                    )
+                    assertEquals("${difficulty.name}/$maxChord #$index lane", expected.lane, actual.lane)
+                }
+            }
         }
     }
 }

@@ -4,6 +4,7 @@
  */
 package com.pisces312.piscesplayer.data.rhythm
 
+import io.github.pisces312.rhythm.RhythmNote
 import java.util.Locale
 import kotlin.math.abs
 

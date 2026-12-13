@@ -5,6 +5,8 @@
  */
 package com.pisces312.piscesplayer.data.rhythm
 
+import io.github.pisces312.rhythm.OsuManiaParser
+import io.github.pisces312.rhythm.RhythmChart
 import java.io.File
 import java.security.MessageDigest
 import kotlinx.serialization.json.Json

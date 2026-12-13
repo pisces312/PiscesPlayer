@@ -4,6 +4,7 @@
  */
 package com.pisces312.piscesplayer.data.rhythm
 
+import io.github.pisces312.rhythm.RhythmTimingPoint
 import java.util.Arrays
 import kotlin.math.abs
 import kotlin.math.ln
