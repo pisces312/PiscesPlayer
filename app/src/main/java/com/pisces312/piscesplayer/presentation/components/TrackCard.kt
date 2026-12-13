@@ -34,7 +34,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pisces312.piscesplayer.R
-import com.pisces312.piscesplayer.data.noise.NoiseSynthesis
+import io.github.pisces312.soundscape.noise.NoiseSynthesis
 import com.pisces312.piscesplayer.data.noise.SoundscapeTrackConfig
 import com.pisces312.piscesplayer.data.noise.SoundscapeSound
 import kotlin.math.roundToInt

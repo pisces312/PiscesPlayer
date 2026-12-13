@@ -5,6 +5,8 @@
  */
 package com.pisces312.piscesplayer.data.noise
 
+import io.github.pisces312.soundscape.TrackSource
+import io.github.pisces312.soundscape.noise.NoiseSynthesis
 import java.util.Arrays
 import kotlin.math.PI
 import kotlin.math.cos

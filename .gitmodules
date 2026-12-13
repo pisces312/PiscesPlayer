@@ -1,0 +1,3 @@
+[submodule "pisces-tools"]
+	path = tools/pisces-tools
+	url = https://github.com/pisces312/pisces-tools.git

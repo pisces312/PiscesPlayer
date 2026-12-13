@@ -5,6 +5,7 @@
  */
 package com.pisces312.piscesplayer.data.noise
 
+import io.github.pisces312.soundscape.noise.NoiseColor
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

@@ -124,7 +124,7 @@ LRCLIB 与 Deezer 可在首次启动向导中开启，或之后在 `设置 > 音
 | 要求 | 版本 |
 | --- | --- |
 | Android | 10 及以上，API 29+ |
-| JDK | 21 |
+| JDK | 25 |
 | Android SDK | compile/target 37 |
 
 ## 从源码构建
@@ -132,38 +132,40 @@ LRCLIB 与 Deezer 可在首次启动向导中开启，或之后在 `设置 > 音
 克隆仓库：
 
 ```sh
-git clone https://github.com/pisces312/PiscesPlayer.git PiscesPlayer
+git clone --recurse-submodules https://github.com/pisces312/PiscesPlayer.git PiscesPlayer
 cd PiscesPlayer
 ```
+
+已有检出更新后，运行 `git submodule update --init --recursive` 同步固定版本的 Pisces Tools 源码。
 
 构建 debug APK：
 
 ```sh
-JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew :app:assembleDebug
+JAVA_HOME=/usr/lib/jvm/java-25-openjdk ./gradlew :app:assembleDebug
 ```
 
 构建单个 universal debug APK 便于本地安装：
 
 ```sh
-JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew :app:assembleDebug -Ppixelplayer.enableAbiSplits=false
+JAVA_HOME=/usr/lib/jvm/java-25-openjdk ./gradlew :app:assembleDebug -Ppixelplayer.enableAbiSplits=false
 ```
 
 构建 universal 未签名 release APK（用于本地校验）：
 
 ```sh
-JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew :app:assembleRelease -Ppixelplayer.enableAbiSplits=false -Ppixelplayer.disableReleaseSigning=true
+JAVA_HOME=/usr/lib/jvm/java-25-openjdk ./gradlew :app:assembleRelease -Ppixelplayer.enableAbiSplits=false -Ppixelplayer.disableReleaseSigning=true
 ```
 
 运行单元测试：
 
 ```sh
-JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew :app:testDebugUnitTest
+JAVA_HOME=/usr/lib/jvm/java-25-openjdk ./gradlew :app:testDebugUnitTest
 ```
 
 连接设备 / 模拟器生成 baseline profile：
 
 ```sh
-JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew :baselineprofile:generateBaselineProfile
+JAVA_HOME=/usr/lib/jvm/java-25-openjdk ./gradlew :baselineprofile:generateBaselineProfile
 ```
 
 ## 下载
@@ -248,9 +250,9 @@ baselineprofile/      Macrobenchmark 与 baseline profile 生成
 常用本地检查：
 
 ```sh
-JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew :app:compileDebugKotlin
-JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew :app:lintDebug
-JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew :app:testDebugUnitTest
+JAVA_HOME=/usr/lib/jvm/java-25-openjdk ./gradlew :app:compileDebugKotlin
+JAVA_HOME=/usr/lib/jvm/java-25-openjdk ./gradlew :app:lintDebug
+JAVA_HOME=/usr/lib/jvm/java-25-openjdk ./gradlew :app:testDebugUnitTest
 ```
 
 发版流程：[docs/RELEASE.md](docs/RELEASE.md)

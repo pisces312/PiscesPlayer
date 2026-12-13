@@ -26,7 +26,7 @@ history. Files that are original work of the PiscesPlayer maintainer carry an
 
 ## Source availability
 
-The complete corresponding source code for every distributed APK is published
-in this same repository, tagged with the matching version (e.g. `v1.0.0`), and
-is offered from the same place as the binaries (GitHub Releases) at no charge,
-in accordance with GPLv3 §6(d).
+The release tag (for example, `v1.0.0`) identifies the corresponding
+PiscesPlayer source and the exact Pisces Tools submodule commit. GitHub
+Releases offers access to the complete corresponding source alongside the
+binaries at no charge, in accordance with GPLv3 §6(d).

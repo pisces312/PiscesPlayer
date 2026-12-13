@@ -5,6 +5,10 @@
  */
 package com.pisces312.piscesplayer.data.noise
 
+import io.github.pisces312.soundscape.GainControlledTrackSource
+import io.github.pisces312.soundscape.SoundscapeMixer
+import io.github.pisces312.soundscape.noise.NoiseColor
+import io.github.pisces312.soundscape.noise.NoiseSynthesis
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat

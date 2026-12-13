@@ -563,6 +563,9 @@ kotlin {
 }
 
 dependencies {
+    implementation("io.github.pisces312:soundscape:0.1.0")
+    implementation("io.github.pisces312:soundscape-noise:0.1.0")
+
     coreLibraryDesugaring(libs.desugar.jdk.libs)
     implementation(libs.androidx.profileinstaller)
     "baselineProfile"(project(":baselineprofile"))

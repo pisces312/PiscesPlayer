@@ -11,6 +11,7 @@
  */
 package com.pisces312.piscesplayer.data.noise
 
+import io.github.pisces312.soundscape.noise.NoiseColor
 import androidx.annotation.RawRes
 import androidx.annotation.StringRes
 import com.pisces312.piscesplayer.R

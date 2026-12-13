@@ -5,6 +5,8 @@
  */
 package com.pisces312.piscesplayer.data.noise
 
+import io.github.pisces312.soundscape.GainControlledTrackSource
+import io.github.pisces312.soundscape.TrackSource
 import android.content.Context
 import android.media.MediaCodec
 import android.media.MediaExtractor

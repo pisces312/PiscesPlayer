@@ -5,6 +5,8 @@
  */
 package com.pisces312.piscesplayer.data.noise
 
+import io.github.pisces312.soundscape.noise.NoiseColor
+import io.github.pisces312.soundscape.noise.NoiseSynthesis
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey

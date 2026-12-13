@@ -124,7 +124,7 @@ LRCLIB and Deezer can be enabled during first-run setup or later from `Settings 
 | Requirement | Version |
 | --- | --- |
 | Android | 10 or newer, API 29+ |
-| JDK | 21 |
+| JDK | 25 |
 | Android SDK | compile/target 37 |
 
 ## Build From Source
@@ -132,38 +132,41 @@ LRCLIB and Deezer can be enabled during first-run setup or later from `Settings 
 Clone the repository:
 
 ```sh
-git clone https://github.com/pisces312/PiscesPlayer.git PiscesPlayer
+git clone --recurse-submodules https://github.com/pisces312/PiscesPlayer.git PiscesPlayer
 cd PiscesPlayer
 ```
+
+After updating an existing checkout, run `git submodule update --init --recursive`
+to sync the pinned Pisces Tools source.
 
 Build the debug APK:
 
 ```sh
-JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew :app:assembleDebug
+JAVA_HOME=/usr/lib/jvm/java-25-openjdk ./gradlew :app:assembleDebug
 ```
 
 Build one universal debug APK for local installation:
 
 ```sh
-JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew :app:assembleDebug -Ppixelplayer.enableAbiSplits=false
+JAVA_HOME=/usr/lib/jvm/java-25-openjdk ./gradlew :app:assembleDebug -Ppixelplayer.enableAbiSplits=false
 ```
 
 Build a universal unsigned release APK for local verification:
 
 ```sh
-JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew :app:assembleRelease -Ppixelplayer.enableAbiSplits=false -Ppixelplayer.disableReleaseSigning=true
+JAVA_HOME=/usr/lib/jvm/java-25-openjdk ./gradlew :app:assembleRelease -Ppixelplayer.enableAbiSplits=false -Ppixelplayer.disableReleaseSigning=true
 ```
 
 Run unit tests:
 
 ```sh
-JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew :app:testDebugUnitTest
+JAVA_HOME=/usr/lib/jvm/java-25-openjdk ./gradlew :app:testDebugUnitTest
 ```
 
 Generate the baseline profile with a connected device or emulator:
 
 ```sh
-JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew :baselineprofile:generateBaselineProfile
+JAVA_HOME=/usr/lib/jvm/java-25-openjdk ./gradlew :baselineprofile:generateBaselineProfile
 ```
 
 ## Download
@@ -248,9 +251,9 @@ Contributions are welcome. Open an issue or pull request with a focused change a
 Useful local checks:
 
 ```sh
-JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew :app:compileDebugKotlin
-JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew :app:lintDebug
-JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew :app:testDebugUnitTest
+JAVA_HOME=/usr/lib/jvm/java-25-openjdk ./gradlew :app:compileDebugKotlin
+JAVA_HOME=/usr/lib/jvm/java-25-openjdk ./gradlew :app:lintDebug
+JAVA_HOME=/usr/lib/jvm/java-25-openjdk ./gradlew :app:testDebugUnitTest
 ```
 
 Release process: [docs/RELEASE.md](docs/RELEASE.md)
