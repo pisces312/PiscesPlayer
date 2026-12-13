@@ -12,6 +12,10 @@ import androidx.core.content.ContextCompat
 import com.pisces312.piscesplayer.data.preferences.AiPreferencesRepository
 import com.pisces312.piscesplayer.di.FastOkHttpClient
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.pisces312.serendipity.SerendipityContext
+import io.github.pisces312.serendipity.SerendipityTimeOfDay
+import io.github.pisces312.serendipity.SerendipityWeather
+import io.github.pisces312.serendipity.SerendipityWeatherGroup
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -30,6 +34,11 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
+
+data class CollectedSerendipityContext(
+    val promptContext: SerendipityContext,
+    val cityLabel: String?
+)
 
 /**
  * Reads the signals Serendipity builds its prompt from: the clock and the device's zone/language
@@ -58,22 +67,24 @@ constructor(
     private val cityCatalog: CityCatalog
 ) {
 
-    suspend fun collect(): SerendipityContext {
+    suspend fun collect(): CollectedSerendipityContext {
         val now = ZonedDateTime.now()
         // Off the main thread: the first call parses the bundled list.
         val city = withContext(Dispatchers.IO) { resolveCity() }
-        return SerendipityContext(
-                weekday = now.dayOfWeek,
-                clockTime = now.format(CLOCK_FORMAT),
-                timeOfDay = SerendipityTimeOfDay.at(now.hour),
-                timeZone = timeZoneLabel(),
-                month = now.month,
-                dayOfMonth = now.dayOfMonth,
-                deviceLanguage = deviceLanguageLabel(),
-                city = city?.promptName,
-                cityLabel = city?.label,
-                weather = city?.let { fetchWeather(it) },
-                stepsToday = readStepsToday()
+        return CollectedSerendipityContext(
+                promptContext = SerendipityContext(
+                        weekday = now.dayOfWeek,
+                        clockTime = now.format(CLOCK_FORMAT),
+                        timeOfDay = SerendipityTimeOfDay.at(now.hour),
+                        timeZone = timeZoneLabel(),
+                        month = now.month,
+                        dayOfMonth = now.dayOfMonth,
+                        deviceLanguage = deviceLanguageLabel(),
+                        city = city?.promptName,
+                        weather = city?.let { fetchWeather(it) },
+                        stepsToday = readStepsToday()
+                ),
+                cityLabel = city?.label
         )
     }
 

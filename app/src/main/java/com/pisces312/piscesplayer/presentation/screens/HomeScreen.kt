@@ -65,8 +65,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.pisces312.piscesplayer.R
 import com.pisces312.piscesplayer.data.ai.AiLibrarySampleMode
-import com.pisces312.piscesplayer.data.ai.serendipity.SerendipityTimeOfDay
-import com.pisces312.piscesplayer.data.ai.serendipity.SerendipityWeatherGroup
 import com.pisces312.piscesplayer.data.home.HomeCard
 import com.pisces312.piscesplayer.data.home.HomeCardType
 import com.pisces312.piscesplayer.data.home.placeHomeCards
@@ -100,6 +98,8 @@ import com.pisces312.piscesplayer.presentation.viewmodel.PlaylistViewModel
 import com.pisces312.piscesplayer.presentation.viewmodel.SettingsViewModel
 import com.pisces312.piscesplayer.ui.theme.RoundedSans
 import com.pisces312.piscesplayer.utils.DonationLinks
+import io.github.pisces312.serendipity.SerendipityTimeOfDay
+import io.github.pisces312.serendipity.SerendipityWeatherGroup
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -250,10 +250,11 @@ fun HomeScreen(
 
     // Serendipity keeps its signals in localized chips, and names the mix after them. Both are
     // derived here rather than in the sheet so the sheet stays free of resource lookups.
-    val serendipityContext = serendipityState?.context
+    val collectedSerendipity = serendipityState?.context
     val serendipityChips = mutableListOf<String>()
     var serendipityDefaultName: String? = null
-    if (serendipityContext != null) {
+    if (collectedSerendipity != null) {
+        val serendipityContext = collectedSerendipity.promptContext
         serendipityChips +=
                 stringResource(
                         R.string.ai_serendipity_chip_time,
@@ -271,7 +272,7 @@ fun HomeScreen(
         }
         // The chip is read by the user, so it takes the localized name when there is one; the
         // prompt itself keeps the Latin spelling.
-        (serendipityContext.cityLabel ?: serendipityContext.city)?.let { serendipityChips += it }
+        (collectedSerendipity.cityLabel ?: serendipityContext.city)?.let { serendipityChips += it }
         serendipityContext.stepsToday?.let { steps ->
             serendipityChips +=
                     stringResource(

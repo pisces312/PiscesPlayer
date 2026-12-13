@@ -24,9 +24,8 @@ import com.pisces312.piscesplayer.data.ai.AiPlaylistGenerator
 import com.pisces312.piscesplayer.data.ai.AiProgressEvent
 import com.pisces312.piscesplayer.data.ai.AiProgressListener
 import com.pisces312.piscesplayer.data.ai.AiSystemPromptEngine
-import com.pisces312.piscesplayer.data.ai.serendipity.SerendipityContext
+import com.pisces312.piscesplayer.data.ai.serendipity.CollectedSerendipityContext
 import com.pisces312.piscesplayer.data.ai.serendipity.SerendipityContextCollector
-import com.pisces312.piscesplayer.data.ai.serendipity.SerendipityPromptComposer
 import com.pisces312.piscesplayer.data.ai.serendipity.SerendipityWeatherSource
 import com.pisces312.piscesplayer.data.preferences.AiPreferencesRepository
 import com.pisces312.piscesplayer.data.ai.provider.AiErrorKind
@@ -35,6 +34,7 @@ import com.pisces312.piscesplayer.data.playlist.SmartPlaylistBuilder
 import com.pisces312.piscesplayer.data.preferences.PlaylistPreferencesRepository
 import com.pisces312.piscesplayer.data.repository.MusicRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.pisces312.serendipity.SerendipityPromptComposer
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -146,7 +146,7 @@ data class NlpPlaylistPreviewState(
  * "no weather this time" instead of pretending it never had the option.
  */
 data class SerendipityUiState(
-    val context: SerendipityContext? = null,
+    val context: CollectedSerendipityContext? = null,
     val prompt: String = "",
     /** Bumped by "reshuffle"; the composer walks its sentence shapes with it. */
     val variant: Int = 0,
@@ -680,7 +680,7 @@ class PlaylistViewModel @Inject constructor(
         val variant = Random.nextInt(SerendipityPromptComposer.VARIANT_COUNT)
         return SerendipityUiState(
                 context = context,
-                prompt = context?.let { SerendipityPromptComposer.compose(it, variant) }.orEmpty(),
+                prompt = context?.let { SerendipityPromptComposer.compose(it.promptContext, variant) }.orEmpty(),
                 variant = variant,
                 isCollecting = false
         )
@@ -689,7 +689,7 @@ class PlaylistViewModel @Inject constructor(
     /** Another wording from the same signals: no re-collection, no network, no cost. */
     fun reshuffleSerendipityPrompt() {
         val current = _serendipityState.value ?: return
-        val context = current.context ?: return
+        val context = current.context?.promptContext ?: return
         val variant = Random.nextInt(SerendipityPromptComposer.VARIANT_COUNT)
         _serendipityState.value =
                 current.copy(
