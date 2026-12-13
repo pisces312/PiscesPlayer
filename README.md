@@ -137,7 +137,7 @@ cd PiscesPlayer
 ```
 
 After updating an existing checkout, run `git submodule update --init --recursive`
-to sync the pinned Pisces Tools source.
+to sync the pinned [Sound Toolkit](https://github.com/pisces312/sound-toolkit) source.
 
 Build the debug APK:
 

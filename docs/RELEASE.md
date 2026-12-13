@@ -24,7 +24,7 @@ For every public release:
 ## Required Local Checks
 
 After checking out the release commit, run `git submodule update --init --recursive`
-to fetch its pinned Pisces Tools source. Verify that the pinned commit can be
+to fetch its pinned Sound Toolkit source. Verify that the pinned commit can be
 fetched from its published repository. The GitHub-generated source archives omit
 submodule contents. Attach a complete source archive to the release or provide
 clear links next to the APKs to the corresponding app and pinned library source.

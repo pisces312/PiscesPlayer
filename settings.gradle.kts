@@ -32,4 +32,4 @@ rootProject.name = "PiscesPlayer"
 include(":app")
 include(":baselineprofile")
 include(":inference-engine")
-includeBuild("tools/pisces-tools")
+includeBuild("tools/sound-toolkit")

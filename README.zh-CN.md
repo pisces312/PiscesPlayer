@@ -136,7 +136,7 @@ git clone --recurse-submodules https://github.com/pisces312/PiscesPlayer.git Pis
 cd PiscesPlayer
 ```
 
-已有检出更新后，运行 `git submodule update --init --recursive` 同步固定版本的 Pisces Tools 源码。
+已有检出更新后，运行 `git submodule update --init --recursive` 同步固定版本的 [Sound Toolkit](https://github.com/pisces312/sound-toolkit) 源码。
 
 构建 debug APK：
 
