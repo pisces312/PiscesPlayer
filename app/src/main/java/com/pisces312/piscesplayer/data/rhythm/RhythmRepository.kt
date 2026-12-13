@@ -41,8 +41,9 @@ class RhythmRepository @Inject constructor(
 ) {
     private val filesRoot: File get() = context.filesDir
 
-    private fun store(): RhythmLibraryStore =
-        RhythmLibraryStore(File(filesRoot, RhythmLibraryStore.ROOT_DIR))
+    internal val backupStore by lazy { RhythmLibraryStore(File(filesRoot, RhythmLibraryStore.ROOT_DIR)) }
+
+    private fun store(): RhythmLibraryStore = backupStore
 
     /** Import an osu!mania 4K chart from a SAF document and bind it to [songId]. */
     suspend fun importOsu(songId: String, uri: Uri): RhythmChartMeta = withContext(Dispatchers.IO) {

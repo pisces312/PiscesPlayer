@@ -7,6 +7,9 @@ import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
 
+internal fun analysisSourceStamp(uri: String, size: Long, modified: Long): String =
+    JSONArray(listOf(uri, size, modified)).toString()
+
 internal data class AnalysisVersion<T>(val id: String, val name: String, val createdAt: Long, val result: T)
 
 internal data class AnalysisVersions<T>(
@@ -49,14 +52,20 @@ internal class AnalysisVersionStore<T>(
         val file = File(root, fileName)
         if (!file.exists()) return null
         val data = JSONObject(file.readText())
-        require(data.getInt("schema") == 1)
         if (data.getString("source") != source) return null
-        val versions = data.getJSONArray("versions")
-        return AnalysisVersions(data.optString("active").ifEmpty { null }, List(versions.length()) { index ->
-            val entry = versions.getJSONObject(index)
-            AnalysisVersion(entry.getString("id"), entry.getString("name"), entry.getLong("createdAt"),
-                decode(entry.getJSONObject("result")))
-        })
+        return decodeCatalog(data, decode)
+    }
+
+    companion object {
+        fun <T> decodeCatalog(data: JSONObject, decode: (JSONObject) -> T): AnalysisVersions<T> {
+            require(data.getInt("schema") == 1)
+            val versions = data.getJSONArray("versions")
+            return AnalysisVersions(data.optString("active").ifEmpty { null }, List(versions.length()) { index ->
+                val entry = versions.getJSONObject(index)
+                AnalysisVersion(entry.getString("id"), entry.getString("name"), entry.getLong("createdAt"),
+                    decode(entry.getJSONObject("result")))
+            })
+        }
     }
 
     fun save(fileName: String, source: String, versions: AnalysisVersions<T>) {

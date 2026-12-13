@@ -13,6 +13,8 @@ internal val spleeterWeightsSha256 = listOf(
     "24cef84aedcd1fe87c0b743ef3370ad34dc1fabf6c9014d6128a75a538c7b668",
     "d14cea55793cc531a5875f5f4da08207d1c5ab9292e8e0099a104eecb014fcc0",
 )
+internal val stemWriteLock = Any()
+
 private const val SPLEETER_PIPELINE_VERSION = 1
 private const val MANIFEST = "manifest.json"
 private const val LEGACY_MANIFEST = "manifest-high.json"
@@ -64,7 +66,7 @@ internal class StemStore(private val root: File) {
         source: StemSource,
         output: StemOutput,
         frames: Long,
-    ): StemResult {
+    ): StemResult = synchronized(stemWriteLock) {
         val result = StemResult(output.vocals, output.accompaniment, frames)
         check(isComplete(result)) { "Incomplete stem WAV files" }
         check(matchesGeneration(output.directory.name)) { "Unexpected stem output directory" }
@@ -94,7 +96,9 @@ internal class StemStore(private val root: File) {
         return result
     }
 
-    fun remove(uri: String): Boolean = File(root, stemKey(uri)).deleteRecursively()
+    fun remove(uri: String): Boolean = synchronized(stemWriteLock) {
+        File(root, stemKey(uri)).deleteRecursively()
+    }
 
     fun hasSavedTracks(uri: String): Boolean {
         val parent = File(root, stemKey(uri))
@@ -118,7 +122,7 @@ internal class StemStore(private val root: File) {
             }
         }.getOrDefault(false)
 
-    fun prune(source: StemSource, playingDirectory: File?) {
+    fun prune(source: StemSource, playingDirectory: File?): Unit = synchronized(stemWriteLock) {
         val parent = File(root, source.key)
         val files = parent.listFiles() ?: return
         val currentGeneration = runCatching { JSONObject(File(parent, MANIFEST).readText()).getString("generation") }

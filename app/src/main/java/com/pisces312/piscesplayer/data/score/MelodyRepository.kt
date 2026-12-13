@@ -3,6 +3,7 @@ package com.pisces312.piscesplayer.data.score
 import com.pisces312.piscesplayer.inference.InferenceClient
 import android.content.Context
 import android.net.Uri
+import com.pisces312.piscesplayer.data.analysis.analysisSourceStamp
 import com.pisces312.piscesplayer.data.analysis.AnalysisVersions
 import com.pisces312.piscesplayer.data.analysis.AnalysisVersionStore
 import com.pisces312.piscesplayer.data.chords.ChordRepository
@@ -30,7 +31,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
-import org.json.JSONArray
 import timber.log.Timber
 
 internal enum class MelodyStage { DECODING, BEATS, MODEL_LOADING, INFERENCE }
@@ -52,6 +52,8 @@ internal class MelodyRepository @Inject constructor(
     private val store = AnalysisVersionStore(File(context.noBackupFilesDir, "melody-versions"),
         MelodyVersionData::encode, MelodyVersionData::decode)
     private val operation = Mutex()
+
+    internal suspend fun <T> withCreativeRestore(block: () -> T): T = operation.withLock { block() }
 
     fun hasModel(): Boolean = models.isInstalled()
 
@@ -122,7 +124,7 @@ internal class MelodyRepository @Inject constructor(
         }
     }
 
-    private fun StemSource.stamp(): String = JSONArray(listOf(uri, size, modified)).toString()
+    private fun StemSource.stamp(): String = analysisSourceStamp(uri, size, modified)
 
     private fun loadVersions(source: StemSource): AnalysisVersions<MelodyVersionData>? =
         store.load(source.key + ".json", source.stamp()) ?: legacy.load(source, generation = null)?.let { input ->

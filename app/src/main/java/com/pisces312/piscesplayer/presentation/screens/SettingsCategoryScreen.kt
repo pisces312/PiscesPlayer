@@ -162,6 +162,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.pisces312.piscesplayer.presentation.components.CreativeBackupDialogs
+import com.pisces312.piscesplayer.presentation.viewmodel.CreativeBackupViewModel
 import androidx.media3.common.util.UnstableApi
 import androidx.navigation.NavController
 import kotlin.math.roundToInt
@@ -225,6 +227,7 @@ fun SettingsCategoryScreen(
     onBackClick: () -> Unit
 ) {
     val category = SettingsCategory.fromId(categoryId) ?: return
+    val creativeBackup = if (category == SettingsCategory.BACKUP_RESTORE) hiltViewModel<CreativeBackupViewModel>() else null
     val context = LocalContext.current
     
     val uiState by settingsViewModel.uiState.collectAsStateWithLifecycle()
@@ -1317,6 +1320,19 @@ fun SettingsCategoryScreen(
                                 )
                             }
 
+                            ActionSettingsItem(
+                                title = stringResource(R.string.creative_backup_title),
+                                subtitle = stringResource(R.string.creative_backup_subtitle),
+                                icon = {
+                                    Icon(painterResource(R.drawable.outline_save_24), contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.secondary)
+                                },
+                                primaryActionLabel = stringResource(R.string.creative_backup_manage),
+                                onPrimaryAction = { creativeBackup?.open() },
+                                enabled = !uiState.isDataTransferInProgress,
+                                modifier = Modifier.settingHighlight("item_backup_creative", highlightKey),
+                            )
+
                             SettingsSubsection(
                                 title = stringResource(R.string.import_section_title),
                                 addBottomSpace = false
@@ -1538,6 +1554,7 @@ fun SettingsCategoryScreen(
         }
     }
 
+    if (creativeBackup != null) CreativeBackupDialogs(creativeBackup)
     BackupTransferProgressDialogHost(progress = dataTransferProgress)
 
     FileExplorerDialog(

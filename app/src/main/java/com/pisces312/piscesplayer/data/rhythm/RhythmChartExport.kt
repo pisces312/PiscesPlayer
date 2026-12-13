@@ -340,26 +340,36 @@ object RhythmChartExport {
      * `rhythm_lab.audio.file_fingerprint`: sha256 over the decimal byte size (UTF-8) followed
      * by the file content, truncated to 32 hex chars. Empty when the audio cannot be read.
      */
-    fun audioFingerprint(context: Context, song: com.pisces312.piscesplayer.data.model.Song): String =
-        runCatching {
+    fun audioFingerprint(
+        context: Context,
+        song: com.pisces312.piscesplayer.data.model.Song,
+        checkCancellation: () -> Unit = {},
+    ): String {
+        return try {
             val path = song.path
             val file = if (path.isNotBlank()) java.io.File(path) else null
-            if (file != null && file.isFile) {
-                fingerprint(file.length(), file.inputStream())
+            if (file != null && file.isFile && file.canRead()) {
+                file.inputStream().use { fingerprint(file.length(), it, checkCancellation) }
             } else {
                 val uri = runCatching { Uri.parse(song.contentUriString) }.getOrNull() ?: return ""
                 val size = querySize(context, uri) ?: return ""
                 context.contentResolver.openInputStream(uri)
-                    ?.use { fingerprint(size, it) }
+                    ?.use { fingerprint(size, it, checkCancellation) }
                     ?: ""
             }
-        }.getOrDefault("")
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            ""
+        }
+    }
 
-    internal fun fingerprint(size: Long, stream: InputStream): String {
+    internal fun fingerprint(size: Long, stream: InputStream, checkCancellation: () -> Unit = {}): String {
         val digest = MessageDigest.getInstance("SHA-256")
         digest.update(size.toString().toByteArray(Charsets.UTF_8))
         val buffer = ByteArray(1 shl 20)
         while (true) {
+            checkCancellation()
             val read = stream.read(buffer)
             if (read < 0) break
             digest.update(buffer, 0, read)

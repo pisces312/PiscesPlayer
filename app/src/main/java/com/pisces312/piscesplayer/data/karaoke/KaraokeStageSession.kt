@@ -35,7 +35,7 @@ internal enum class KaraokeStageNotice {
     PLAYBACK_FAILED, PITCH_FAILED, CAPTURE_FAILED, ROUTE_UNSUPPORTED, EXPORT_FAILED, EXPORTED,
 }
 
-private val legacyDraftName = Regex("karaoke-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\\.wav")
+internal val legacyDraftName = Regex("karaoke-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\\.wav")
 private val karaokeCacheCleaned = AtomicBoolean()
 private val workingFileName = Regex("karaoke-(?:take-[0-9]+\\.pcm|export-[0-9]+\\.(?:wav|mp3)|pitch-[0-9]+)")
 private const val OUTPUT_CLOCK_GRACE_NANOS = 650_000_000L
@@ -88,6 +88,16 @@ internal class KaraokeStageSession(
     private var voiceGain = 1f
 
     init {
+        scope.launch {
+            KaraokeDraftStore.backupRestores.collect {
+                val draft = withContext(Dispatchers.IO) { store.load() }
+                if (draft != null && state.value.draft == null) {
+                    draftBackingGain = draft.backingGain
+                    mutableState.update { it.copy(draft = draft) }
+                    if (draftRequested) openDraft()
+                }
+            }
+        }
         val legacy = savedState.get<Bundle>("karaokeDraft")
         scope.launch {
             try {

@@ -97,7 +97,7 @@ internal class RhythmLibraryStore(private val rootDir: File) {
         songId: String,
         chart: RhythmChart,
         nowMs: Long = System.currentTimeMillis(),
-    ): RhythmChartMeta {
+    ): RhythmChartMeta = synchronized(writeLock) {
         require(chart.source != RhythmChart.SOURCE_OSU) {
             "osu charts must be imported through importText"
         }
@@ -138,7 +138,7 @@ internal class RhythmLibraryStore(private val rootDir: File) {
         chart: RhythmChart,
         take: RhythmTapTake? = null,
         nowMs: Long = System.currentTimeMillis(),
-    ): RhythmChartMeta {
+    ): RhythmChartMeta = synchronized(writeLock) {
         require(chart.source == RhythmChart.SOURCE_TAP) {
             "importTapChart only stores tap charts"
         }
@@ -167,7 +167,7 @@ internal class RhythmLibraryStore(private val rootDir: File) {
         difficultyGridDiv: Int? = null,
         parentChartId: String? = null,
         masterGeneratedAtMs: Long? = null,
-    ): RhythmChartMeta {
+    ): RhythmChartMeta = synchronized(writeLock) {
         val chartFile = File(chartsDir, "$chartId.json")
         if (!chartFile.isFile) {
             writeAtomic(chartFile, json.encodeToString(RhythmChart.serializer(), chart))
@@ -219,7 +219,7 @@ internal class RhythmLibraryStore(private val rootDir: File) {
     }
 
     /** Delete the imported copy and its score; the original .osu file is untouched. */
-    fun delete(songId: String, chartId: String): Boolean {
+    fun delete(songId: String, chartId: String): Boolean = synchronized(writeLock) {
         val library = readLibrary()
         val songCharts = library.songs[songId] ?: return false
         val removed = songCharts.removeAll { it.chartId == chartId }
@@ -250,7 +250,7 @@ internal class RhythmLibraryStore(private val rootDir: File) {
         chartId: String,
         settings: RhythmChartSettings,
         nowMs: Long = System.currentTimeMillis(),
-    ): RhythmChartSettings {
+    ): RhythmChartSettings = synchronized(writeLock) {
         val stored = settings.clamped().copy(updatedAtMs = nowMs)
         writeAtomic(
             File(settingsDir, "$chartId.json"),
@@ -260,7 +260,7 @@ internal class RhythmLibraryStore(private val rootDir: File) {
     }
 
     /** Best score only ever increases; returns true when a new record was stored. */
-    fun recordScore(chartId: String, score: Int): Boolean {
+    fun recordScore(chartId: String, score: Int): Boolean = synchronized(writeLock) {
         if (score < 0) return false
         val library = readLibrary()
         val meta = library.songs.values.asSequence()
@@ -270,6 +270,86 @@ internal class RhythmLibraryStore(private val rootDir: File) {
         if (score <= meta.bestScore) return false
         meta.bestScore = score
         writeLibrary(library)
+        return true
+    }
+
+    fun backupCatalog(): Map<String, List<RhythmChartMeta>> = synchronized(writeLock) {
+        readBackupIndex().songs.mapValues { (_, charts) -> charts.toList() }
+    }
+
+    private fun readBackupIndex(): RhythmLibraryData {
+        if (!indexFile.exists()) return RhythmLibraryData()
+        require(indexFile.length() in 1..16L * 1024 * 1024)
+        return json.decodeFromString(RhythmLibraryData.serializer(), indexFile.readText()).also {
+            require(it.schemaVersion == 1)
+        }
+    }
+
+    fun restoreCharts(
+        songId: String,
+        charts: List<RhythmChartMeta>,
+        parts: Map<String, File>,
+        sameFile: (File, File) -> Boolean,
+        move: (File, File) -> Unit,
+    ): Boolean? = synchronized(writeLock) {
+        val library = readBackupIndex()
+        val entries = library.songs.getOrPut(songId) { mutableListOf() }
+        val masterId = masterChartId(songId)
+        fun mappedId(id: String): String = if (id.startsWith("raw-")) masterId else id
+
+        val additions = mutableListOf<Pair<File, File>>()
+        val updated = entries.toMutableList()
+        var sidecarConflict = false
+        var masterConflict = false
+        for (original in charts) {
+            val oldId = original.chartId
+            val id = mappedId(oldId)
+            val meta = original.copy(songId = songId, chartId = id, parentChartId = original.parentChartId?.let(::mappedId))
+            val index = updated.indexOfFirst { it.chartId == id }
+            val existing = updated.getOrNull(index)
+            val chart = parts.getValue("$CHARTS_DIR/$oldId.json")
+            val target = File(chartsDir, "$id.json")
+            val parsed = json.decodeFromString(RhythmChart.serializer(), chart.readText())
+            require(parsed.source == meta.source && parsed.noteCount() == meta.noteCount &&
+                parsed.durationMs == meta.durationMs && meta.bestScore >= 0)
+            if (target.exists() && !sameFile(chart, target)) {
+                if (id == masterId) masterConflict = true
+                else return null
+            }
+            if (id == masterId && existing != null && existing.importedAtMs != meta.importedAtMs) masterConflict = true
+            if (!target.exists()) additions += chart to target
+            for ((dir, suffix) in listOf(SETTINGS_DIR to ".json", TAPS_DIR to ".tap.json")) {
+                val sidecar = parts["$dir/$oldId$suffix"] ?: continue
+                if (dir == SETTINGS_DIR) json.decodeFromString(RhythmChartSettings.serializer(), sidecar.readText())
+                else RhythmTapTake.fromJson(sidecar.readText())
+                val destination = File(rootDir, "$dir/$id$suffix")
+                if (!destination.exists()) additions += sidecar to destination
+                else if (!sameFile(sidecar, destination)) sidecarConflict = true
+            }
+            if (existing == null) updated += meta
+            else if (existing.bestScore < meta.bestScore) updated[index] = existing.copy(bestScore = meta.bestScore)
+        }
+        if (masterConflict || sidecarConflict) return null
+        if (additions.isEmpty() && updated == entries) return false
+        library.songs[songId] = updated
+        val added = mutableListOf<File>()
+        try {
+            for ((source, target) in additions) {
+                move(source, target)
+                added += target
+            }
+            val staging = File.createTempFile("rhythm-index-", ".tmp", rootDir)
+            try {
+                staging.writeText(json.encodeToString(RhythmLibraryData.serializer(), library))
+                java.nio.file.Files.move(staging.toPath(), indexFile.toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            } finally {
+                staging.delete()
+            }
+        } catch (error: Exception) {
+            added.forEach(File::delete)
+            throw error
+        }
         return true
     }
 
@@ -311,6 +391,7 @@ internal class RhythmLibraryStore(private val rootDir: File) {
     fun masterChartId(songId: String): String = "raw-" + contentId(songId).take(12)
 
     companion object {
+        private val writeLock = Any()
         const val ROOT_DIR = "rhythm"
         private const val CHARTS_DIR = "charts"
         private const val SETTINGS_DIR = "settings"

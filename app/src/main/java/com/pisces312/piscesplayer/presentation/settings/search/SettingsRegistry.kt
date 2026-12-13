@@ -636,6 +636,16 @@ object SettingsRegistry {
                 keywordsStatic = listOf("restore", "import", "backup", "recover")
             ),
             SettingSpec(
+                id = "backup_creative",
+                itemKey = "item_backup_creative",
+                titleRes = R.string.creative_backup_title,
+                subtitleRes = R.string.creative_backup_subtitle,
+                category = SettingsCategory.BACKUP_RESTORE,
+                subscreenRoute = Screen.SettingsCategory.createRoute("backup_restore"),
+                type = SettingType.NAVIGABLE_CARD,
+                keywordsStatic = listOf("backup", "restore", "stems", "scores", "rhythm", "karaoke", "pxpc", "备份", "恢复", "分轨", "五线谱", "节奏谱"),
+            ),
+            SettingSpec(
                 id = "backup_import_third_party",
                 itemKey = "item_backup_import_third_party",
                 titleRes = R.string.import_entry_title,

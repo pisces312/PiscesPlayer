@@ -93,10 +93,10 @@ internal class PianoRepository @Inject constructor(
                 cache.save(source, PIANO_MODEL, result)
                 result
             }
-            val catalog = versions.load(source.key, source.fingerprint())
+            val catalog = versions.load(source.key, pianoNotationStamp(source))
             PianoSong(source, input, if (catalog?.active != null) catalog else {
                 val initial = AnalysisVersions<MelodyNotation>().add(MelodyNotation.estimated(input))
-                versions.save(source.key, source.fingerprint(), initial)
+                versions.save(source.key, pianoNotationStamp(source), initial)
                 initial
             })
         }
@@ -107,15 +107,18 @@ internal class PianoRepository @Inject constructor(
             operation.withLock {
                 val source = separation.source(song)
                 require(source == piano.source)
-                val current = requireNotNull(versions.load(source.key, source.fingerprint()))
+                val current = requireNotNull(versions.load(source.key, pianoNotationStamp(source)))
                 val updated = change(current)
-                versions.save(source.key, source.fingerprint(), updated)
+                versions.save(source.key, pianoNotationStamp(source), updated)
                 piano.copy(versions = updated)
             }
         }
 
-    private fun StemSource.fingerprint() = "$PIANO_MODEL:notation-1:$key:$size:$modified"
+    internal suspend fun <T> withCreativeRestore(block: () -> T): T = operation.withLock { block() }
 }
+
+internal fun pianoNotationStamp(source: StemSource) =
+    "$PIANO_MODEL:notation-1:${source.key}:${source.size}:${source.modified}"
 
 internal fun pianoInput(duration: Long, grid: OriginalBeatGrid, events: List<PianoEvent>): MelodyInput {
     val seconds = duration / 1000.0

@@ -29,7 +29,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import timber.log.Timber
 
-private const val MODEL_ID = "basic-pitch-v0.4.0-icassp-2022-1"
+internal const val ORIGINAL_AUDIO_MODEL_ID = "basic-pitch-v0.4.0-icassp-2022-1"
 private const val MODEL_URL =
     "https://api.github.com/repos/spotify/basic-pitch/contents/basic_pitch/saved_models/icassp_2022/nmp.onnx?ref=9991303bba609a3b93089d13ec80d1d495083596"
 private const val MODEL_BYTES = 230_444L
@@ -42,8 +42,8 @@ internal class OriginalAudioScoreRepository @Inject constructor(
     private val separation: StemSeparation,
     private val client: OkHttpClient,
 ) {
-    private val model = File(context.noBackupFilesDir, "$MODEL_ID.onnx")
-    private val cache = MelodyCache(File(context.noBackupFilesDir, "original-audio-transcriptions"), MODEL_ID, originalAudio = true)
+    private val model = File(context.noBackupFilesDir, "$ORIGINAL_AUDIO_MODEL_ID.onnx")
+    private val cache = MelodyCache(File(context.noBackupFilesDir, "original-audio-transcriptions"), ORIGINAL_AUDIO_MODEL_ID, originalAudio = true)
     private val operation = Mutex()
 
     private val modes by lazy { context.getSharedPreferences("original-score-mode", Context.MODE_PRIVATE) }
@@ -54,10 +54,19 @@ internal class OriginalAudioScoreRepository @Inject constructor(
         if (selection != null) modes.edit().putBoolean(key, selection).apply()
         when {
             modes.contains(key) -> modes.getBoolean(key, false)
-            cache.load(source, MODEL_ID) != null -> false
+            cache.load(source, ORIGINAL_AUDIO_MODEL_ID) != null -> false
             else -> null
         }
     }
+
+    internal fun savedPianoMode(key: String): Boolean? =
+        if (modes.contains(key)) modes.getBoolean(key, false) else null
+
+    internal fun restorePianoMode(key: String, selection: Boolean) {
+        if (!modes.contains(key)) modes.edit().putBoolean(key, selection).apply()
+    }
+
+    internal suspend fun <T> withCreativeRestore(block: suspend () -> T): T = operation.withLock { block() }
 
     fun hasModel(): Boolean = model.isFile && model.length() == MODEL_BYTES
 
@@ -113,7 +122,7 @@ internal class OriginalAudioScoreRepository @Inject constructor(
         operation.withLock {
             require(separation.supports(song))
             val source = separation.source(song)
-            val cached = cache.load(source, MODEL_ID)
+            val cached = cache.load(source, ORIGINAL_AUDIO_MODEL_ID)
             if (cached != null) return@withLock cached
             if (!hasModel()) throw MelodyModelMissing()
             inference.requireEngine()
@@ -134,7 +143,7 @@ internal class OriginalAudioScoreRepository @Inject constructor(
             }
             checkCancellation()
             if (separation.source(song) != source) throw IOException("The original audio changed during transcription")
-            runCatching { cache.save(source, MODEL_ID, transcription) }.onFailure {
+            runCatching { cache.save(source, ORIGINAL_AUDIO_MODEL_ID, transcription) }.onFailure {
                 Timber.w(it, "Original audio transcription could not be cached")
             }
             transcription

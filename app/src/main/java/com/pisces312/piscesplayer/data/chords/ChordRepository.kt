@@ -2,6 +2,7 @@ package com.pisces312.piscesplayer.data.chords
 
 import android.content.Context
 import android.net.Uri
+import com.pisces312.piscesplayer.data.analysis.analysisSourceStamp
 import com.pisces312.piscesplayer.data.analysis.AnalysisVersions
 import com.pisces312.piscesplayer.data.analysis.AnalysisVersionStore
 import com.pisces312.piscesplayer.data.model.Song
@@ -25,7 +26,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 
 internal class ChordAudioTooLong : IOException("Audio exceeds the chord analysis buffer budget")
 
@@ -38,6 +38,8 @@ internal class ChordRepository @Inject constructor(
     private val store = AnalysisVersionStore(File(context.noBackupFilesDir, "chord-versions"),
         ChordVersionData::encode, ChordVersionData::decode)
     private val operation = Mutex()
+
+    internal suspend fun <T> withCreativeRestore(block: () -> T): T = operation.withLock { block() }
     private val sampleBudget = minOf(6_000_000L, Runtime.getRuntime().maxMemory() / (10 * Float.SIZE_BYTES))
 
     suspend fun load(song: Song): SongChords = withContext(Dispatchers.IO) {
@@ -78,7 +80,7 @@ internal class ChordRepository @Inject constructor(
         return ChordSource(song.contentUriString, original?.size ?: -1L, original?.modified ?: song.dateModified)
     }
 
-    private fun ChordSource.stamp(): String = JSONArray(listOf(uri, bytes, modified)).toString()
+    private fun ChordSource.stamp(): String = analysisSourceStamp(uri, bytes, modified)
 
     private fun loadVersions(source: ChordSource): AnalysisVersions<ChordVersionData>? =
         store.load(source.fileName, source.stamp()) ?: legacy.load(source)?.let { timeline ->

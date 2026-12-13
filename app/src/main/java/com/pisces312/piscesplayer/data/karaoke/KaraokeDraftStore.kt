@@ -12,6 +12,8 @@ import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.UUID
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 
 private const val DRAFT_VERSION = 1
 private const val PENDING_PREFIX = ".pending-"
@@ -54,7 +56,7 @@ internal class KaraokeDraftStore(private val root: File) {
     ): KaraokeDraft = synchronized(lock) {
         val frames = window.frames
         require(frames in 1..MAX_WAV_FRAMES)
-        require(window.backingStart in 0..wavFrames(backing) - frames)
+        require(window.backingStart in 0..karaokeWavFrames(backing) - frames)
         require(window.voiceStart in 0..voice.length() / MONO_FRAME_SIZE - frames)
         require(backingGain.isFinite() && backingGain >= 0f)
         publish(songTitle, interrupted, semitones, frames, backingGain, legacyMix = false, checkCancellation) {
@@ -75,7 +77,7 @@ internal class KaraokeDraftStore(private val root: File) {
         interrupted: Boolean,
         checkCancellation: () -> Unit = {},
     ): KaraokeDraft = synchronized(lock) {
-        val frames = wavFrames(file)
+        val frames = karaokeWavFrames(file)
         check(frames > 0) { "Invalid legacy karaoke WAV" }
         publish(title, interrupted, 0, frames, 1f, legacyMix = true, checkCancellation) {
             copyExcerpt(file, backing, 0L, file.length(), null, checkCancellation)
@@ -91,27 +93,71 @@ internal class KaraokeDraftStore(private val root: File) {
         }
     }
 
-    private fun readDraft(): KaraokeDraft? = try {
-        DataInputStream(File(current, METADATA_NAME).inputStream().buffered()).use { input ->
-            if (input.readInt() != DRAFT_VERSION) return null
-            val draft = KaraokeDraft(
-                interrupted = input.readBoolean(),
-                semitones = input.readInt(),
-                frames = input.readLong(),
-                backingGain = input.readFloat(),
-                legacyMix = input.readBoolean(),
-                backing = File(current, BACKING_NAME),
-                voice = File(current, VOICE_NAME).takeIf { it.isFile },
-                songTitle = input.readBytes().toString(Charsets.UTF_8),
-            )
-            draft.takeIf {
-                it.frames == wavFrames(it.backing) && it.frames > 0 &&
-                    it.backingGain.isFinite() && it.backingGain >= 0f &&
-                    (it.legacyMix || it.voice?.length() == it.frames * MONO_FRAME_SIZE)
-            }
+    internal fun backupFiles(): List<File> = synchronized(lock) {
+        val draft = readDraft() ?: return emptyList()
+        listOfNotNull(File(current, METADATA_NAME), draft.backing, draft.voice.takeUnless { draft.legacyMix })
+    }
+
+    internal fun restoreBackup(directory: File, same: (File, File) -> Boolean): Boolean? = synchronized(lock) {
+        require(readDraft(directory) != null) { "Invalid karaoke draft" }
+        if (current.exists()) {
+            return if (directory.listFiles().orEmpty().all {
+                val existing = File(current, it.name)
+                existing.isFile && same(it, existing)
+            }) false else null
         }
-    } catch (_: IOException) {
-        null
+        root.mkdirs()
+        Files.move(directory.toPath(), current.toPath(), StandardCopyOption.ATOMIC_MOVE)
+        restored.tryEmit(Unit)
+        true
+    }
+
+    internal fun restoreLegacyBackup(
+        file: File,
+        title: String,
+        same: (File, File) -> Boolean,
+        check: () -> Unit,
+    ): Boolean? = synchronized(lock) {
+        val frames = karaokeWavFrames(file)
+        require(frames > 0)
+        if (current.exists()) {
+            val draft = readDraft()
+            return if (draft?.legacyMix == true && same(file, draft.backing)) false else null
+        }
+        check()
+        publish(title, interrupted = false, semitones = 0, frames = frames,
+            backingGain = 1f, legacyMix = true, checkCancellation = check) {
+            Files.move(file.toPath(), backing.toPath(), StandardCopyOption.ATOMIC_MOVE)
+        }
+        restored.tryEmit(Unit)
+        true
+    }
+
+    private fun readDraft(directory: File = current): KaraokeDraft? {
+        return try {
+            val metadata = File(directory, METADATA_NAME)
+            if (metadata.length() !in 1..65_536) return null
+            DataInputStream(metadata.inputStream().buffered()).use { input ->
+                if (input.readInt() != DRAFT_VERSION) return null
+                val draft = KaraokeDraft(
+                    interrupted = input.readBoolean(),
+                    semitones = input.readInt(),
+                    frames = input.readLong(),
+                    backingGain = input.readFloat(),
+                    legacyMix = input.readBoolean(),
+                    backing = File(directory, BACKING_NAME),
+                    voice = File(directory, VOICE_NAME).takeIf { it.isFile },
+                    songTitle = input.readBytes().toString(Charsets.UTF_8),
+                )
+                draft.takeIf {
+                    it.frames == karaokeWavFrames(it.backing) && it.frames > 0 &&
+                        it.backingGain.isFinite() && it.backingGain >= 0f &&
+                        (it.legacyMix || it.voice?.length() == it.frames * MONO_FRAME_SIZE)
+                }
+            }
+        } catch (_: IOException) {
+            null
+        }
     }
 
     private fun publish(
@@ -155,12 +201,14 @@ internal class KaraokeDraftStore(private val root: File) {
         }
     }
 
-    private companion object {
-        val lock = Any()
+    companion object {
+        private val lock = Any()
+        private val restored = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        val backupRestores = restored.asSharedFlow()
     }
 }
 
-private fun wavFrames(file: File): Long {
+internal fun karaokeWavFrames(file: File): Long {
     val bytes = file.length() - KARAOKE_WAV_HEADER_BYTES
     val frames = bytes / PCM_FRAME_BYTES
     if (bytes % PCM_FRAME_BYTES != 0L || frames !in 1..MAX_WAV_FRAMES) return 0

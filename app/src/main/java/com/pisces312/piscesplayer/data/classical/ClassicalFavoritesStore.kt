@@ -43,10 +43,36 @@ class ClassicalFavoritesStore @Inject constructor(
     fun isTrackFavorite(songId: String): Boolean = _favoriteTracks.value.containsKey(songId)
 
     /** Toggles the composer (virtual album) and returns the new favorite state. */
+    @Synchronized
     fun toggleComposer(albumId: Long): Boolean = toggle(_favoriteComposers, KEY_COMPOSERS, albumId.toString())
 
     /** Toggles the track and returns the new favorite state. */
+    @Synchronized
     fun toggleTrack(songId: String): Boolean = toggle(_favoriteTracks, KEY_TRACKS, songId)
+
+    @Synchronized
+    internal fun backupFavorites(): JSONObject = JSONObject()
+        .put("composers", JSONObject(_favoriteComposers.value))
+        .put("tracks", JSONObject(_favoriteTracks.value))
+
+    @Synchronized
+    internal fun restoreFavorites(backup: JSONObject): Boolean {
+        fun parse(key: String): Map<String, Long> {
+            val entries = backup.getJSONObject(key)
+            return entries.keys().asSequence().associateWith { entries.getLong(it).also { time -> require(time >= 0) } }
+        }
+
+        val composers = parse("composers") + _favoriteComposers.value
+        val tracks = parse("tracks") + _favoriteTracks.value
+        if (composers == _favoriteComposers.value && tracks == _favoriteTracks.value) return false
+        check(prefs.edit()
+            .putString(KEY_COMPOSERS, JSONObject(composers).toString())
+            .putString(KEY_TRACKS, JSONObject(tracks).toString())
+            .commit()) { "Cannot save classical favorites" }
+        _favoriteComposers.value = composers
+        _favoriteTracks.value = tracks
+        return true
+    }
 
     private fun toggle(
         state: MutableStateFlow<Map<String, Long>>,
