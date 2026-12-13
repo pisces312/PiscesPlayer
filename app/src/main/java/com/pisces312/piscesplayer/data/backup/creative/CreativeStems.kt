@@ -5,14 +5,14 @@ import com.pisces312.piscesplayer.data.audio.audioFileSha256
 import com.pisces312.piscesplayer.data.audio.decodeStoredMp3
 import com.pisces312.piscesplayer.data.audio.readStoredMp3
 import com.pisces312.piscesplayer.data.stems.CompressedStems
-import com.pisces312.piscesplayer.data.stems.STEM_SAMPLE_RATE
 import com.pisces312.piscesplayer.data.stems.StemResult
 import com.pisces312.piscesplayer.data.stems.StemSource
 import com.pisces312.piscesplayer.data.stems.StemStore
 import com.pisces312.piscesplayer.data.stems.compressStemPair
 import com.pisces312.piscesplayer.data.stems.setCompressedStemNames
 import com.pisces312.piscesplayer.data.stems.stemWriteLock
-import com.pisces312.piscesplayer.data.stems.wavHeader
+import io.github.pisces312.inference.stems.STEM_SAMPLE_RATE
+import io.github.pisces312.inference.stems.wavHeader
 import java.io.DataInputStream
 import java.io.File
 import java.io.IOException

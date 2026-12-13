@@ -1,6 +1,6 @@
 package com.pisces312.piscesplayer.data.score
 
-import com.pisces312.piscesplayer.data.rhythm.RhythmPcmFile
+import io.github.pisces312.inference.pcm.RhythmPcmFile
 import java.io.File
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test

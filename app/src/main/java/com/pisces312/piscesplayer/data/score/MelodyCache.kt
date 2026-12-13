@@ -1,7 +1,7 @@
 package com.pisces312.piscesplayer.data.score
 
-import com.pisces312.piscesplayer.data.game.GameNote
 import com.pisces312.piscesplayer.data.stems.StemSource
+import io.github.pisces312.inference.game.GameNote
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption

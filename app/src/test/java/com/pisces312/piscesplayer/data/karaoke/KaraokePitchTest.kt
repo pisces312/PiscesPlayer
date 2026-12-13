@@ -1,8 +1,8 @@
 package com.pisces312.piscesplayer.data.karaoke
 
-import com.pisces312.piscesplayer.data.stems.STEM_SAMPLE_RATE
 import com.pisces312.piscesplayer.data.stems.StemResult
-import com.pisces312.piscesplayer.data.stems.wavHeader
+import io.github.pisces312.inference.stems.STEM_SAMPLE_RATE
+import io.github.pisces312.inference.stems.wavHeader
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Rule

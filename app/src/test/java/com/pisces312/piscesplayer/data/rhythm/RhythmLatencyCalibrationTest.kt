@@ -1,5 +1,6 @@
 package com.pisces312.piscesplayer.data.rhythm
 
+import io.github.pisces312.inference.pcm.RhythmPcmAudio
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull

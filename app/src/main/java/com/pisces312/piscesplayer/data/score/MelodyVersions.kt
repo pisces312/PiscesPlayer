@@ -1,8 +1,8 @@
 package com.pisces312.piscesplayer.data.score
 
 import com.pisces312.piscesplayer.data.analysis.AnalysisVersions
-import com.pisces312.piscesplayer.data.game.VocalNoteProfile
 import com.pisces312.piscesplayer.data.stems.StemSource
+import io.github.pisces312.inference.game.VocalNoteProfile
 import io.github.pisces312.music.score.MelodyClef
 import org.json.JSONObject
 

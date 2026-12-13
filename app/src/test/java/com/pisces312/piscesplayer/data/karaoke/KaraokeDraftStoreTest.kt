@@ -1,6 +1,6 @@
 package com.pisces312.piscesplayer.data.karaoke
 
-import com.pisces312.piscesplayer.data.stems.wavHeader
+import io.github.pisces312.inference.stems.wavHeader
 import java.util.concurrent.CancellationException
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals

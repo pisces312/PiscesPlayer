@@ -10,13 +10,13 @@ import com.pisces312.piscesplayer.data.analysis.AnalysisVersions
 import com.pisces312.piscesplayer.data.analysis.AnalysisVersionStore
 import com.pisces312.piscesplayer.data.chords.ChordRepository
 import com.pisces312.piscesplayer.data.chords.ChordTimeline
-import com.pisces312.piscesplayer.data.game.GAME_SAMPLE_RATE
-import com.pisces312.piscesplayer.data.game.VocalNoteProfile
 import com.pisces312.piscesplayer.data.model.Song
 import com.pisces312.piscesplayer.data.rhythm.RhythmPcmDecoder
 import com.pisces312.piscesplayer.data.stems.StemSeparation
 import com.pisces312.piscesplayer.data.stems.StemSource
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.pisces312.inference.game.GAME_SAMPLE_RATE
+import io.github.pisces312.inference.game.VocalNoteProfile
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit

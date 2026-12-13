@@ -1,6 +1,6 @@
 package com.pisces312.piscesplayer.data.score
 
-import com.pisces312.piscesplayer.data.game.GameNote
+import io.github.pisces312.inference.game.GameNote
 import io.github.pisces312.music.score.ChordKey
 import io.github.pisces312.music.score.MELODY_TICKS_PER_BEAT
 import io.github.pisces312.music.score.MelodyChordTone

@@ -6,8 +6,8 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.AudioTimestamp
 import android.media.MediaRecorder
-import com.pisces312.piscesplayer.data.stems.STEM_SAMPLE_RATE
-import com.pisces312.piscesplayer.data.stems.putSample
+import io.github.pisces312.inference.stems.STEM_SAMPLE_RATE
+import io.github.pisces312.inference.stems.putSample
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicReference

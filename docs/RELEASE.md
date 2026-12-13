@@ -109,10 +109,11 @@ the repository's latest release.
   and is pinned by size and SHA-256 in `ClassicalLibraryInitializer.kt`.
 - Build the signed engine APKs on Windows with `build-release.bat -InferenceEngine`. On Linux
   with the signing variables loaded, use `./gradlew :inference-engine:assembleRelease`.
-  Publish both `piscesplayer-inference-<abi>-<version>.apk` assets on `engine-ort-<version>`,
-  where the initial engine version is `1.27.0-r1`. The tag identifies the exact source used
-  to build the companion APKs. Add the included upstream license notices to the release notes
-  or assets. The player reads the assets' SHA-256 digests from GitHub's Releases API.
+  Publish both `piscesplayer-inference-<abi>-<version>.apk` assets on `engine-ort-<version>`
+  in [Sound Toolkit Releases](https://github.com/pisces312/sound-toolkit/releases) with
+  `--latest=false`. The player offers regular engine releases for new installs and upgrades.
+  Include the buildable engine sources with the exact Toolkit revision, license notices,
+  and the two signed APKs. The player reads the assets' SHA-256 digests from GitHub's Releases API.
 - Increment the engine APK version code and change its version name for new binaries. Preserve
   the AIDL contract for a compatible engine update. Both the engine and the player use the
   same release certificate. `-GitHubApks` still builds the player for both ARM ABIs.

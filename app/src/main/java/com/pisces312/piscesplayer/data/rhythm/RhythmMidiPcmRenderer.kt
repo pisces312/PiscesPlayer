@@ -18,6 +18,8 @@ import androidx.media3.extractor.ExtractorOutput
 import androidx.media3.extractor.PositionHolder
 import androidx.media3.extractor.SeekMap
 import androidx.media3.extractor.TrackOutput
+import io.github.pisces312.inference.pcm.RhythmPcmAudio
+import io.github.pisces312.inference.pcm.RhythmPcmFill
 import java.io.ByteArrayOutputStream
 import java.io.EOFException
 import java.io.IOException

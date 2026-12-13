@@ -2,10 +2,10 @@ package com.pisces312.piscesplayer.data.score
 
 import com.pisces312.piscesplayer.data.chords.ChordAnalyzer
 import com.pisces312.piscesplayer.data.chords.ChordAudio
+import io.github.pisces312.inference.pcm.RhythmPcmFile
 import io.github.pisces312.rhythm.DspAnalysis
 import io.github.pisces312.rhythm.RhythmChartGenerator
 import io.github.pisces312.rhythm.RhythmGenerationException
-import com.pisces312.piscesplayer.data.rhythm.RhythmPcmFile
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder

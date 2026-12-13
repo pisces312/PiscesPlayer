@@ -15,10 +15,11 @@ class InferenceReleaseTest {
             .put(release("1.27.0-r11", "arm64-v8a", digest = ""))
             .put(release("1.27.0-r10", "arm64-v8a"))
             .put(release("1.28.0-r1", "arm64-v8a").put("draft", true))
+            .put(release("1.28.0-r1", "arm64-v8a").put("prerelease", true))
             .put(release("1.28.0-r2", "arm64-v8a").put("tag_name", "v1.28.0"))
         val selected = selectEngineRelease(releases, listOf("arm64-v8a"))
         assertEquals("1.27.0-r10", selected?.version)
-        assertEquals("https://github.com/pisces312/PiscesPlayer/releases/download/engine-ort-1.27.0-r10/" +
+        assertEquals("https://github.com/pisces312/sound-toolkit/releases/download/engine-ort-1.27.0-r10/" +
             "piscesplayer-inference-arm64-v8a-1.27.0-r10.apk", selected?.url)
         assertEquals("1.27.0-r2", selectEngineRelease(releases, listOf("armeabi-v7a"))?.version)
         assertNull(selectEngineRelease(releases, listOf("x86_64")))
@@ -27,7 +28,7 @@ class InferenceReleaseTest {
     @Test
     fun `reinstall can select the installed release when a newer version exists`() {
         val releases = JSONArray().put(release("1.27.0-r2", "arm64-v8a"))
-            .put(release("1.27.0-r1", "arm64-v8a"))
+            .put(release("1.27.0-r1", "arm64-v8a").put("prerelease", true))
         assertEquals("1.27.0-r1", selectEngineRelease(releases, listOf("arm64-v8a"), "1.27.0-r1")?.version)
     }
 

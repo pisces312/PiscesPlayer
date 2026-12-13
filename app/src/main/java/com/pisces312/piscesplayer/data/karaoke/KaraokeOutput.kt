@@ -13,8 +13,8 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import androidx.annotation.MainThread
-import com.pisces312.piscesplayer.data.stems.PCM_FRAME_BYTES
-import com.pisces312.piscesplayer.data.stems.STEM_SAMPLE_RATE
+import io.github.pisces312.inference.stems.PCM_FRAME_BYTES
+import io.github.pisces312.inference.stems.STEM_SAMPLE_RATE
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

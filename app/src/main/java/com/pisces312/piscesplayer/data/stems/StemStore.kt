@@ -4,6 +4,9 @@ import com.pisces312.piscesplayer.data.audio.STEM_MP3_KBPS
 import com.pisces312.piscesplayer.data.audio.audioFileSha256
 import com.pisces312.piscesplayer.data.audio.encodePcmMp3
 import com.pisces312.piscesplayer.data.audio.readStoredMp3
+import io.github.pisces312.inference.stems.PCM_FRAME_BYTES
+import io.github.pisces312.inference.stems.STEM_SAMPLE_RATE
+import io.github.pisces312.inference.stems.wavHeader
 import java.io.DataInputStream
 import java.io.File
 import java.nio.file.Files

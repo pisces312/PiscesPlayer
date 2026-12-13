@@ -16,8 +16,8 @@ android {
         applicationId = namespace
         minSdk = 29
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.27.0-r1"
+        versionCode = 2
+        versionName = "1.27.0-r2"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
@@ -58,7 +58,7 @@ kotlin.compilerOptions {
 }
 
 dependencies {
-    implementation("io.github.pisces312:rhythm:0.1.0")
+    implementation("io.github.pisces312:inference-onnx:0.1.0")
     implementation(libs.onnxruntime.android)
     implementation(libs.kotlinx.coroutines.android)
 }

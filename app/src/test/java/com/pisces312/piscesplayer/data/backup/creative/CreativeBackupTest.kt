@@ -21,7 +21,7 @@ import com.pisces312.piscesplayer.data.rhythm.RhythmTapTake
 import com.pisces312.piscesplayer.data.stems.StemSeparation
 import com.pisces312.piscesplayer.data.stems.StemSource
 import com.pisces312.piscesplayer.data.stems.StemStore
-import com.pisces312.piscesplayer.data.stems.wavHeader
+import io.github.pisces312.inference.stems.wavHeader
 import io.github.pisces312.rhythm.RhythmChart
 import io.github.pisces312.rhythm.RhythmNote
 import io.mockk.mockk

@@ -7,10 +7,10 @@ import androidx.lifecycle.ViewModel
 import com.pisces312.piscesplayer.data.model.Song
 import com.pisces312.piscesplayer.data.rhythm.RhythmPcmDecoder
 import com.pisces312.piscesplayer.data.score.OriginalAudioScoreRepository
-import com.pisces312.piscesplayer.data.score.SOLO_CLIP_MS
-import com.pisces312.piscesplayer.data.score.resampleSoloClip
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.pisces312.inference.score.SOLO_CLIP_MS
+import io.github.pisces312.inference.score.resampleSoloClip
 import javax.inject.Inject
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException

@@ -41,6 +41,7 @@ python tools/karaoke-mp3/build.py /path/to/android-sdk/ndk/29.0.14206865
 | AndroidX Compose/UI | Compose BOM, UI, UI graphics/tooling, Foundation, Animation, Material icons, Material3, ConstraintLayout Compose, Glance | Apache-2.0, AndroidX source |
 | AndroidX architecture/data | Lifecycle, Navigation, Paging, Room, Hilt integration, Benchmark/profile modules | Apache-2.0, AndroidX source |
 | Media playback | AndroidX Media3 ExoPlayer/session/UI/MIDI/Transformer, Jellyfin FFmpeg decoder | Apache-2.0 for AndroidX; Jellyfin FFmpeg decoder GPL-3.0 |
+| Offline inference core | [Sound Toolkit inference modules](https://github.com/pisces312/sound-toolkit) | GPL-3.0-or-later. The player uses the PCM and transcription types from `inference-core`. The companion APK also uses `inference-onnx`, which retains the MIT notice for the Transkun adaptation. |
 | Offline inference engine | ONNX Runtime Android | MIT. The optional signed engine APK includes ONNX Runtime and its upstream notices. GAME model files are downloaded from the upstream release on request or imported from a local folder. |
 | Soundscape PCM mixer | Sound Toolkit `soundscape` | Apache-2.0. The dependency includes its license in `META-INF/LICENSE-pisces-soundscape.txt`. |
 | Soundscape noise synthesis | Sound Toolkit `soundscape-noise` | GPL-3.0-or-later. The dependency includes its license and the SleepRadio provenance notice in `META-INF`. |

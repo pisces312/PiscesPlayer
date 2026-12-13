@@ -14,6 +14,7 @@ import com.pisces312.piscesplayer.data.service.player.DualPlayerEngine
 import com.pisces312.piscesplayer.di.AppScope
 import com.pisces312.piscesplayer.utils.MediaItemBuilder
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.pisces312.inference.stems.spleeterSegmentation
 import java.io.File
 import java.io.IOException
 import java.io.InputStream

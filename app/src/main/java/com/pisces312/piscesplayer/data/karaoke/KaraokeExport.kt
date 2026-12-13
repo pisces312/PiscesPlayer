@@ -7,8 +7,8 @@ import com.pisces312.piscesplayer.data.audio.KARAOKE_MP3_KBPS
 import com.pisces312.piscesplayer.data.audio.MP3_BLOCK_FRAMES
 import com.pisces312.piscesplayer.data.audio.mp3StorageAvailable
 import com.pisces312.piscesplayer.data.audio.writeStoredMp3
-import com.pisces312.piscesplayer.data.stems.PCM_FRAME_BYTES
-import com.pisces312.piscesplayer.data.stems.wavHeader
+import io.github.pisces312.inference.stems.PCM_FRAME_BYTES
+import io.github.pisces312.inference.stems.wavHeader
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder

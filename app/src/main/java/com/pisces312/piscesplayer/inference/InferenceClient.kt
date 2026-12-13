@@ -7,11 +7,11 @@ import android.content.ServiceConnection
 import android.os.Bundle
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
-import com.pisces312.piscesplayer.data.game.GameInference
-import com.pisces312.piscesplayer.data.game.VocalNoteProfile
-import com.pisces312.piscesplayer.data.game.gameModelNames
-import com.pisces312.piscesplayer.data.rhythm.RhythmPcmFile
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.pisces312.inference.game.GameInference
+import io.github.pisces312.inference.game.VocalNoteProfile
+import io.github.pisces312.inference.game.gameModelNames
+import io.github.pisces312.inference.pcm.RhythmPcmFile
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File

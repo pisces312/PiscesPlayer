@@ -6,8 +6,8 @@ import com.pisces312.piscesplayer.data.audio.decodeStoredMp3
 import com.pisces312.piscesplayer.data.audio.encodePcmMp3
 import com.pisces312.piscesplayer.data.audio.materializePcm
 import com.pisces312.piscesplayer.data.audio.readStoredMp3
-import com.pisces312.piscesplayer.data.stems.PCM_FRAME_BYTES
-import com.pisces312.piscesplayer.data.stems.wavHeader
+import io.github.pisces312.inference.stems.PCM_FRAME_BYTES
+import io.github.pisces312.inference.stems.wavHeader
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File

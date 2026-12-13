@@ -2,7 +2,7 @@ package com.pisces312.piscesplayer.data.score
 
 import com.pisces312.piscesplayer.data.chords.ChordSegment
 import com.pisces312.piscesplayer.data.chords.ChordTimeline
-import com.pisces312.piscesplayer.data.game.GameNote
+import io.github.pisces312.inference.game.GameNote
 import io.github.pisces312.music.score.ChordKey
 import io.github.pisces312.music.score.ChordSymbol
 import io.github.pisces312.music.score.MelodyScore

@@ -7,10 +7,10 @@ import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.SonicAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import com.pisces312.piscesplayer.data.audio.materializePcm
-import com.pisces312.piscesplayer.data.stems.PCM_FRAME_BYTES
-import com.pisces312.piscesplayer.data.stems.STEM_SAMPLE_RATE
 import com.pisces312.piscesplayer.data.stems.StemResult
-import com.pisces312.piscesplayer.data.stems.wavHeader
+import io.github.pisces312.inference.stems.PCM_FRAME_BYTES
+import io.github.pisces312.inference.stems.STEM_SAMPLE_RATE
+import io.github.pisces312.inference.stems.wavHeader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive

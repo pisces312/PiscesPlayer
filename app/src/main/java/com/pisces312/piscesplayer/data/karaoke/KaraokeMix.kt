@@ -1,6 +1,6 @@
 package com.pisces312.piscesplayer.data.karaoke
 
-import com.pisces312.piscesplayer.data.stems.STEM_SAMPLE_RATE
+import io.github.pisces312.inference.stems.STEM_SAMPLE_RATE
 import kotlin.math.roundToLong
 
 private const val NANOS_PER_SECOND = 1_000_000_000L

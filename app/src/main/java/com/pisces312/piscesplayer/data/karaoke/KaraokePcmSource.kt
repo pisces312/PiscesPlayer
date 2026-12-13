@@ -1,7 +1,7 @@
 package com.pisces312.piscesplayer.data.karaoke
 
-import com.pisces312.piscesplayer.data.stems.PCM_FRAME_BYTES
-import com.pisces312.piscesplayer.data.stems.STEM_SAMPLE_RATE
+import io.github.pisces312.inference.stems.PCM_FRAME_BYTES
+import io.github.pisces312.inference.stems.STEM_SAMPLE_RATE
 import java.io.Closeable
 import java.io.File
 import java.io.RandomAccessFile

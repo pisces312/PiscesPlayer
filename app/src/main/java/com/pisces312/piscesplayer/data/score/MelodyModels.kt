@@ -3,8 +3,8 @@ package com.pisces312.piscesplayer.data.score
 import android.content.Context
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
-import com.pisces312.piscesplayer.data.game.gameModelNames
 import com.pisces312.piscesplayer.data.stems.stemHex
+import io.github.pisces312.inference.game.gameModelNames
 import java.io.File
 import java.io.IOException
 import java.io.InputStream

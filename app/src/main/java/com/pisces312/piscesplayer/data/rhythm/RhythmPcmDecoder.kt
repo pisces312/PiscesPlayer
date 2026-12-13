@@ -13,6 +13,8 @@ import android.media.MediaFormat
 import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
+import io.github.pisces312.inference.pcm.RhythmPcmAudio
+import io.github.pisces312.inference.pcm.RhythmPcmFile
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException

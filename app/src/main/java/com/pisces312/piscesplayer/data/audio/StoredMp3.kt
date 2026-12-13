@@ -1,8 +1,8 @@
 package com.pisces312.piscesplayer.data.audio
 
 import androidx.annotation.Keep
-import com.pisces312.piscesplayer.data.stems.STEM_SAMPLE_RATE
-import com.pisces312.piscesplayer.data.stems.wavHeader
+import io.github.pisces312.inference.stems.STEM_SAMPLE_RATE
+import io.github.pisces312.inference.stems.wavHeader
 import java.io.DataInputStream
 import java.io.File
 import java.io.OutputStream

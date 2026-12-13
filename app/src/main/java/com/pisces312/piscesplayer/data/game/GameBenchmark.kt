@@ -8,6 +8,9 @@ import android.os.Build
 import android.os.Debug
 import android.os.SystemClock
 import androidx.documentfile.provider.DocumentFile
+import io.github.pisces312.inference.game.GAME_SAMPLE_RATE
+import io.github.pisces312.inference.game.gameModelNames
+import io.github.pisces312.inference.game.readGameWav
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder

@@ -1,8 +1,8 @@
 package com.pisces312.piscesplayer.inference
 
-import com.pisces312.piscesplayer.data.game.GameNote
-import com.pisces312.piscesplayer.data.score.PianoEvent
-import com.pisces312.piscesplayer.data.score.PianoInterval
+import io.github.pisces312.inference.game.GameNote
+import io.github.pisces312.inference.score.PianoEvent
+import io.github.pisces312.inference.score.PianoInterval
 import java.io.DataInputStream
 import java.io.DataOutputStream
 

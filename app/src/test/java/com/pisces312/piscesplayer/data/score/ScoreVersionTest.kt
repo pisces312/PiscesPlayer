@@ -8,8 +8,8 @@ import com.pisces312.piscesplayer.data.chords.ChordChangeRate
 import com.pisces312.piscesplayer.data.chords.ChordSegment
 import com.pisces312.piscesplayer.data.chords.ChordTimeline
 import com.pisces312.piscesplayer.data.chords.ChordVersionData
-import com.pisces312.piscesplayer.data.game.GameNote
-import com.pisces312.piscesplayer.data.game.VocalNoteProfile
+import io.github.pisces312.inference.game.GameNote
+import io.github.pisces312.inference.game.VocalNoteProfile
 import io.github.pisces312.music.score.ChordSymbol
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

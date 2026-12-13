@@ -11,7 +11,6 @@ import androidx.lifecycle.viewModelScope
 import com.pisces312.piscesplayer.R
 import com.pisces312.piscesplayer.data.analysis.AnalysisVersions
 import com.pisces312.piscesplayer.data.chords.ChordTimeline
-import com.pisces312.piscesplayer.data.game.VocalNoteProfile
 import com.pisces312.piscesplayer.data.model.Song
 import com.pisces312.piscesplayer.data.score.MelodyAudioTooLong
 import com.pisces312.piscesplayer.data.score.MelodyInput
@@ -30,6 +29,7 @@ import com.pisces312.piscesplayer.data.stems.StemSource
 import com.pisces312.piscesplayer.data.score.buildMelodyScore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.pisces312.inference.game.VocalNoteProfile
 import io.github.pisces312.music.score.MelodyScore
 import io.github.pisces312.music.score.writeMelodyMusicXml
 import javax.inject.Inject

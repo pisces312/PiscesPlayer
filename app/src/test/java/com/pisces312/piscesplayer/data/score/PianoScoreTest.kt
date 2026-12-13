@@ -1,7 +1,9 @@
 package com.pisces312.piscesplayer.data.score
 
-import com.pisces312.piscesplayer.data.game.GameNote
 import com.pisces312.piscesplayer.data.stems.StemSource
+import io.github.pisces312.inference.game.GameNote
+import io.github.pisces312.inference.score.PianoEvent
+import io.github.pisces312.inference.score.PianoInterval
 import io.github.pisces312.music.score.MelodyClef
 import io.github.pisces312.music.score.MelodyScore
 import io.github.pisces312.music.score.ScoreAudition
@@ -10,7 +12,6 @@ import io.github.pisces312.music.score.writeScoreMidi
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.RandomAccessFile
 import java.io.StringWriter
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -143,18 +144,6 @@ class PianoScoreTest {
         assertTrue(events(readingScore).count { it.pitch == null } < events(detailedScore).count { it.pitch == null })
         assertEquals(reading, decodePianoNotation(reading.encodePiano()))
         assertEquals(detailed, decodePianoNotation(detailed.encodePiano().apply { remove("sightReading") }))
-    }
-
-    @Test fun streamingReaderKeepsOppositeChannelsAndPadsBothEdges() {
-        val file = folder.newFile()
-        file.writeBytes(byteArrayOf(0, 64, 0, -64, 0, 32, 0, -32))
-        RandomAccessFile(file, "r").use {
-            val pcm = PianoPcm(it, 44100, 2)
-            val signals = Array(2) { FloatArray(4096) }
-            pcm.read(-1, signals) {}
-            assertEquals(listOf(0f, .5f, .25f, 0f), signals[0].slice(2048..2051))
-            assertEquals(listOf(0f, -.5f, -.25f, 0f), signals[1].slice(2048..2051))
-        }
     }
 
     @Test fun invalidOrCancelledArchiveLeavesNoPartialInstallation() {

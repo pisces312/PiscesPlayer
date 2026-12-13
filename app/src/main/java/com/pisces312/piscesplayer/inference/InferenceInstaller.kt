@@ -292,7 +292,7 @@ internal class InferenceInstaller @Inject constructor(
 
     private fun findRelease(requiredVersion: String?): EngineRelease {
         check(packageName == ENGINE_PACKAGE) { "Use a matching debug engine APK with debug builds" }
-        val url = "https://api.github.com/repos/pisces312/PiscesPlayer/releases?per_page=100"
+        val url = "https://api.github.com/repos/$ENGINE_RELEASE_REPOSITORY/releases?per_page=100"
         val request = Request.Builder().url(url).build()
         return client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("GitHub HTTP ${response.code}")
@@ -305,17 +305,18 @@ internal class InferenceInstaller @Inject constructor(
 internal fun selectEngineRelease(releases: JSONArray, abis: List<String>, requiredVersion: String? = null): EngineRelease? {
     val versions = (0 until releases.length()).mapNotNull { index ->
         val release = releases.optJSONObject(index) ?: return@mapNotNull null
-        if (release.optBoolean("draft") || release.optBoolean("prerelease")) return@mapNotNull null
+        if (release.optBoolean("draft")) return@mapNotNull null
         val tag = release.optString("tag_name")
         if (!tag.startsWith(ENGINE_RELEASE_PREFIX)) return@mapNotNull null
         val version = tag.removePrefix(ENGINE_RELEASE_PREFIX)
         if (!ENGINE_VERSION.matches(version) || requiredVersion != null && version != requiredVersion) return@mapNotNull null
+        if (release.optBoolean("prerelease") && requiredVersion == null) return@mapNotNull null
         val assets = release.optJSONArray("assets") ?: return@mapNotNull null
         val ordered = (0 until assets.length()).mapNotNull(assets::optJSONObject)
         for (abi in abis) {
             val name = "piscesplayer-inference-$abi-$version.apk"
             val asset = ordered.firstOrNull { it.optString("name") == name } ?: continue
-            val url = "https://github.com/pisces312/PiscesPlayer/releases/download/$tag/$name"
+            val url = "https://github.com/$ENGINE_RELEASE_REPOSITORY/releases/download/$tag/$name"
             val bytes = asset.optLong("size")
             val digest = asset.optString("digest").removePrefix("sha256:")
             if (bytes in 1..64L * 1024 * 1024 && SHA256.matches(digest)) {
@@ -327,6 +328,7 @@ internal fun selectEngineRelease(releases: JSONArray, abis: List<String>, requir
     return versions.maxWithOrNull { first, second -> compareEngineVersions(first.version, second.version) }
 }
 
+private const val ENGINE_RELEASE_REPOSITORY = "pisces312/sound-toolkit"
 private val ENGINE_VERSION = Regex("[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}-r[0-9]{1,4}")
 private val SHA256 = Regex("[a-f0-9]{64}")
 private fun compareEngineVersions(a: String, b: String): Int {

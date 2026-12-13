@@ -9,9 +9,9 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.SavedStateHandle
 import com.pisces312.piscesplayer.R
 import com.pisces312.piscesplayer.data.model.Song
-import com.pisces312.piscesplayer.data.stems.STEM_SAMPLE_RATE
 import com.pisces312.piscesplayer.data.stems.StemResult
 import com.pisces312.piscesplayer.data.stems.retainStemFiles
+import io.github.pisces312.inference.stems.STEM_SAMPLE_RATE
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicBoolean

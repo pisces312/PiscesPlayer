@@ -5,12 +5,13 @@ import android.content.Context
 import android.net.Uri
 import com.pisces312.piscesplayer.data.analysis.AnalysisVersions
 import com.pisces312.piscesplayer.data.analysis.AnalysisVersionStore
-import com.pisces312.piscesplayer.data.game.GameNote
 import com.pisces312.piscesplayer.data.model.Song
 import com.pisces312.piscesplayer.data.rhythm.RhythmPcmDecoder
 import com.pisces312.piscesplayer.data.stems.StemSeparation
 import com.pisces312.piscesplayer.data.stems.StemSource
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.pisces312.inference.game.GameNote
+import io.github.pisces312.inference.score.PianoEvent
 import java.io.File
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
