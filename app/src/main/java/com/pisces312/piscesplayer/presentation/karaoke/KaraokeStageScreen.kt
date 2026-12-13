@@ -317,7 +317,7 @@ private fun KaraokePreparation(song: Song, state: StemSongState?, separation: St
                     Text(
                         stringResource(when {
                             busy || startFailed -> R.string.stem_busy
-                            failed -> state.task?.failureLabelRes ?: R.string.stem_failed
+                            failed -> state.task.failureLabelRes
                             else -> R.string.karaoke_prepare_detail
                         }),
                         textAlign = TextAlign.Center,

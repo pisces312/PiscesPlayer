@@ -1,7 +1,5 @@
 package com.pisces312.piscesplayer.inference
 
-import android.app.Activity
-import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -9,9 +7,11 @@ import android.content.ServiceConnection
 import android.os.Bundle
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
-import android.os.ResultReceiver
-import androidx.core.os.BundleCompat
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
 import io.github.pisces312.inference.game.GameInference
 import io.github.pisces312.inference.game.VocalNoteProfile
 import io.github.pisces312.inference.game.gameModelNames
@@ -27,19 +27,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
-internal class InferenceEngineRequired : IOException("PiscesPlayer inference engine is required")
-
-internal class InferenceEngineConnectionFailed(message: String, cause: Exception? = null) : IOException(message, cause)
+internal class InferenceEngineConnectionFailed(message: String) : IOException(message)
 
 @Singleton
 internal class InferenceClient @Inject constructor(
     @ApplicationContext private val context: Context,
-    val installer: InferenceInstaller,
 ) {
-    suspend fun requireEngine() {
-        if (!installer.awaitEngine()) throw InferenceEngineRequired()
-    }
-
     suspend fun separate(
         pcm: RhythmPcmFile, models: List<File>, vocals: File, backing: File,
         onProgress: (Float) -> Unit, onModelLoaded: () -> Unit,
@@ -97,7 +90,6 @@ internal class InferenceClient @Inject constructor(
         task: Int, params: Bundle, inputs: List<File>, outputs: List<File>,
         onProgress: (Int, Int, Int) -> Unit = { _, _, _ -> },
     ): Bundle = withContext(Dispatchers.IO) {
-        if (installer.installed() == null) throw InferenceEngineRequired()
         val connected = CompletableDeferred<IBinder>()
         val connection = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName, service: IBinder) {
@@ -111,23 +103,13 @@ internal class InferenceClient @Inject constructor(
                 connected.completeExceptionally(InferenceEngineConnectionFailed("Engine connection was lost"))
             }
         }
-        val intent = Intent().setClassName(installer.packageName, "$ENGINE_PACKAGE.InferenceService")
-        var activation: ResultReceiver? = null
+        val intent = Intent(context, InferenceService::class.java)
         try {
-            try {
-                if (!context.bindService(intent, connection, Context.BIND_AUTO_CREATE)) {
-                    activation = launchEngine()
-                    if (!context.bindService(intent, connection, Context.BIND_AUTO_CREATE)) {
-                        throw InferenceEngineConnectionFailed("Android refused to bind the inference service")
-                    }
-                }
-            } catch (error: SecurityException) {
-                throw InferenceEngineConnectionFailed("Android denied access to the inference service", error)
+            if (!context.bindService(intent, connection, Context.BIND_AUTO_CREATE)) {
+                throw InferenceEngineConnectionFailed("Android refused to bind the inference service")
             }
             val binder = withTimeoutOrNull(8_000) { connected.await() }
                 ?: throw InferenceEngineConnectionFailed("Inference service connection timed out")
-            activation?.send(Activity.RESULT_OK, null)
-            activation = null
             val service = IInferenceService.Stub.asInterface(binder)
             val descriptors = mutableListOf<ParcelFileDescriptor>()
             try {
@@ -166,42 +148,19 @@ internal class InferenceClient @Inject constructor(
                 descriptors.forEach { runCatching(it::close) }
             }
         } finally {
-            try {
-                activation?.send(Activity.RESULT_CANCELED, null)
-            } finally {
-                runCatching { context.unbindService(connection) }
-            }
-        }
-    }
-
-    private suspend fun launchEngine(): ResultReceiver = withContext(Dispatchers.Main.immediate) {
-        val ready = CompletableDeferred<ResultReceiver>()
-        val reply = object : ResultReceiver(null) {
-            override fun onReceiveResult(resultCode: Int, resultData: Bundle?) {
-                val dismiss = resultData?.let {
-                    BundleCompat.getParcelable(it, ENGINE_LAUNCH_REPLY, ResultReceiver::class.java)
-                }
-                if (resultCode != Activity.RESULT_OK || dismiss == null) {
-                    ready.completeExceptionally(InferenceEngineConnectionFailed("Engine activation failed"))
-                } else if (!ready.complete(dismiss)) {
-                    dismiss.send(Activity.RESULT_CANCELED, null)
-                }
-            }
-        }
-        val intent = Intent().setClassName(installer.packageName, "$ENGINE_PACKAGE.InferenceLaunchActivity")
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            .putExtra(ENGINE_LAUNCH_REPLY, reply)
-        try {
-            context.startActivity(intent)
-            withTimeoutOrNull(8_000) { ready.await() }
-                ?: throw InferenceEngineConnectionFailed("Engine activation timed out")
-        } catch (error: ActivityNotFoundException) {
-            throw InferenceEngineConnectionFailed("Installed engine does not support foreground activation", error)
-        } finally {
-            ready.cancel()
+            runCatching { context.unbindService(connection) }
         }
     }
 }
+
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+internal interface InferenceEntryPoint {
+    fun inferenceClient(): InferenceClient
+}
+
+internal fun inferenceEntryPoint(context: Context): InferenceEntryPoint =
+    EntryPointAccessors.fromApplication(context, InferenceEntryPoint::class.java)
 
 private fun RhythmPcmFile.parameters() = Bundle().apply {
     putInt("rate", sampleRate)

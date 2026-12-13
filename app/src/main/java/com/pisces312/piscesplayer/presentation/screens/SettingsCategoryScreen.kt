@@ -202,7 +202,6 @@ import com.pisces312.piscesplayer.presentation.settings.search.settingHighlight
 import com.pisces312.piscesplayer.presentation.viewmodel.LyricsRefreshProgress
 import com.pisces312.piscesplayer.presentation.viewmodel.M3uSyncViewModel
 import com.pisces312.piscesplayer.presentation.viewmodel.PlayerViewModel
-import com.pisces312.piscesplayer.presentation.components.InferenceEngineManagementDialog
 import com.pisces312.piscesplayer.presentation.viewmodel.SettingsViewModel
 import com.pisces312.piscesplayer.ui.theme.RoundedSans
 import com.pisces312.piscesplayer.utils.AppLogCollector
@@ -1480,16 +1479,7 @@ fun SettingsCategoryScreen(
                         SettingsCategory.AI -> {
                             var showStemModels by rememberSaveable { mutableStateOf(false) }
                             var showStemCompression by rememberSaveable { mutableStateOf(false) }
-                            var showInferenceEngine by rememberSaveable { mutableStateOf(false) }
                             SettingsSubsection(title = stringResource(R.string.stem_local_separation)) {
-                                SettingsItem(
-                                    title = stringResource(R.string.inference_engine_title),
-                                    subtitle = stringResource(R.string.inference_engine_subtitle),
-                                    leadingIcon = { Icon(Icons.Rounded.SystemUpdate, null, tint = MaterialTheme.colorScheme.secondary) },
-                                    trailingIcon = { Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                                    modifier = Modifier.settingHighlight("item_ai_inference_engine", highlightKey),
-                                    onClick = { showInferenceEngine = true }
-                                )
                                 SettingsItem(
                                     title = stringResource(R.string.stem_model_manage),
                                     subtitle = stringResource(R.string.stem_model_manage_subtitle),
@@ -1517,9 +1507,6 @@ fun SettingsCategoryScreen(
                             }
                             if (showStemCompression) {
                                 StemCompressionDialog(playerViewModel.stemSeparation) { showStemCompression = false }
-                            }
-                            if (showInferenceEngine) {
-                                InferenceEngineManagementDialog(onDismiss = { showInferenceEngine = false })
                             }
                             if (showStemModels) {
                                 StemModelStorageDialog(

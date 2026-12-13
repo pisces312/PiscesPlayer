@@ -1,4 +1,0 @@
-<resources>
-    <string name="app_name">PiscesPlayer 推理引擎</string>
-    <string name="engine_launching">正在启动离线推理引擎…</string>
-</resources>

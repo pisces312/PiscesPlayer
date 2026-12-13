@@ -53,7 +53,6 @@ internal suspend fun runGameBenchmark(
 ): GameBenchmarkResult = benchmarkLock.withLock {
     withContext(Dispatchers.IO) {
         val inferenceClient = inferenceEntryPoint(context).inferenceClient()
-        inferenceClient.requireEngine()
         val start = SystemClock.elapsedRealtime()
         val baselinePss = Debug.getPss()
         val peakPss = AtomicLong(baselinePss)

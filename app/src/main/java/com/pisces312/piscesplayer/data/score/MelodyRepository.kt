@@ -92,7 +92,6 @@ internal class MelodyRepository @Inject constructor(
             retainStemFiles(stems.vocals, stems.accompaniment).use {
                 if (stems.frames > Int.MAX_VALUE) throw MelodyAudioTooLong()
                 if (!hasModel()) throw MelodyModelMissing()
-                inference.requireEngine()
                 val duration = (stems.frames * 1_000.0 / GAME_SAMPLE_RATE).roundToLong().coerceAtLeast(1)
                 val generation = requireNotNull(stems.vocals.parentFile).name
                 val oldInput = previous?.input?.takeIf { it.durationMs == duration }

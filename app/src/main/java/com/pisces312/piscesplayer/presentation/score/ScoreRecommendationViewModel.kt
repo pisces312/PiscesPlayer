@@ -39,10 +39,6 @@ internal class ScoreRecommendationViewModel @Inject constructor(
     private val original: OriginalAudioScoreRepository,
     private val inference: InferenceClient,
 ) : ViewModel() {
-    val engineVersion = inference.installer.installedVersion
-
-    suspend fun requestEngine(): Boolean = inference.installer.awaitEngine()
-
     suspend fun lastUsed(song: Song): ScoreRecommendation.LastUsed? = try {
         original.pianoMode(song, null)?.let { ScoreRecommendation.LastUsed(it) }
     } catch (cancelled: CancellationException) {

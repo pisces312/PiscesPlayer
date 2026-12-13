@@ -1,20 +1,3 @@
 <resources>
-    <string name="inference_engine_title">离线推理引擎</string>
-    <string name="inference_engine_subtitle">安装、升级或重新安装本地音频分析所用的共享引擎</string>
-    <string name="inference_engine_required">此功能需要共享的离线推理引擎。</string>
-    <string name="inference_engine_checking">正在查找推理引擎安装包…</string>
-    <string name="inference_engine_offer">引擎 %1$s · %2$s。下载后需确认 Android 安装，分轨和扒谱共用此引擎。</string>
-    <string name="inference_engine_downloading">正在下载推理引擎…</string>
-    <string name="inference_engine_permission">请允许 PiscesPlayer 安装已签名的引擎，之后返回本页。</string>
-    <string name="inference_engine_installing">正在等待 Android 完成引擎安装…</string>
-    <string name="inference_engine_current">已安装最新版本的引擎。</string>
-    <string name="inference_engine_failed">无法安装推理引擎。请重试，或选择签名与版本匹配的引擎 APK。</string>
-    <string name="inference_engine_download">下载并安装</string>
-    <string name="inference_engine_allow">允许安装</string>
-    <string name="inference_engine_update">检查升级</string>
-    <string name="inference_engine_reinstall">重新安装引擎</string>
-    <string name="inference_engine_import">选择引擎 APK</string>
-    <string name="inference_engine_installed">已安装 %1$s，供分轨和扒谱共用。</string>
-    <string name="inference_engine_close">关闭</string>
-    <string name="stem_engine_connection_failed">系统未能启动离线推理引擎。请更新推理引擎后重试。如果仍失败，请在系统设置中允许推理引擎关联启动。</string>
+    <string name="stem_engine_connection_failed">无法启动离线推理服务，请重试。</string>
 </resources>

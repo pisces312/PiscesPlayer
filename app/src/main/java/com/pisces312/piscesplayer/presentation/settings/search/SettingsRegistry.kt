@@ -658,16 +658,6 @@ object SettingsRegistry {
             ),
 
             SettingSpec(
-                id = "ai_inference_engine",
-                itemKey = "item_ai_inference_engine",
-                titleRes = R.string.inference_engine_title,
-                subtitleRes = R.string.inference_engine_subtitle,
-                category = SettingsCategory.AI,
-                subscreenRoute = Screen.SettingsCategory.createRoute(SettingsCategory.AI.id),
-                type = SettingType.ACTION,
-                keywordsStatic = listOf("ONNX", "offline inference", "upgrade", "reinstall", "推理", "升级", "重新安装")
-            ),
-            SettingSpec(
                 id = "stem_compress_existing",
                 itemKey = "item_stem_compress_existing",
                 titleRes = R.string.stem_compress_existing,

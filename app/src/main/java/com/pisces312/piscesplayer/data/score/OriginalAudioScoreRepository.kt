@@ -125,7 +125,6 @@ internal class OriginalAudioScoreRepository @Inject constructor(
             val cached = cache.load(source, ORIGINAL_AUDIO_MODEL_ID)
             if (cached != null) return@withLock cached
             if (!hasModel()) throw MelodyModelMissing()
-            inference.requireEngine()
             val job = currentCoroutineContext()
             val checkCancellation = { job.ensureActive() }
             progress(MelodyStage.BEATS, null)

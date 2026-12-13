@@ -99,29 +99,15 @@ package name and signing key match the running app.
 
 ## Optional packages
 
-The classical collection and the shared offline inference engine have their own asset releases.
-Publish these assets before the player version that downloads them. Keep the asset releases
-available for existing installations and set `--latest=false` so the player release remains
-the repository's latest release.
+Publish the classical collection before the player version that downloads it.
+Keep the asset release available for existing installations and use `--latest=false`.
+The `assets-classical-v1` release includes `release-assets/classical-midi-v1.zip`
+and the track-level attribution. The player pins the ZIP by size and SHA-256.
 
-- `assets-classical-v1` carries `release-assets/classical-midi-v1.zip` and
-  `release-assets/CLASSICAL_LICENSES.md`. The ZIP also contains the track-level attribution
-  and is pinned by size and SHA-256 in `ClassicalLibraryInitializer.kt`.
-- Build the signed engine APKs on Windows with `build-release.bat -InferenceEngine`. On Linux
-  with the signing variables loaded, use `./gradlew :inference-engine:assembleRelease`.
-  Publish both `piscesplayer-inference-<abi>-<version>.apk` assets on `engine-ort-<version>`
-  in [Sound Toolkit Releases](https://github.com/pisces312/sound-toolkit/releases) with
-  `--latest=false`. The player offers regular engine releases for new installs and upgrades.
-  Include the buildable engine sources with the exact Toolkit revision, license notices,
-  and the two signed APKs. The player reads the assets' SHA-256 digests from GitHub's Releases API.
-- Increment the engine APK version code and change its version name for new binaries. Preserve
-  the AIDL contract for a compatible engine update. Both the engine and the player use the
-  same release certificate. `-GitHubApks` still builds the player for both ARM ABIs.
-
-Before publishing, verify fresh offline playback, classical pack download and import, migration of an
-existing downloaded collection, first model use, Android installation confirmation, engine update
-and reinstall, and each inference feature on the release build. The two packages can be selected
-locally from the classical collection and engine installer dialogs during device testing.
+The player APK includes its inference service and ONNX Runtime. The Spleeter,
+GAME, Basic Pitch and Transkun model files are downloaded or imported by the
+respective features. Verify separation and transcription on a signed build, along
+with the classical pack download and import.
 
 
 ## Publishing

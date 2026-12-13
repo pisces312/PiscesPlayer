@@ -42,10 +42,6 @@
     <!-- In-app updater: installs the downloaded APK of a newer published build. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
-    <uses-permission android:name="${inferencePackage}.BIND" />
-    <queries>
-        <package android:name="${inferencePackage}" />
-    </queries>
 
     <application
         android:name=".PiscesPlayerApplication"
@@ -279,7 +275,10 @@
                 android:value="true" />
         </service>
 
-        <receiver android:name=".inference.InferenceInstallReceiver" android:exported="false" />
+        <service
+            android:name=".inference.InferenceService"
+            android:exported="false"
+            android:process=":inference" />
         <receiver
             android:name=".data.update.UpdateInstallReceiver"
             android:exported="false" />

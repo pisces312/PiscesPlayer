@@ -546,7 +546,7 @@ internal fun MelodyScoreScreen(
                     val busy = stemState.anotherSongRunning
                     val message = when {
                         busy -> R.string.stem_busy
-                        failed -> stemState.task?.failureLabelRes ?: R.string.stem_failed
+                        failed -> stemState.task.failureLabelRes
                         else -> R.string.melody_score_needs_stems
                     }
                     Text(stringResource(message))
@@ -611,13 +611,6 @@ internal fun MelodyScoreScreen(
                             playerViewModel.sendToast(context.getString(modelLinkFailure))
                         }
                     }) { Text(stringResource(if (viewModel.usingPolyphonicModel) R.string.original_score_model_link else R.string.melody_score_model_link)) }
-                }
-                state == MelodyScoreState.NeedsEngine -> ScoreStatus {
-                    Text(stringResource(R.string.inference_engine_required))
-                    Button(onClick = {
-                        if (piano == true) viewModel.generatePiano(supportedSong)
-                        else viewModel.load(supportedSong)
-                    }) { Text(stringResource(R.string.inference_engine_download)) }
                 }
                 state == MelodyScoreState.AudioTooLong -> ScoreStatus {
                     Text(stringResource(R.string.melody_score_audio_too_long))

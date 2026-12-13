@@ -119,6 +119,7 @@ class PiscesPlayerApplication : Application(), ImageLoaderFactory, Configuration
 
     override fun onCreate() {
         super.onCreate()
+        if (Application.getProcessName() != packageName) return
 
         // Must run before anything opens the database. When the file on disk was written by a
         // build with a newer schema, Room throws from `onDowngrade` on whichever thread touches
@@ -225,6 +226,7 @@ class PiscesPlayerApplication : Application(), ImageLoaderFactory, Configuration
     @Suppress("DEPRECATION")
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+        if (Application.getProcessName() != packageName) return
 
         imageLoader.get().memoryCache?.trimMemory(level)
 

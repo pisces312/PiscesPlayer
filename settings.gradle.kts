@@ -31,5 +31,4 @@ dependencyResolutionManagement {
 rootProject.name = "PiscesPlayer"
 include(":app")
 include(":baselineprofile")
-include(":inference-engine")
 includeBuild("tools/sound-toolkit")

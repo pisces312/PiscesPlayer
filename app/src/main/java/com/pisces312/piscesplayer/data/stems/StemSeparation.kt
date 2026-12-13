@@ -2,7 +2,6 @@ package com.pisces312.piscesplayer.data.stems
 
 import com.pisces312.piscesplayer.data.audio.mp3StorageAvailable
 import com.pisces312.piscesplayer.inference.inferenceEntryPoint
-import com.pisces312.piscesplayer.inference.InferenceEngineRequired
 import com.pisces312.piscesplayer.inference.InferenceEngineConnectionFailed
 import android.content.Context
 import android.net.Uri
@@ -170,7 +169,6 @@ class StemSeparation @Inject constructor(
             val checkCancellation = { coroutine.ensureActive() }
             val started = TimeSource.Monotonic.markNow()
             try {
-                inference.requireEngine()
                 val source = source(song)
                 // A just-replaced generation remains selectable until the new result reaches the UI.
                 prune(source)
@@ -218,8 +216,6 @@ class StemSeparation @Inject constructor(
                 }
                 Timber.d("Separated with %s on CPU in %s (%d frames, %s)",
                     SPLEETER_MODEL_ID, started.elapsedNow(), frames, spleeterSegmentation)
-            } catch (_: InferenceEngineRequired) {
-                return@launch
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -310,7 +306,6 @@ class StemSeparation @Inject constructor(
             val coroutine = currentCoroutineContext()
             val checkCancellation = { coroutine.ensureActive() }
             try {
-                inference.requireEngine()
                 updateInstall(StemModelInstallStage.DOWNLOADING, 0f)
                 installer.requireFreeSpace()
                 extracted = installer.fetchModels(
@@ -329,8 +324,6 @@ class StemSeparation @Inject constructor(
                 revision.update { it + 1 }
                 synchronized(lock) { if (installJob === coroutine[Job]) installJob = null }
                 install.value = StemModelInstall.Idle
-            } catch (_: InferenceEngineRequired) {
-                return@launch
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {

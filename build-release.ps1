@@ -8,7 +8,7 @@
 # script therefore falls back to reading the registry directly; if a variable
 # is missing there too, it prints setup guidance and skips the build entirely.
 #
-# Usage:  .\build-release.bat [-GitHubApks] [-InferenceEngine]
+# Usage:  .\build-release.bat [-GitHubApks]
 #
 # Note: keep this file ASCII/English. The previous version had Chinese strings
 # and required a UTF-8 BOM so Windows PowerShell 5.1 would not mis-decode it;
@@ -20,7 +20,7 @@
 # at the same time and PS 5.1 drains them sequentially). Redirect to a file
 # instead if a log is needed.
 
-param([switch]$GitHubApks, [switch]$InferenceEngine)
+param([switch]$GitHubApks)
 
 $ErrorActionPreference = 'Stop'
 
@@ -57,20 +57,19 @@ if ($loadedFromRegistry.Count -gt 0) {
 }
 Write-Host '[build-release] Signing variables present; building the signed release...'
 
-$module = if ($InferenceEngine) { 'inference-engine' } else { 'app' }
-$gradleArgs = @(":${module}:assembleRelease")
-if ($GitHubApks -and -not $InferenceEngine) {
+$gradleArgs = @(':app:assembleRelease')
+if ($GitHubApks) {
     $gradleArgs += '-Ppixelplayer.enableAbiSplits=true', '-Ppixelplayer.publishArmSplits=true'
 }
 & $PSScriptRoot\gradlew.bat @gradleArgs
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-$apkDirectory = Join-Path $PSScriptRoot "$module\build\outputs\apk\release"
+$apkDirectory = Join-Path $PSScriptRoot "app\build\outputs\apk\release"
 $metadata = Get-Content -Raw -LiteralPath (Join-Path $apkDirectory 'output-metadata.json') | ConvertFrom-Json
 if (-not $metadata.elements) {
     throw '[build-release] Gradle did not list any release APKs.'
 }
-if ($GitHubApks -or $InferenceEngine) {
+if ($GitHubApks) {
     $abis = @($metadata.elements.filters | Where-Object { $_.filterType -eq 'ABI' } | ForEach-Object { $_.value })
     if ($metadata.elements.Count -ne 2 -or (Compare-Object @('arm64-v8a', 'armeabi-v7a') $abis)) {
         throw '[build-release] Expected exactly the arm64-v8a and armeabi-v7a GitHub APKs.'

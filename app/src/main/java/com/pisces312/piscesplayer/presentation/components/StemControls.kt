@@ -454,7 +454,7 @@ internal fun StemTrackSheet(
                     onDismiss()
                 }
                 failed -> {
-                    Text(stringResource(state.task?.failureLabelRes ?: R.string.stem_failed), color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(state.task.failureLabelRes), color = MaterialTheme.colorScheme.error)
                     TextButton(onClick = onRequestSeparation) { Text(stringResource(R.string.stem_retry)) }
                 }
                 result == null && activeForSong == null -> TextButton(onClick = onRequestSeparation) {

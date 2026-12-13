@@ -76,3 +76,6 @@
     public static int d(...);
     public static int i(...);
 }
+
+# ONNX Runtime resolves Java classes and members through JNI.
+-keep class ai.onnxruntime.** { *; }

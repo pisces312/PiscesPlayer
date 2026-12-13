@@ -69,7 +69,6 @@ internal class PianoRepository @Inject constructor(
             val input = cached ?: run {
                 if (!hasModel()) throw MelodyModelMissing()
                 if (cpuThreads == null) return@withLock null
-                inference.requireEngine()
                 val job = currentCoroutineContext()
                 val check = { job.ensureActive() }
                 progress(MelodyStage.MODEL_LOADING, null)
