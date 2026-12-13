@@ -8,7 +8,6 @@ import com.pisces312.piscesplayer.data.analysis.analysisSourceStamp
 import com.pisces312.piscesplayer.data.chords.ChordAnalysisSettings
 import com.pisces312.piscesplayer.data.chords.ChordChangeRate
 import com.pisces312.piscesplayer.data.chords.ChordSegment
-import com.pisces312.piscesplayer.data.chords.ChordSymbol
 import com.pisces312.piscesplayer.data.chords.ChordTimeline
 import com.pisces312.piscesplayer.data.chords.ChordVersionData
 import com.pisces312.piscesplayer.data.karaoke.KaraokeDraftStore
@@ -26,6 +25,7 @@ import com.pisces312.piscesplayer.data.stems.wavHeader
 import io.github.pisces312.rhythm.RhythmChart
 import io.github.pisces312.rhythm.RhythmNote
 import io.mockk.mockk
+import io.github.pisces312.music.score.ChordSymbol
 import java.io.File
 import java.io.OutputStream
 import java.io.RandomAccessFile

@@ -47,15 +47,15 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.pisces312.piscesplayer.R
-import com.pisces312.piscesplayer.data.score.MELODY_TICKS_PER_BEAT
-import com.pisces312.piscesplayer.data.score.MelodyBeam
-import com.pisces312.piscesplayer.data.score.MelodyClef
-import com.pisces312.piscesplayer.data.score.MelodyEvent
-import com.pisces312.piscesplayer.data.score.MelodyMeasure
-import com.pisces312.piscesplayer.data.score.MelodyScore
-import com.pisces312.piscesplayer.data.score.ScorePedal
-import com.pisces312.piscesplayer.data.score.melodyFifths
-import com.pisces312.piscesplayer.data.score.melodyPitch
+import io.github.pisces312.music.score.MELODY_TICKS_PER_BEAT
+import io.github.pisces312.music.score.MelodyBeam
+import io.github.pisces312.music.score.MelodyClef
+import io.github.pisces312.music.score.MelodyEvent
+import io.github.pisces312.music.score.MelodyMeasure
+import io.github.pisces312.music.score.MelodyScore
+import io.github.pisces312.music.score.ScorePedal
+import io.github.pisces312.music.score.melodyFifths
+import io.github.pisces312.music.score.melodyPitch
 import kotlin.math.abs
 
 @Composable
@@ -169,20 +169,20 @@ private fun MelodyStaff(
     val fifths = key?.let(::melodyFifths) ?: 0
     val notes = remember(measure, key, clef) {
         val accidentals = mutableMapOf<Int, Int>()
-        fun staffNote(event: MelodyEvent): StaffNote =
-            if (event.pitch == null) StaffNote(event, null, null) else {
-                val pitch = melodyPitch(event.pitch, key)
-                val position = pitch.octave * 7 + "CDEFGAB".indexOf(pitch.step) - clef.staffBottom
-                val signature = when {
-                    fifths > 0 && pitch.step in sharpSteps.take(fifths) -> 1
-                    fifths < 0 && pitch.step in flatSteps.take(-fifths) -> -1
-                    else -> 0
-                }
-                val prior = accidentals[position] ?: signature
-                val accidental = if (event.tieStop || prior == pitch.alter) null else accidentalGlyph(pitch.alter)
-                if (!event.tieStop) accidentals[position] = pitch.alter
-                StaffNote(event, position, accidental)
+        fun staffNote(event: MelodyEvent): StaffNote {
+            val midiPitch = event.pitch ?: return StaffNote(event, null, null)
+            val pitch = melodyPitch(midiPitch, key)
+            val position = pitch.octave * 7 + "CDEFGAB".indexOf(pitch.step) - clef.staffBottom
+            val signature = when {
+                fifths > 0 && pitch.step in sharpSteps.take(fifths) -> 1
+                fifths < 0 && pitch.step in flatSteps.take(-fifths) -> -1
+                else -> 0
             }
+            val prior = accidentals[position] ?: signature
+            val accidental = if (event.tieStop || prior == pitch.alter) null else accidentalGlyph(pitch.alter)
+            if (!event.tieStop) accidentals[position] = pitch.alter
+            return StaffNote(event, position, accidental)
+        }
         measure.events.sortedBy { it.tick }.map { event ->
             staffNote(event).copy(chord = event.chord.map { tone ->
                 staffNote(event.copy(pitch = tone.pitch, tieStart = tone.tieStart, tieStop = tone.tieStop))

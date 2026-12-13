@@ -6,11 +6,11 @@ import com.pisces312.piscesplayer.data.analysis.AnalysisVersions
 import com.pisces312.piscesplayer.data.chords.ChordAnalysisSettings
 import com.pisces312.piscesplayer.data.chords.ChordAudioTooLong
 import com.pisces312.piscesplayer.data.chords.ChordRepository
-import com.pisces312.piscesplayer.data.chords.ChordSymbol
 import com.pisces312.piscesplayer.data.chords.ChordVersionData
 import com.pisces312.piscesplayer.data.chords.SongChords
 import com.pisces312.piscesplayer.data.model.Song
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.pisces312.music.score.ChordSymbol
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job

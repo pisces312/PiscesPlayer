@@ -1,5 +1,7 @@
 package com.pisces312.piscesplayer.data.midilibrary
 
+import io.github.pisces312.music.midi.MidiFingerprint
+
 /**
  * Two-level shadow matching between user MIDI files and built-in tracks (plan §2-E):
  *

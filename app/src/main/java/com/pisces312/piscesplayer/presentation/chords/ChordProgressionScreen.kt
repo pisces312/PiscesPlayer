@@ -66,12 +66,12 @@ import com.pisces312.piscesplayer.R
 import com.pisces312.piscesplayer.data.chords.ChordAnalysisSettings
 import com.pisces312.piscesplayer.data.chords.ChordAnalysisSource
 import com.pisces312.piscesplayer.data.chords.ChordChangeRate
-import com.pisces312.piscesplayer.data.chords.ChordSymbol
 import com.pisces312.piscesplayer.data.chords.ChordTimeline
 import com.pisces312.piscesplayer.presentation.components.AnalysisVersionNameDialog
 import com.pisces312.piscesplayer.presentation.components.AnalysisVersionsDialog
 import com.pisces312.piscesplayer.presentation.components.displayName
 import com.pisces312.piscesplayer.presentation.viewmodel.PlayerViewModel
+import io.github.pisces312.music.score.ChordSymbol
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)

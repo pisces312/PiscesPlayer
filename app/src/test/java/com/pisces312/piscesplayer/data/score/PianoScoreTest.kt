@@ -2,6 +2,11 @@ package com.pisces312.piscesplayer.data.score
 
 import com.pisces312.piscesplayer.data.game.GameNote
 import com.pisces312.piscesplayer.data.stems.StemSource
+import io.github.pisces312.music.score.MelodyClef
+import io.github.pisces312.music.score.MelodyScore
+import io.github.pisces312.music.score.ScoreAudition
+import io.github.pisces312.music.score.writeMelodyMusicXml
+import io.github.pisces312.music.score.writeScoreMidi
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File

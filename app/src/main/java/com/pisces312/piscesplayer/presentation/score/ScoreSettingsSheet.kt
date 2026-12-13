@@ -42,8 +42,6 @@ import androidx.compose.ui.unit.dp
 import com.pisces312.piscesplayer.R
 import com.pisces312.piscesplayer.data.analysis.AnalysisVersions
 import com.pisces312.piscesplayer.data.game.VocalNoteProfile
-import com.pisces312.piscesplayer.data.score.AccompanimentPattern
-import com.pisces312.piscesplayer.data.score.MelodyClef
 import com.pisces312.piscesplayer.data.score.MelodyNotation
 import com.pisces312.piscesplayer.data.score.pianoGrid
 import com.pisces312.piscesplayer.data.score.MelodyQuantization
@@ -51,6 +49,8 @@ import com.pisces312.piscesplayer.data.score.MelodyVersionData
 import com.pisces312.piscesplayer.presentation.components.AnalysisVersionsDialog
 import com.pisces312.piscesplayer.presentation.components.displayName
 import com.pisces312.piscesplayer.presentation.components.rememberModalSheetState
+import io.github.pisces312.music.score.AccompanimentPattern
+import io.github.pisces312.music.score.MelodyClef
 
 private enum class SettingsPage(val title: Int) {
     MAIN(R.string.score_settings_title),

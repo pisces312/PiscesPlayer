@@ -1,7 +1,15 @@
 package com.pisces312.piscesplayer.data.score
 
-import com.pisces312.piscesplayer.data.chords.ChordKey
 import com.pisces312.piscesplayer.data.game.GameNote
+import io.github.pisces312.music.score.ChordKey
+import io.github.pisces312.music.score.MELODY_TICKS_PER_BEAT
+import io.github.pisces312.music.score.MelodyChordTone
+import io.github.pisces312.music.score.MelodyClef
+import io.github.pisces312.music.score.MelodyEvent
+import io.github.pisces312.music.score.MelodyMeasure
+import io.github.pisces312.music.score.MelodyScore
+import io.github.pisces312.music.score.MelodyTempo
+import io.github.pisces312.music.score.ScorePedal
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -9,7 +17,6 @@ import kotlin.math.roundToLong
 
 internal data class PianoPerformance(val velocities: List<Int>, val pedals: List<PianoPedal>)
 internal data class PianoPedal(val start: Double, val end: Double, val control: Int)
-internal data class ScorePedal(val from: Int, val to: Int, val control: Int)
 
 private const val Q = MELODY_TICKS_PER_BEAT
 private val sightReadingLengths = intArrayOf(4 * Q, 3 * Q, 2 * Q, 3 * Q / 2, Q, 3 * Q / 4, Q / 2, Q / 4)

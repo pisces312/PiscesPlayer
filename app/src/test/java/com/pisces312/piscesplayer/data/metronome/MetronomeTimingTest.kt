@@ -1,6 +1,7 @@
 package com.pisces312.piscesplayer.data.metronome
 
 import com.google.common.truth.Truth.assertThat
+import io.github.pisces312.music.tempo.TapTempo
 import kotlin.math.abs
 import org.junit.jupiter.api.Test
 
@@ -20,7 +21,7 @@ class MetronomeTimingTest {
 
     @Test
     fun `20 BPM is accepted for both tapping and beat timing`() {
-        val taps = TapTempo()
+        val taps = TapTempo(TempoPreset.MIN_BPM..TempoPreset.MAX_BPM)
         assertThat(taps.tap(0)).isNull()
         assertThat(taps.tap(3_000_000_000)).isEqualTo(TapTempo.Result(20, 3_000_000_000))
         assertThat(BeatGrid(48_000, bpm = 20, anchorFrame = 0.0).frameAt(1)).isEqualTo(144_000L)
@@ -43,26 +44,6 @@ class MetronomeTimingTest {
         assertThat(grid.firstBeatAtOrAfter(96_000)).isEqualTo(7L)
         assertThat(grid.firstBeatAtOrAfter(96_001)).isEqualTo(8L)
         assertThat(grid.frameAt(8)).isEqualTo(120_000L)
-    }
-
-    @Test
-    fun `tap reports the last accepted press and discards accidental taps`() {
-        val taps = TapTempo()
-        assertThat(taps.tap(1_000_000_000)).isNull()
-        assertThat(taps.tap(1_500_000_000)).isEqualTo(TapTempo.Result(120, 1_500_000_000))
-        assertThat(taps.tap(1_525_000_000)).isNull()
-        assertThat(taps.tap(2_000_000_000)).isEqualTo(TapTempo.Result(120, 2_000_000_000))
-    }
-
-    @Test
-    fun `tap restarts after rhythm change or explicit reset`() {
-        val taps = TapTempo()
-        taps.tap(0)
-        taps.tap(500_000_000)
-        assertThat(taps.tap(1_500_000_000)).isNull()
-        assertThat(taps.tap(2_500_000_000)).isEqualTo(TapTempo.Result(60, 2_500_000_000))
-        taps.reset()
-        assertThat(taps.tap(3_500_000_000)).isNull()
     }
 
     @Test

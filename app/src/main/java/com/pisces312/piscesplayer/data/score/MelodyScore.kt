@@ -1,15 +1,23 @@
 package com.pisces312.piscesplayer.data.score
 
-import com.pisces312.piscesplayer.data.chords.ChordKey
-import com.pisces312.piscesplayer.data.chords.ChordSymbol
 import com.pisces312.piscesplayer.data.chords.ChordTimeline
 import com.pisces312.piscesplayer.data.game.GameNote
+import io.github.pisces312.music.score.ChordKey
+import io.github.pisces312.music.score.ChordSymbol
+import io.github.pisces312.music.score.MELODY_TICKS_PER_BEAT
+import io.github.pisces312.music.score.MelodyBeam
+import io.github.pisces312.music.score.MelodyChordTone
+import io.github.pisces312.music.score.MelodyClef
+import io.github.pisces312.music.score.MelodyEvent
+import io.github.pisces312.music.score.MelodyHarmony
+import io.github.pisces312.music.score.MelodyMeasure
+import io.github.pisces312.music.score.MelodyScore
+import io.github.pisces312.music.score.MelodyTempo
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
-internal const val MELODY_TICKS_PER_BEAT = 24
 private const val BEAT = MELODY_TICKS_PER_BEAT
 private const val STRAIGHT_STEP = 6
 private const val TRIPLET_STEP = 8
@@ -24,86 +32,6 @@ internal data class MelodyInput(
     val originalAudio: Boolean = false,
     val piano: PianoPerformance? = null,
 )
-
-internal data class MelodyScore(
-    val measures: List<MelodyMeasure>,
-    val beatsPerBar: Int,
-    val key: ChordKey?,
-    val clef: MelodyClef,
-    val originalAudio: Boolean = false,
-    val piano: Boolean = false,
-    val pedals: List<ScorePedal> = emptyList(),
-    val compound: Boolean = false,
-) {
-    fun auditions(): List<ScoreAudition> {
-        val hasNotes = measures.any { measure ->
-            measure.events.any { it.pitch != null } || measure.bassEvents.any { it.pitch != null }
-        }
-        if (originalAudio) return if (hasNotes) listOf(ScoreAudition.ORIGINAL) else emptyList()
-        val hasChords = measures.any { measure -> measure.harmonies.any { it.symbol != ChordSymbol.NoChord } }
-        return buildList {
-            if (hasNotes) add(ScoreAudition.MELODY)
-            if (hasChords) add(ScoreAudition.ACCOMPANIMENT)
-            if (hasNotes && hasChords) add(ScoreAudition.ENSEMBLE)
-        }
-    }
-}
-
-internal enum class MelodyClef(val sign: Char, val line: Int, val staffBottom: Int) {
-    TREBLE('G', 2, 4 * 7 + 2),
-    BASS('F', 4, 2 * 7 + 4),
-}
-
-internal enum class MelodyBeam(val xml: String) {
-    BEGIN("begin"), CONTINUE("continue"), END("end"),
-    FORWARD_HOOK("forward hook"), BACKWARD_HOOK("backward hook"),
-}
-
-internal data class MelodyMeasure(
-    val number: Int,
-    val startMs: Long,
-    val endMs: Long,
-    val ticks: Int,
-    val tempo: Double,
-    val events: List<MelodyEvent>,
-    val harmonies: List<MelodyHarmony>,
-    val implicit: Boolean,
-    val tempoChanges: List<MelodyTempo>,
-    val bassEvents: List<MelodyEvent> = emptyList(),
-    val beatOffsetTicks: Int = 0,
-    val upperClef: MelodyClef? = null,
-    val lowerClef: MelodyClef = MelodyClef.BASS,
-)
-
-internal data class MelodyEvent(
-    val tick: Int,
-    val ticks: Int,
-    val pitch: Int?,
-    val originalStartMs: Long?,
-    val originalEndMs: Long?,
-    val tieStart: Boolean,
-    val tieStop: Boolean,
-    val type: String,
-    val dots: Int,
-    val triplet: Boolean,
-    val beams: List<MelodyBeam> = emptyList(),
-    val chord: List<MelodyChordTone> = emptyList(),
-    val voice: Int = 1,
-    val stemDown: Boolean? = null,
-    val velocity: Int = 80,
-)
-
-internal data class MelodyChordTone(
-    val pitch: Int,
-    val originalStartMs: Long,
-    val originalEndMs: Long,
-    val tieStart: Boolean,
-    val tieStop: Boolean,
-    val velocity: Int = 80,
-)
-
-internal data class MelodyHarmony(val tick: Int, val symbol: ChordSymbol)
-internal data class MelodyTempo(val tick: Int, val bpm: Double)
 
 internal data class QuantizedNote(val from: Int, val to: Int, val source: GameNote, val velocity: Int = 80)
 private data class NoteValue(val ticks: Int, val type: String, val dots: Int = 0)

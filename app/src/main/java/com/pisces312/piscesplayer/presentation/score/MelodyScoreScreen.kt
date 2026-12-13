@@ -57,15 +57,15 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pisces312.piscesplayer.R
 import com.pisces312.piscesplayer.data.model.Song
-import com.pisces312.piscesplayer.data.score.AccompanimentPattern
-import com.pisces312.piscesplayer.data.score.MelodyScore
-import com.pisces312.piscesplayer.data.score.ScoreAudition
-import com.pisces312.piscesplayer.data.score.measureIndexAt
 import com.pisces312.piscesplayer.data.stems.StemStage
 import com.pisces312.piscesplayer.presentation.components.AnalysisVersionNameDialog
 import com.pisces312.piscesplayer.presentation.components.StemModelSetupDialog
 import com.pisces312.piscesplayer.presentation.components.StemProgress
 import com.pisces312.piscesplayer.presentation.viewmodel.PlayerViewModel
+import io.github.pisces312.music.score.AccompanimentPattern
+import io.github.pisces312.music.score.MelodyScore
+import io.github.pisces312.music.score.ScoreAudition
+import io.github.pisces312.music.score.measureIndexAt
 import java.util.Locale
 import kotlinx.coroutines.delay
 

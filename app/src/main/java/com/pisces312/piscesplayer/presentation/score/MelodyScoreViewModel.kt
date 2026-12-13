@@ -18,7 +18,6 @@ import com.pisces312.piscesplayer.data.score.MelodyInput
 import com.pisces312.piscesplayer.data.score.MelodyModelMissing
 import com.pisces312.piscesplayer.data.score.MelodyNotation
 import com.pisces312.piscesplayer.data.score.MelodyRepository
-import com.pisces312.piscesplayer.data.score.MelodyScore
 import com.pisces312.piscesplayer.data.score.MelodyStage
 import com.pisces312.piscesplayer.data.score.MelodyStemsMissing
 import com.pisces312.piscesplayer.data.score.MelodyVersionData
@@ -29,9 +28,10 @@ import com.pisces312.piscesplayer.data.score.buildPianoScore
 import com.pisces312.piscesplayer.data.score.SongMelody
 import com.pisces312.piscesplayer.data.stems.StemSource
 import com.pisces312.piscesplayer.data.score.buildMelodyScore
-import com.pisces312.piscesplayer.data.score.writeMelodyMusicXml
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.pisces312.music.score.MelodyScore
+import io.github.pisces312.music.score.writeMelodyMusicXml
 import javax.inject.Inject
 import kotlin.math.roundToLong
 import kotlinx.coroutines.CancellationException

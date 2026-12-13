@@ -1,5 +1,7 @@
 package com.pisces312.piscesplayer.data.chords
 
+import io.github.pisces312.music.score.ChordKey
+import io.github.pisces312.music.score.ChordSymbol
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption

@@ -1,9 +1,15 @@
 package com.pisces312.piscesplayer.data.score
 
 import com.pisces312.piscesplayer.data.chords.ChordSegment
-import com.pisces312.piscesplayer.data.chords.ChordSymbol
 import com.pisces312.piscesplayer.data.chords.ChordTimeline
 import com.pisces312.piscesplayer.data.game.GameNote
+import io.github.pisces312.music.score.AccompanimentPattern
+import io.github.pisces312.music.score.ChordSymbol
+import io.github.pisces312.music.score.ScoreAudition
+import io.github.pisces312.music.score.ScoreMidi
+import io.github.pisces312.music.score.measureIndexAt
+import io.github.pisces312.music.score.writeMelodyMusicXml
+import io.github.pisces312.music.score.writeScoreMidi
 import java.io.ByteArrayInputStream
 import java.io.StringWriter
 import javax.sound.midi.MidiSystem

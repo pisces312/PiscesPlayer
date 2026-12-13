@@ -11,6 +11,7 @@ import com.pisces312.piscesplayer.data.database.SourceType
 import com.pisces312.piscesplayer.data.database.toSongs
 import com.pisces312.piscesplayer.data.model.Song
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.pisces312.music.midi.MidiFingerprint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

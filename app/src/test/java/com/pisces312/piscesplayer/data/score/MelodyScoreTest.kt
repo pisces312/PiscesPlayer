@@ -1,10 +1,12 @@
 package com.pisces312.piscesplayer.data.score
 
-import com.pisces312.piscesplayer.data.chords.ChordKey
 import com.pisces312.piscesplayer.data.chords.ChordSegment
-import com.pisces312.piscesplayer.data.chords.ChordSymbol
 import com.pisces312.piscesplayer.data.chords.ChordTimeline
 import com.pisces312.piscesplayer.data.game.GameNote
+import io.github.pisces312.music.score.ChordKey
+import io.github.pisces312.music.score.ChordSymbol
+import io.github.pisces312.music.score.MelodyScore
+import io.github.pisces312.music.score.writeMelodyMusicXml
 import java.io.StringReader
 import java.io.StringWriter
 import javax.xml.parsers.DocumentBuilderFactory

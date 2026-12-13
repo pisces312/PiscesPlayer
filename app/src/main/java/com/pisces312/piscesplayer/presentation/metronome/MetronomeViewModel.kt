@@ -5,11 +5,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pisces312.piscesplayer.data.metronome.MetronomeEngine
 import com.pisces312.piscesplayer.data.metronome.MetronomePreferences
-import com.pisces312.piscesplayer.data.metronome.TapTempo
 import com.pisces312.piscesplayer.data.metronome.TempoPreset
 import com.pisces312.piscesplayer.data.service.MetronomeService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.pisces312.music.tempo.TapTempo
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,7 +23,7 @@ internal class MetronomeViewModel @Inject constructor(
     private val engine: MetronomeEngine,
     private val preferences: MetronomePreferences,
 ) : ViewModel() {
-    private val taps = TapTempo()
+    private val taps = TapTempo(TempoPreset.MIN_BPM..TempoPreset.MAX_BPM)
     private val mutableBpm = MutableStateFlow<Int?>(null)
     val bpm = mutableBpm.asStateFlow()
     val savedBpms = preferences.savedBpms

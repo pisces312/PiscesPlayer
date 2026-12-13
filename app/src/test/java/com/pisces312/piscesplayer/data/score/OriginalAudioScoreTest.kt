@@ -1,6 +1,7 @@
 package com.pisces312.piscesplayer.data.score
 
 import com.pisces312.piscesplayer.data.game.GameNote
+import io.github.pisces312.music.score.writeMelodyMusicXml
 import java.io.StringWriter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

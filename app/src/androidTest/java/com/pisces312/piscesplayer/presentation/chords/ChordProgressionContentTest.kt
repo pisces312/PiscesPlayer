@@ -11,8 +11,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pisces312.piscesplayer.data.chords.ChordSegment
-import com.pisces312.piscesplayer.data.chords.ChordSymbol
 import com.pisces312.piscesplayer.data.chords.ChordTimeline
+import io.github.pisces312.music.score.ChordSymbol
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test

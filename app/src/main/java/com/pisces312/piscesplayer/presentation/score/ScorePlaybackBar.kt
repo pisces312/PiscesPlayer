@@ -31,7 +31,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pisces312.piscesplayer.R
-import com.pisces312.piscesplayer.data.score.ScoreAudition
+import io.github.pisces312.music.score.ScoreAudition
 
 @Composable
 internal fun ScorePlaybackBar(

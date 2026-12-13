@@ -1,6 +1,7 @@
 package com.pisces312.piscesplayer.data.chords
 
 import com.google.common.truth.Truth.assertThat
+import io.github.pisces312.music.score.ChordSymbol
 import java.nio.file.Files
 import kotlin.math.PI
 import kotlin.math.pow
