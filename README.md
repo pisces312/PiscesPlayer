@@ -138,6 +138,7 @@ cd PiscesPlayer
 
 After updating an existing checkout, run `git submodule update --init --recursive`
 to sync the pinned [Sound Toolkit](https://github.com/pisces312/sound-toolkit) source.
+Gradle uses the checkout at `tools/sound-toolkit` as an included build.
 
 Build the debug APK:
 
@@ -168,6 +169,10 @@ Generate the baseline profile with a connected device or emulator:
 ```sh
 JAVA_HOME=/usr/lib/jvm/java-25-openjdk ./gradlew :baselineprofile:generateBaselineProfile
 ```
+
+For a signed Windows ARM64 build, run `build-release.bat` with JDK 25 and the release
+signing environment. The player APK bundles ONNX Runtime for offline inference.
+See the [release checklist](docs/RELEASE.md) for signing and ABI verification.
 
 ## Download
 

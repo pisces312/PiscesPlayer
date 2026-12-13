@@ -23,11 +23,19 @@ For every public release:
 
 ## Required Local Checks
 
-After checking out the release commit, run `git submodule update --init --recursive`
-to fetch its pinned Sound Toolkit source. Verify that the pinned commit can be
-fetched from its published repository. The GitHub-generated source archives omit
-submodule contents. Attach a complete source archive to the release or provide
-clear links next to the APKs to the corresponding app and pinned library source.
+After checking out the release commit, run these from the repository root.
+
+```shell
+git submodule update --init --recursive
+git submodule status --recursive
+```
+
+Verify that `tools/sound-toolkit` matches the gitlink from `git ls-tree HEAD tools/sound-toolkit`
+and that the pinned commit is reachable in the public [Sound Toolkit repository](https://github.com/pisces312/sound-toolkit).
+Gradle loads the seven player dependencies through `includeBuild("tools/sound-toolkit")`.
+The GitHub-generated source archives omit submodule contents. Attach a complete source
+archive to the release or provide clear links next to the APKs to the corresponding app
+and pinned library source.
 
 Run these before tagging:
 
@@ -44,8 +52,9 @@ with `build-release.bat -GitHubApks` on Windows. With signing variables already 
 ```
 
 GitHub releases ship one `arm64-v8a` APK and one `armeabi-v7a` APK. Verify both packages,
-including the declared ABI, package name, version, and v2 signing certificate. Run
-`gradlew --stop` after the final Gradle task.
+including the declared ABI, package name, version, and v2 signing certificate. Check that
+each APK includes `libonnxruntime.so` and `libonnxruntime4j_jni.so` for its ABI and declares
+the app-private `:inference` service. Run `gradlew --stop` after the final Gradle task.
 
 ## Signing
 
@@ -104,10 +113,10 @@ Keep the asset release available for existing installations and use `--latest=fa
 The `assets-classical-v1` release includes `release-assets/classical-midi-v1.zip`
 and the track-level attribution. The player pins the ZIP by size and SHA-256.
 
-The player APK includes its inference service and ONNX Runtime. The Spleeter,
-GAME, Basic Pitch and Transkun model files are downloaded or imported by the
-respective features. Verify separation and transcription on a signed build, along
-with the classical pack download and import.
+The player APK delivers its inference service, ONNX Runtime, and the small piano-solo
+classifier. The Spleeter, GAME, Basic Pitch and Transkun weights are downloaded or
+imported by the respective features. On a signed build, verify separation and
+transcription, along with the classical pack download and import.
 
 
 ## Publishing

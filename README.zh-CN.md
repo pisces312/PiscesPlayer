@@ -137,6 +137,7 @@ cd PiscesPlayer
 ```
 
 已有检出更新后，运行 `git submodule update --init --recursive` 同步固定版本的 [Sound Toolkit](https://github.com/pisces312/sound-toolkit) 源码。
+Gradle 通过 `includeBuild` 使用 `tools/sound-toolkit` 下的源码。
 
 构建 debug APK：
 
@@ -167,6 +168,8 @@ JAVA_HOME=/usr/lib/jvm/java-25-openjdk ./gradlew :app:testDebugUnitTest
 ```sh
 JAVA_HOME=/usr/lib/jvm/java-25-openjdk ./gradlew :baselineprofile:generateBaselineProfile
 ```
+
+Windows 上使用 JDK 25 和发布签名环境运行 `build-release.bat`，生成签名 ARM64 包。播放器 APK 内置 ONNX Runtime，用于离线推理。签名与 ABI 校验见 [发版检查清单](docs/RELEASE.md)。
 
 ## 下载
 

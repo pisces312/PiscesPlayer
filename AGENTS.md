@@ -7,6 +7,7 @@ PiscesPlayer — Android 音乐播放器（100% Kotlin，Jetpack Compose + Mater
 ## 开工速查
 
 - 确认当前分支和平台；手机只在 `/root/PiscesPlayer` 改代码。`main` 是发版起点，合并推送不等于打 tag 或发布。
+- 新检出用 `git clone --recurse-submodules`。已有检出切换分支或更新提交后，先在仓库根运行 `git submodule update --init --recursive` 同步 Sound Toolkit，再构建。
 - 代码改动默认验证 `release`；Windows 交付用 `build-release.bat`。最后一次 Gradle 任务结束后（即使失败）执行 `gradlew --stop`。
 - 不自动装包做冒烟；界面由用户在真机验收。应用文案只维护中英双语；构建和自动化脚本用 ASCII 英文。
 - 新页面显式传入共享 `PlayerViewModel`，不要在路由作用域创建第二个实例。
@@ -141,9 +142,17 @@ Codeup `my-projects`，远端 `git@codeup.aliyun.com:63f6dbf33c5c77b98fc5cfd1/my
 手机 `/storage/emulated/0/my-git-projects/workspace/design/piscesplayer/docs/`）
 `ai-thinking-persistence-plan.md` §7.6，已否决。
 
+## Sound Toolkit 与离线推理
+
+- `tools/sound-toolkit` 是固定 Git 提交的公开子模块，`settings.gradle.kts` 用 `includeBuild` 从源码解析 `io.github.pisces312` 依赖。可复用代码先在 [Sound Toolkit](https://github.com/pisces312/sound-toolkit) 提交并推送，再提交播放器的子模块指针。
+- 主线完整迁出 61 个文件，含 34 个生产源码、22 个测试源码或辅助文件和 5 个样例或生成脚本。迁出范围包括入梦混音与噪声、不期而遇提示词、节奏谱面与生谱、MIDI 和 MusicXML、TapTempo、人声分离和五线谱转录的复用核心。「远方来信」从单独功能分支提取，作为独立工具库交付。
+- 播放器 APK 内置 ONNX Runtime 和应用私有的 `:inference` 服务。Android PCM 解码、模型下载导入、曲谱编辑和结果保存由播放器负责。Spleeter、GAME、Basic Pitch 和 Transkun 权重按功能下载或导入，钢琴独奏检测用的小型分类器随 APK 打包。
+- 发布源码时提供含子模块的对应源码包，或在 APK 下载处列明播放器提交与工具库固定提交。各模块授权见 [依赖许可](docs/DEPENDENCY_LICENSES.md)。
+
 ## 构建和验证
 
 ```powershell
+git submodule update --init --recursive
 .\build-release.bat
 .\gradlew.bat :app:testDebugUnitTest
 .\gradlew.bat :app:lintDebug
