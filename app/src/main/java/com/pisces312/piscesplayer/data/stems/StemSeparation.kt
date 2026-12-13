@@ -3,6 +3,7 @@ package com.pisces312.piscesplayer.data.stems
 import com.pisces312.piscesplayer.data.audio.mp3StorageAvailable
 import com.pisces312.piscesplayer.inference.inferenceEntryPoint
 import com.pisces312.piscesplayer.inference.InferenceEngineRequired
+import com.pisces312.piscesplayer.inference.InferenceEngineConnectionFailed
 import android.content.Context
 import android.net.Uri
 import android.provider.MediaStore
@@ -49,6 +50,7 @@ internal data class StemTask(
     val uri: String,
     val stage: StemStage,
     val progress: Float? = null,
+    val engineConnectionFailed: Boolean = false,
 )
 
 internal data class StemSongState(
@@ -163,7 +165,7 @@ class StemSeparation @Inject constructor(
         val work = scope.launch(start = CoroutineStart.LAZY) {
             var output: StemOutput? = null
             var published = false
-            var failed = false
+            var failure: StemTask? = null
             val coroutine = currentCoroutineContext()
             val checkCancellation = { coroutine.ensureActive() }
             val started = TimeSource.Monotonic.markNow()
@@ -221,15 +223,14 @@ class StemSeparation @Inject constructor(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                failed = true
+                failure = StemTask(uri, StemStage.FAILED,
+                    engineConnectionFailed = error is InferenceEngineConnectionFailed)
                 Timber.w(error, "Stem separation failed: %s", SPLEETER_MODEL_ID)
             } finally {
                 if (!published) output?.directory?.deleteRecursively()
                 revision.update { it + 1 }
                 synchronized(lock) {
-                    if (failed) {
-                        failedTasks.update { it + (uri to StemTask(uri, StemStage.FAILED)) }
-                    }
+                    failure?.let { failed -> failedTasks.update { it + (uri to failed) } }
                 }
             }
         }

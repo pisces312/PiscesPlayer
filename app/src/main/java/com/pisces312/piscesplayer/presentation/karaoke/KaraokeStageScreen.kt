@@ -60,6 +60,7 @@ import com.pisces312.piscesplayer.data.model.Song
 import com.pisces312.piscesplayer.data.stems.StemSeparation
 import com.pisces312.piscesplayer.data.stems.StemSongState
 import com.pisces312.piscesplayer.data.stems.StemStage
+import com.pisces312.piscesplayer.presentation.components.failureLabelRes
 import com.pisces312.piscesplayer.presentation.components.OptimizedAlbumArt
 import com.pisces312.piscesplayer.presentation.components.StemModelSetupDialog
 import com.pisces312.piscesplayer.presentation.components.StemProgress
@@ -316,7 +317,7 @@ private fun KaraokePreparation(song: Song, state: StemSongState?, separation: St
                     Text(
                         stringResource(when {
                             busy || startFailed -> R.string.stem_busy
-                            failed -> R.string.stem_failed
+                            failed -> state.task?.failureLabelRes ?: R.string.stem_failed
                             else -> R.string.karaoke_prepare_detail
                         }),
                         textAlign = TextAlign.Center,

@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">PiscesPlayer Inference</string>
+    <string name="engine_launching">Starting offline inference engine…</string>
 </resources>

@@ -1,5 +1,7 @@
 package com.pisces312.piscesplayer.inference
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -7,6 +9,8 @@ import android.content.ServiceConnection
 import android.os.Bundle
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
+import android.os.ResultReceiver
+import androidx.core.os.BundleCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.pisces312.inference.game.GameInference
 import io.github.pisces312.inference.game.VocalNoteProfile
@@ -21,9 +25,11 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 internal class InferenceEngineRequired : IOException("PiscesPlayer inference engine is required")
+
+internal class InferenceEngineConnectionFailed(message: String, cause: Exception? = null) : IOException(message, cause)
 
 @Singleton
 internal class InferenceClient @Inject constructor(
@@ -99,16 +105,29 @@ internal class InferenceClient @Inject constructor(
             }
             override fun onServiceDisconnected(name: ComponentName) = Unit
             override fun onNullBinding(name: ComponentName) {
-                connected.completeExceptionally(IOException("Engine refused the connection"))
+                connected.completeExceptionally(InferenceEngineConnectionFailed("Engine refused the connection"))
             }
             override fun onBindingDied(name: ComponentName) {
-                connected.completeExceptionally(IOException("Engine connection was lost"))
+                connected.completeExceptionally(InferenceEngineConnectionFailed("Engine connection was lost"))
             }
         }
         val intent = Intent().setClassName(installer.packageName, "$ENGINE_PACKAGE.InferenceService")
-        if (!context.bindService(intent, connection, Context.BIND_AUTO_CREATE)) throw InferenceEngineRequired()
+        var activation: ResultReceiver? = null
         try {
-            val binder = withTimeout(8_000) { connected.await() }
+            try {
+                if (!context.bindService(intent, connection, Context.BIND_AUTO_CREATE)) {
+                    activation = launchEngine()
+                    if (!context.bindService(intent, connection, Context.BIND_AUTO_CREATE)) {
+                        throw InferenceEngineConnectionFailed("Android refused to bind the inference service")
+                    }
+                }
+            } catch (error: SecurityException) {
+                throw InferenceEngineConnectionFailed("Android denied access to the inference service", error)
+            }
+            val binder = withTimeoutOrNull(8_000) { connected.await() }
+                ?: throw InferenceEngineConnectionFailed("Inference service connection timed out")
+            activation?.send(Activity.RESULT_OK, null)
+            activation = null
             val service = IInferenceService.Stub.asInterface(binder)
             val descriptors = mutableListOf<ParcelFileDescriptor>()
             try {
@@ -147,7 +166,39 @@ internal class InferenceClient @Inject constructor(
                 descriptors.forEach { runCatching(it::close) }
             }
         } finally {
-            context.unbindService(connection)
+            try {
+                activation?.send(Activity.RESULT_CANCELED, null)
+            } finally {
+                runCatching { context.unbindService(connection) }
+            }
+        }
+    }
+
+    private suspend fun launchEngine(): ResultReceiver = withContext(Dispatchers.Main.immediate) {
+        val ready = CompletableDeferred<ResultReceiver>()
+        val reply = object : ResultReceiver(null) {
+            override fun onReceiveResult(resultCode: Int, resultData: Bundle?) {
+                val dismiss = resultData?.let {
+                    BundleCompat.getParcelable(it, ENGINE_LAUNCH_REPLY, ResultReceiver::class.java)
+                }
+                if (resultCode != Activity.RESULT_OK || dismiss == null) {
+                    ready.completeExceptionally(InferenceEngineConnectionFailed("Engine activation failed"))
+                } else if (!ready.complete(dismiss)) {
+                    dismiss.send(Activity.RESULT_CANCELED, null)
+                }
+            }
+        }
+        val intent = Intent().setClassName(installer.packageName, "$ENGINE_PACKAGE.InferenceLaunchActivity")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra(ENGINE_LAUNCH_REPLY, reply)
+        try {
+            context.startActivity(intent)
+            withTimeoutOrNull(8_000) { ready.await() }
+                ?: throw InferenceEngineConnectionFailed("Engine activation timed out")
+        } catch (error: ActivityNotFoundException) {
+            throw InferenceEngineConnectionFailed("Installed engine does not support foreground activation", error)
+        } finally {
+            ready.cancel()
         }
     }
 }

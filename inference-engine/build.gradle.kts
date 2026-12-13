@@ -16,8 +16,8 @@ android {
         applicationId = namespace
         minSdk = 29
         targetSdk = 37
-        versionCode = 2
-        versionName = "1.27.0-r2"
+        versionCode = 3
+        versionName = "1.27.0-r3"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21

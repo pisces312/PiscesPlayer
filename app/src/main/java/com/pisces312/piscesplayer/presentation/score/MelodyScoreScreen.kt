@@ -58,6 +58,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pisces312.piscesplayer.R
 import com.pisces312.piscesplayer.data.model.Song
 import com.pisces312.piscesplayer.data.stems.StemStage
+import com.pisces312.piscesplayer.presentation.components.failureLabelRes
 import com.pisces312.piscesplayer.presentation.components.AnalysisVersionNameDialog
 import com.pisces312.piscesplayer.presentation.components.StemModelSetupDialog
 import com.pisces312.piscesplayer.presentation.components.StemProgress
@@ -545,7 +546,7 @@ internal fun MelodyScoreScreen(
                     val busy = stemState.anotherSongRunning
                     val message = when {
                         busy -> R.string.stem_busy
-                        failed -> R.string.stem_failed
+                        failed -> stemState.task?.failureLabelRes ?: R.string.stem_failed
                         else -> R.string.melody_score_needs_stems
                     }
                     Text(stringResource(message))

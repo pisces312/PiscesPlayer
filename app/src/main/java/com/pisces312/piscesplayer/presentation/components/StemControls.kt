@@ -83,6 +83,10 @@ internal fun StemSongState.timelineAction(hasActiveStem: Boolean): StemTimelineA
 }
 
 @get:StringRes
+internal val StemTask.failureLabelRes: Int
+    get() = if (engineConnectionFailed) R.string.stem_engine_connection_failed else R.string.stem_failed
+
+@get:StringRes
 private val StemStage.labelRes: Int
     get() = when (this) {
         StemStage.IMPORTING -> R.string.stem_importing
@@ -450,7 +454,7 @@ internal fun StemTrackSheet(
                     onDismiss()
                 }
                 failed -> {
-                    Text(stringResource(R.string.stem_failed), color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(state.task?.failureLabelRes ?: R.string.stem_failed), color = MaterialTheme.colorScheme.error)
                     TextButton(onClick = onRequestSeparation) { Text(stringResource(R.string.stem_retry)) }
                 }
                 result == null && activeForSong == null -> TextButton(onClick = onRequestSeparation) {

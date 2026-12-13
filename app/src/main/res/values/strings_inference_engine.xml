@@ -16,4 +16,5 @@
     <string name="inference_engine_import">Select engine APK</string>
     <string name="inference_engine_installed">Installed version %1$s. Track separation and sheet music use this engine.</string>
     <string name="inference_engine_close">Close</string>
+    <string name="stem_engine_connection_failed">Android blocked the offline inference engine. Update the engine and retry. If this continues, allow the engine to launch from PiscesPlayer in system settings.</string>
 </resources>

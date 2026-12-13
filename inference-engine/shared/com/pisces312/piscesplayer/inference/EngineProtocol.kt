@@ -10,6 +10,7 @@ internal const val ENGINE_PACKAGE = "com.pisces312.piscesplayer.inference"
 internal const val ENGINE_PROTOCOL = 1
 internal const val ENGINE_PROTOCOL_KEY = "piscesplayer.inference.protocol"
 internal const val ENGINE_RELEASE_PREFIX = "engine-ort-"
+internal const val ENGINE_LAUNCH_REPLY = "piscesplayer.inference.launch_reply"
 
 internal object EngineTask {
     const val STEMS = 1

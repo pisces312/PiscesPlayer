@@ -16,4 +16,5 @@
     <string name="inference_engine_import">选择引擎 APK</string>
     <string name="inference_engine_installed">已安装 %1$s，供分轨和扒谱共用。</string>
     <string name="inference_engine_close">关闭</string>
+    <string name="stem_engine_connection_failed">系统未能启动离线推理引擎。请更新推理引擎后重试。如果仍失败，请在系统设置中允许推理引擎关联启动。</string>
 </resources>
