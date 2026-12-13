@@ -3,6 +3,7 @@ package com.pisces312.piscesplayer.data.backup.creative
 import android.content.Context
 import android.net.Uri
 import com.pisces312.piscesplayer.R
+import com.pisces312.piscesplayer.data.audio.mp3StorageAvailable
 import com.pisces312.piscesplayer.data.chords.ChordRepository
 import com.pisces312.piscesplayer.data.classical.ClassicalFavoritesStore
 import com.pisces312.piscesplayer.data.database.MusicDao
@@ -40,6 +41,7 @@ import timber.log.Timber
 internal data class CreativeExportPlan(
     val sources: List<CreativeExportItem>,
     val issues: List<CreativeIssue>,
+    val canCompressStems: Boolean,
 ) {
     fun manifest(selected: Set<CreativeKind> = CreativeKind.entries.toSet()): CreativeManifest =
         CreativeManifest(sources.map { it.item }.filter { it.kind in selected }, exportIssues(selected))
@@ -48,6 +50,17 @@ internal data class CreativeExportPlan(
         val found = sources.mapTo(HashSet()) { it.item.kind }
         return issues.filter { it.kind in selected || it.kind !in found }
     }
+
+    fun wavStemCount(selected: Set<CreativeKind>): Int =
+        sources.count { it.item.kind in selected && it.hasWavStems }
+
+    fun estimatedBytes(selected: Set<CreativeKind>, compressStems: Boolean): Long =
+        sources.filter { it.item.kind in selected }.sumOf { source ->
+            source.item.parts.sumOf { part ->
+                if (compressStems && source.hasWavStems && part.name != "manifest") part.estimatedStemMp3Bytes()
+                else part.size
+            }
+        }
 }
 
 internal data class CreativeRestoreResult(
@@ -103,7 +116,7 @@ internal class CreativeBackupManager @Inject constructor(
             check()
             val key = directory.name
             val song = index.byKey[key]
-            for (kind in listOf(CreativeKind.STEMS, CreativeKind.LEGACY_STEMS)) {
+            for (kind in stemKinds) {
                 val file = File(directory, stemManifestName(kind))
                 if (!file.isFile) continue
                 try {
@@ -233,7 +246,7 @@ internal class CreativeBackupManager @Inject constructor(
             if (old != null) add(CreativeKind.KARAOKE, "", "current", mapOf("legacy.wav" to old))
             if (oldDrafts.isNotEmpty() && old == null) issue(CreativeKind.KARAOKE, "")
         }
-        CreativeExportPlan(items, issues)
+        CreativeExportPlan(items, issues, items.any { it.hasWavStems } && mp3StorageAvailable)
     }
 
     private suspend fun songIndex(check: () -> Unit): CreativeSongIndex {
@@ -252,8 +265,10 @@ internal class CreativeBackupManager @Inject constructor(
         uri: Uri,
         plan: CreativeExportPlan,
         selected: Set<CreativeKind>,
+        compressStems: Boolean,
+        compressionProgress: (Int, Int) -> Unit,
         progress: (Long, Long) -> Unit,
-    ) = withContext(Dispatchers.IO) {
+    ): Long = withContext(Dispatchers.IO) {
         operation.withLock {
             val sources = plan.sources.filter { it.item.kind in selected }.toMutableList()
             val staging = makeStaging()
@@ -266,12 +281,24 @@ internal class CreativeBackupManager @Inject constructor(
                     sources += CreativeExportItem(item, listOf(file))
                 }
                 require(sources.isNotEmpty())
-                val manifest = CreativeManifest(sources.map { it.item }, plan.exportIssues(selected))
-                val stemFiles = sources.filter { it.item.kind in setOf(CreativeKind.STEMS, CreativeKind.LEGACY_STEMS) }
+                val stemFiles = sources.filter { it.item.kind in stemKinds }
                     .flatMap { source -> source.item.parts.zip(source.files).filter { it.first.name != "manifest" }.map { it.second } }
                 retainStemFiles(*stemFiles.toTypedArray()).use {
-                    val output = context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException()
+                    if (compressStems) {
+                        val total = plan.wavStemCount(selected)
+                        var completed = 0
+                        for ((index, source) in sources.withIndex()) {
+                            if (!source.hasWavStems) continue
+                            compressionProgress(completed, total)
+                            sources[index] = compressCreativeStems(source, staging) { ensureActive() }
+                            completed++
+                        }
+                    }
+                    val manifest = CreativeManifest(sources.map { it.item }, plan.exportIssues(selected))
                     val total = manifest.bytes
+                    ensureActive()
+                    progress(0, total)
+                    val output = context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException()
                     output.use {
                         CreativeArchive.write(it, manifest, sources, { ensureActive() }) { bytes -> progress(bytes, total) }
                     }

@@ -11,6 +11,7 @@ import com.pisces312.piscesplayer.data.backup.creative.CreativeExportPlan
 import com.pisces312.piscesplayer.data.backup.creative.CreativeKind
 import com.pisces312.piscesplayer.data.backup.creative.CreativeManifest
 import com.pisces312.piscesplayer.data.backup.creative.CreativeRestoreResult
+import com.pisces312.piscesplayer.data.backup.creative.CreativeStemCompressionFailed
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -23,7 +24,13 @@ import timber.log.Timber
 internal sealed interface CreativeBackupPage {
     data object Closed : CreativeBackupPage
     data object Menu : CreativeBackupPage
-    data class Export(val plan: CreativeExportPlan, val classical: Boolean) : CreativeBackupPage
+    data class Export(
+        val plan: CreativeExportPlan,
+        val classical: Boolean,
+        val selected: Set<CreativeKind>? = null,
+        val compressStems: Boolean = plan.canCompressStems,
+    ) : CreativeBackupPage
+    data class AwaitingSave(val export: Export) : CreativeBackupPage
     data class Preview(val uri: Uri, val manifest: CreativeManifest, val available: Long, val verified: Boolean = false) :
         CreativeBackupPage
     data class Busy(@StringRes val title: Int, val progress: Int? = null) : CreativeBackupPage
@@ -32,6 +39,8 @@ internal sealed interface CreativeBackupPage {
         val result: CreativeRestoreResult? = null,
         val retryPreview: Preview? = null,
         val exportIssues: Int = 0,
+        val exportBytes: Long? = null,
+        val closeOnDismiss: Boolean = false,
     ) : CreativeBackupPage
 }
 
@@ -41,7 +50,6 @@ internal class CreativeBackupViewModel @Inject constructor(private val manager: 
     val page = mutablePage.asStateFlow()
     private var worker: Job? = null
     private var partial: CreativeRestoreResult? = null
-    private var progress = -1
 
     fun open() {
         if (worker?.isActive != true) mutablePage.value = CreativeBackupPage.Menu
@@ -63,23 +71,44 @@ internal class CreativeBackupViewModel @Inject constructor(private val manager: 
         CreativeBackupPage.Export(manager.catalog(), manager.hasClassicalFavorites())
     }
 
-    fun export(uri: Uri, plan: CreativeExportPlan, selected: Set<CreativeKind>) =
-        run(R.string.backup_exporting, exporting = true) {
-            manager.export(uri, plan, selected, ::updateProgress)
-            CreativeBackupPage.Done(R.string.creative_backup_exported, exportIssues = plan.exportIssues(selected).size)
+    fun awaitingSave(page: CreativeBackupPage.Export, selected: Set<CreativeKind>, compressStems: Boolean) {
+        mutablePage.value = CreativeBackupPage.AwaitingSave(page.copy(selected = selected, compressStems = compressStems))
+    }
+
+    fun onSaveLocation(uri: Uri?) {
+        val pending = (mutablePage.value as? CreativeBackupPage.AwaitingSave)?.export ?: return
+        if (uri == null) {
+            mutablePage.value = pending
+            return
         }
+        val selected = requireNotNull(pending.selected)
+        run(R.string.backup_exporting, exporting = true) {
+            val bytes = manager.export(uri, pending.plan, selected, pending.compressStems,
+                compressionProgress = { completed, total ->
+                    updateProgress(R.string.creative_backup_compressing_stems, completed.toLong(), total.toLong())
+                },
+                progress = { written, total -> updateProgress(R.string.backup_exporting, written, total) },
+            )
+            CreativeBackupPage.Done(R.string.creative_backup_exported,
+                exportIssues = pending.plan.exportIssues(selected).size, exportBytes = bytes, closeOnDismiss = true)
+        }
+    }
 
     fun inspect(uri: Uri) = run(R.string.creative_backup_inspecting) {
         CreativeBackupPage.Preview(uri, manager.inspect(uri), manager.availableBytes())
     }
 
     fun verify(preview: CreativeBackupPage.Preview) = run(R.string.creative_backup_verifying, retry = preview) {
-        manager.verify(preview.uri, preview.manifest, ::updateProgress)
+        manager.verify(preview.uri, preview.manifest) { bytes, total ->
+            updateProgress(R.string.creative_backup_verifying, bytes, total)
+        }
         preview.copy(verified = true)
     }
 
     fun restore(preview: CreativeBackupPage.Preview) = run(R.string.backup_importing, retry = preview) {
-        val result = manager.restore(preview.uri, preview.manifest, ::updateProgress, onApplying = {
+        val result = manager.restore(preview.uri, preview.manifest, { bytes, total ->
+            updateProgress(R.string.backup_importing, bytes, total)
+        }, onApplying = {
             mutablePage.value = CreativeBackupPage.Busy(R.string.creative_backup_applying)
         }) { partial = it }
         CreativeBackupPage.Done(R.string.creative_backup_restored, result, preview)
@@ -89,12 +118,9 @@ internal class CreativeBackupViewModel @Inject constructor(private val manager: 
         mutablePage.value = preview.copy(available = manager.availableBytes(), verified = false)
     }
 
-    private fun updateProgress(bytes: Long, total: Long) {
+    private fun updateProgress(@StringRes title: Int, bytes: Long, total: Long) {
         val value = if (total > 0) (bytes * 100 / total).toInt() else 100
-        if (value == progress) return
-        progress = value
-        val current = mutablePage.value as? CreativeBackupPage.Busy ?: return
-        mutablePage.value = current.copy(progress = value)
+        if (mutablePage.value is CreativeBackupPage.Busy) mutablePage.value = CreativeBackupPage.Busy(title, value)
     }
 
     private fun run(
@@ -104,7 +130,6 @@ internal class CreativeBackupViewModel @Inject constructor(private val manager: 
         transfer: suspend () -> CreativeBackupPage,
     ) {
         if (worker?.isActive == true) return
-        progress = -1
         partial = null
         mutablePage.value = CreativeBackupPage.Busy(title)
         worker = viewModelScope.launch {
@@ -113,7 +138,7 @@ internal class CreativeBackupViewModel @Inject constructor(private val manager: 
             } catch (cancelled: CancellationException) {
                 mutablePage.value = CreativeBackupPage.Done(
                     if (exporting) R.string.creative_backup_export_cancelled else R.string.creative_backup_cancelled,
-                    partial, retry,
+                    partial, retry, closeOnDismiss = exporting,
                 )
                 throw cancelled
             } catch (error: Exception) {
@@ -126,9 +151,10 @@ internal class CreativeBackupViewModel @Inject constructor(private val manager: 
                     }
                     is CreativeArchive.Changed -> R.string.creative_backup_changed
                     is CreativeArchive.Space -> R.string.creative_backup_low_space
+                    is CreativeStemCompressionFailed -> R.string.creative_backup_stem_compression_failed
                     else -> if (exporting) R.string.creative_backup_export_failed else R.string.creative_backup_read_failed
                 }
-                mutablePage.value = CreativeBackupPage.Done(message, partial, retry)
+                mutablePage.value = CreativeBackupPage.Done(message, partial, retry, closeOnDismiss = exporting)
             }
         }
     }

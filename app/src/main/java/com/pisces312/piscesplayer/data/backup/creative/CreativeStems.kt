@@ -1,18 +1,37 @@
 package com.pisces312.piscesplayer.data.backup.creative
 
+import com.pisces312.piscesplayer.data.audio.STEM_MP3_KBPS
 import com.pisces312.piscesplayer.data.audio.audioFileSha256
 import com.pisces312.piscesplayer.data.audio.decodeStoredMp3
 import com.pisces312.piscesplayer.data.audio.readStoredMp3
+import com.pisces312.piscesplayer.data.stems.CompressedStems
 import com.pisces312.piscesplayer.data.stems.STEM_SAMPLE_RATE
+import com.pisces312.piscesplayer.data.stems.StemResult
 import com.pisces312.piscesplayer.data.stems.StemSource
 import com.pisces312.piscesplayer.data.stems.StemStore
+import com.pisces312.piscesplayer.data.stems.compressStemPair
+import com.pisces312.piscesplayer.data.stems.setCompressedStemNames
 import com.pisces312.piscesplayer.data.stems.stemWriteLock
 import com.pisces312.piscesplayer.data.stems.wavHeader
 import java.io.DataInputStream
 import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import kotlinx.coroutines.CancellationException
 
 internal fun stemManifestName(kind: CreativeKind): String =
     if (kind == CreativeKind.STEMS) "manifest.json" else "manifest-high.json"
+
+internal val stemKinds = setOf(CreativeKind.STEMS, CreativeKind.LEGACY_STEMS)
+private val stemTracks = listOf("vocals", "accompaniment")
+
+internal val CreativeExportItem.hasWavStems: Boolean
+    get() = item.kind in stemKinds && item.parts.all { it.format == null }
+
+internal fun CreativePart.estimatedStemMp3Bytes(): Long =
+    ((size - 44) / 4) * STEM_MP3_KBPS * 1000 / (STEM_SAMPLE_RATE * 8L) + 2048
+
+internal class CreativeStemCompressionFailed(cause: Exception) : IOException(cause)
 
 internal class CreativeStemManifest(file: File, key: String, kind: CreativeKind) {
     private val data = creativeJson(file)
@@ -20,9 +39,9 @@ internal class CreativeStemManifest(file: File, key: String, kind: CreativeKind)
     val size: Long = data.getLong("size")
     val modified: Long = data.getLong("modified")
     val generation: String = data.getString("generation")
-    private val frames = data.getLong("frames")
+    val frames = data.getLong("frames")
     val format = data.optString("audioFormat", "wav")
-    private val names = listOf("vocals", "accompaniment").associateWith(data::getString)
+    private val names = stemTracks.associateWith(data::getString)
 
     init {
         require(StemSource(uri, "", size, modified).key == key)
@@ -59,6 +78,42 @@ internal class CreativeStemManifest(file: File, key: String, kind: CreativeKind)
         data.put("uri", target.uri).put("size", target.size).put("modified", target.modified)
         file.writeText(data.toString())
     }
+
+    fun writeCompressed(file: File, compressed: CompressedStems) {
+        setCompressedStemNames(data, compressed)
+        file.writeText(data.toString())
+    }
+}
+
+internal fun compressCreativeStems(source: CreativeExportItem, staging: File, check: () -> Unit): CreativeExportItem {
+    require(source.hasWavStems)
+    check()
+    val item = source.item
+    val files = item.parts.indices.associate { item.parts[it].name to source.unchangedFile(it) }
+    val manifestFile = files.getValue("manifest")
+    val manifest = CreativeStemManifest(manifestFile, item.key, item.kind)
+    if (manifest.format != "wav" || stemTracks.any { track ->
+            File(manifestFile.parentFile, "${manifest.generation}/${manifest.trackName(track)}") != files.getValue(track)
+        }) throw CreativeArchive.Changed()
+    val packed = try {
+        val target = Files.createTempDirectory(staging.toPath(), "stems-").toFile()
+        val raw = StemResult(files.getValue("vocals"), files.getValue("accompaniment"), manifest.frames)
+        val compressed = compressStemPair(raw, target, check)
+        val packedManifest = File(target, manifestFile.name)
+        manifest.writeCompressed(packedManifest, compressed)
+        mapOf("manifest" to packedManifest, "vocals" to compressed.output.vocals,
+            "accompaniment" to compressed.output.accompaniment)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        throw CreativeStemCompressionFailed(error)
+    }
+    item.parts.indices.forEach { source.unchangedFile(it) }
+    val output = item.parts.map { packed.getValue(it.name) }
+    val parts = item.parts.zip(output) { part, file ->
+        part.copy(size = file.length(), format = "mp3".takeIf { part.name in stemTracks })
+    }
+    return CreativeExportItem(item.copy(parts = parts), output)
 }
 
 internal fun restoreStemFiles(
@@ -75,8 +130,7 @@ internal fun restoreStemFiles(
     val name = stemManifestName(item.kind)
     val validated = File(work, "${source.key}/$name")
     val generation = File(validated.parentFile, manifest.generation)
-    val tracks = listOf("vocals", "accompaniment")
-    for (track in tracks) {
+    for (track in stemTracks) {
         val part = files.getValue(track)
         val encoded = item.parts.single { it.name == track }.format
         require((encoded ?: "wav") == manifest.format)
@@ -92,7 +146,7 @@ internal fun restoreStemFiles(
         val targetGeneration = File(target.parentFile, manifest.generation)
         if (target.exists()) {
             val same = sameCreativeFile(validated, target, check) &&
-                listOf("vocals", "accompaniment").all {
+                stemTracks.all {
                     val track = manifest.trackName(it)
                     val current = File(targetGeneration, track)
                     current.isFile && sameCreativeFile(File(generation, track), current, check)
@@ -100,7 +154,7 @@ internal fun restoreStemFiles(
             if (same) return@synchronized false
             val existing = runCatching { CreativeStemManifest(target, source.key, item.kind) }.getOrNull()
             if (existing != null && existing.generation == manifest.generation && existing.format != manifest.format) {
-                val backedUp = tracks.all { track ->
+                val backedUp = stemTracks.all { track ->
                     val oldFile = File(targetGeneration, existing.trackName(track))
                     val newFile = File(generation, manifest.trackName(track))
                     if (!oldFile.isFile) return@all false

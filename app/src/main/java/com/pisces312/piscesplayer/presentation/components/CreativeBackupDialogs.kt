@@ -31,7 +31,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pisces312.piscesplayer.R
-import com.pisces312.piscesplayer.data.backup.creative.CreativeExportPlan
 import com.pisces312.piscesplayer.data.backup.creative.CreativeIssue
 import com.pisces312.piscesplayer.data.backup.creative.CreativeIssueType
 import com.pisces312.piscesplayer.data.backup.creative.CreativeKind
@@ -42,20 +41,17 @@ import com.pisces312.piscesplayer.presentation.viewmodel.CreativeBackupViewModel
 @Composable
 internal fun CreativeBackupDialogs(viewModel: CreativeBackupViewModel) {
     val page by viewModel.page.collectAsStateWithLifecycle()
-    var pendingKinds by rememberSaveable { mutableStateOf(emptyArray<String>()) }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) viewModel.inspect(uri)
     }
-    val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        val export = page as? CreativeBackupPage.Export
-        if (uri != null && export != null) {
-            viewModel.export(uri, export.plan, pendingKinds.map(CreativeKind::valueOf).toSet())
-        }
-    }
+    val create = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream"),
+        viewModel::onSaveLocation,
+    )
 
     val current = page
     when (current) {
-        CreativeBackupPage.Closed -> Unit
+        CreativeBackupPage.Closed, is CreativeBackupPage.AwaitingSave -> Unit
         CreativeBackupPage.Menu -> AlertDialog(
             onDismissRequest = viewModel::close,
             title = { Text(stringResource(R.string.creative_backup_title)) },
@@ -67,8 +63,8 @@ internal fun CreativeBackupDialogs(viewModel: CreativeBackupViewModel) {
                 Text(stringResource(R.string.creative_backup_create))
             } },
         )
-        is CreativeBackupPage.Export -> CreativeExportDialog(current.plan, current.classical, viewModel::menu) { selected ->
-            pendingKinds = selected.map { it.name }.toTypedArray()
+        is CreativeBackupPage.Export -> CreativeExportDialog(current, viewModel::menu) { selected, compressStems ->
+            viewModel.awaitingSave(current, selected, compressStems)
             create.launch("piscesplayer-creations-${System.currentTimeMillis()}.pxpc")
         }
         is CreativeBackupPage.Preview -> CreativePreviewDialog(
@@ -92,11 +88,14 @@ internal fun CreativeBackupDialogs(viewModel: CreativeBackupViewModel) {
             confirmButton = { TextButton(onClick = viewModel::cancel) { Text(stringResource(android.R.string.cancel)) } },
         )
         is CreativeBackupPage.Done -> AlertDialog(
-            onDismissRequest = viewModel::menu,
+            onDismissRequest = { if (current.closeOnDismiss) viewModel.close() else viewModel.menu() },
             title = { Text(stringResource(R.string.creative_backup_title)) },
             text = {
                 CreativeDialogContent {
                     Text(stringResource(current.message))
+                    current.exportBytes?.let {
+                        Text(stringResource(R.string.creative_backup_saved_size, Formatter.formatFileSize(LocalContext.current, it)))
+                    }
                     if (current.exportIssues > 0) {
                         Text(stringResource(R.string.creative_backup_export_issues, current.exportIssues))
                     }
@@ -114,24 +113,30 @@ internal fun CreativeBackupDialogs(viewModel: CreativeBackupViewModel) {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = viewModel::menu) { Text(stringResource(android.R.string.ok)) } },
+            confirmButton = {
+                TextButton(onClick = { if (current.closeOnDismiss) viewModel.close() else viewModel.menu() }) {
+                    Text(stringResource(android.R.string.ok))
+                }
+            },
         )
     }
 }
 
 @Composable
 private fun CreativeExportDialog(
-    plan: CreativeExportPlan,
-    classical: Boolean,
+    page: CreativeBackupPage.Export,
     onClose: () -> Unit,
-    onSave: (Set<CreativeKind>) -> Unit,
+    onSave: (Set<CreativeKind>, Boolean) -> Unit,
 ) {
+    val plan = page.plan
     val manifest = plan.manifest()
     val counts = manifest.counts()
-    val kinds = CreativeKind.entries.filter { it in counts || it == CreativeKind.CLASSICAL && classical }
-    var choices by rememberSaveable { mutableStateOf(kinds.map { it.name }.toTypedArray()) }
+    val kinds = CreativeKind.entries.filter { it in counts || it == CreativeKind.CLASSICAL && page.classical }
+    var choices by rememberSaveable { mutableStateOf((page.selected ?: kinds).map { it.name }.toTypedArray()) }
+    var compressStems by rememberSaveable { mutableStateOf(page.compressStems) }
     val selection = choices.map(CreativeKind::valueOf).toSet()
-    val selected = plan.manifest(selection)
+    val hasWavStems = plan.wavStemCount(selection) > 0
+    val compressSelected = hasWavStems && compressStems
     val context = LocalContext.current
     AlertDialog(
         onDismissRequest = onClose,
@@ -152,14 +157,30 @@ private fun CreativeExportDialog(
                         Text(stringResource(R.string.creative_backup_kind_count, stringResource(kind.label), counts[kind] ?: 1))
                     }
                 }
+                if (hasWavStems && plan.canCompressStems) {
+                    Row(
+                        Modifier.fillMaxWidth().toggleable(compressStems, role = Role.Checkbox) {
+                            compressStems = it
+                        }.padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Checkbox(compressStems, onCheckedChange = null)
+                        Column {
+                            Text(stringResource(R.string.creative_backup_compress_stems))
+                            Text(stringResource(R.string.creative_backup_compress_stems_hint),
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
                 if (kinds.isNotEmpty()) Text(stringResource(R.string.creative_backup_export_size,
-                    Formatter.formatFileSize(context, selected.bytes)))
+                    Formatter.formatFileSize(context, plan.estimatedBytes(selection, compressSelected))))
                 CreativeIssues(manifest.exportIssues)
             }
         },
         dismissButton = { TextButton(onClick = onClose) { Text(stringResource(android.R.string.cancel)) } },
         confirmButton = {
-            TextButton(enabled = selection.isNotEmpty(), onClick = { onSave(selection) }) {
+            TextButton(enabled = selection.isNotEmpty(), onClick = { onSave(selection, compressStems) }) {
                 Text(stringResource(R.string.creative_backup_save))
             }
         },

@@ -53,6 +53,12 @@ internal data class StemResult(val vocals: File, val accompaniment: File, val fr
 
 internal data class CompressedStems(val output: StemOutput, val originalHashes: Map<String, String>)
 
+internal fun setCompressedStemNames(manifest: JSONObject, compressed: CompressedStems) {
+    manifest.put("audioFormat", "mp3").put("vocals", compressed.output.vocals.name)
+        .put("accompaniment", compressed.output.accompaniment.name)
+        .put("originalWavSha256", JSONObject(compressed.originalHashes))
+}
+
 internal fun compressStemPair(source: StemResult, destination: File, check: () -> Unit): CompressedStems {
     val tracks = mapOf("vocals" to source.vocals, "accompaniment" to source.accompaniment)
     val targets = tracks.mapValues { (_, file) -> File(destination, file.nameWithoutExtension + ".mp3") }
@@ -123,7 +129,7 @@ internal class StemStore(private val root: File) {
             .put("generation", output.directory.name)
             .put("vocals", output.vocals.name)
             .put("accompaniment", output.accompaniment.name)
-        if (output.vocals.extension == "mp3") setCompressedNames(manifest, output, originalHashes)
+        if (output.vocals.extension == "mp3") setCompressedStemNames(manifest, CompressedStems(output, originalHashes))
         writeManifest(File(parent, MANIFEST), manifest)
         result
     }
@@ -167,7 +173,7 @@ internal class StemStore(private val root: File) {
                         Files.move(file.toPath(), destination.toPath(), StandardCopyOption.ATOMIC_MOVE)
                         moved += destination
                     }
-                    setCompressedNames(manifest, packed.output, packed.originalHashes)
+                    setCompressedStemNames(manifest, packed)
                     writeManifest(manifestFile, manifest)
                 } catch (error: Exception) {
                     moved.forEach(File::delete)
@@ -180,11 +186,6 @@ internal class StemStore(private val root: File) {
         } finally {
             staging.deleteRecursively()
         }
-    }
-
-    private fun setCompressedNames(manifest: JSONObject, output: StemOutput, originalHashes: Map<String, String>) {
-        manifest.put("audioFormat", "mp3").put("vocals", output.vocals.name).put("accompaniment", output.accompaniment.name)
-            .put("originalWavSha256", JSONObject(originalHashes))
     }
 
     private fun writeManifest(target: File, manifest: JSONObject) {

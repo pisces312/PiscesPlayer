@@ -371,6 +371,11 @@
     <string name="creative_backup_empty">No complete creations found.</string>
     <string name="creative_backup_kind_count">%1$s · %2$d</string>
     <string name="creative_backup_export_size">Approximate file size %1$s. The file is unencrypted.</string>
+    <string name="creative_backup_compress_stems">Compress WAV stems for backup</string>
+    <string name="creative_backup_compress_stems_hint">Save MP3 copies at a target of 128 kbps. The original WAVs stay in the app.</string>
+    <string name="creative_backup_compressing_stems">Compressing stems for backup</string>
+    <string name="creative_backup_stem_compression_failed">Could not compress the selected WAV stems. Check available space or clear “Compress WAV stems for backup” and export again.</string>
+    <string name="creative_backup_saved_size">Saved file size %1$s</string>
     <string name="creative_backup_preview_size">Restore stages %1$s before applying changes. Free space %2$s.</string>
     <string name="creative_backup_restore_hint">Scan your music library first. Matching checks audio content. Restoring keeps conflicting items already on this device.</string>
     <string name="creative_backup_without_identity">%1$d backup groups lack a verified source identity and cannot be attached automatically.</string>

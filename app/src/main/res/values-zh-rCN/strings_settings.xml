@@ -376,6 +376,11 @@
     <string name="creative_backup_empty">没有找到完整的创作成果。</string>
     <string name="creative_backup_kind_count">%1$s · %2$d 项</string>
     <string name="creative_backup_export_size">文件约 %1$s，以未加密方式保存。</string>
+    <string name="creative_backup_compress_stems">备份时压缩 WAV 分轨</string>
+    <string name="creative_backup_compress_stems_hint">以 128 kbps 为目标码率保存 MP3 副本，应用内保留原始 WAV。</string>
+    <string name="creative_backup_compressing_stems">正在压缩备份用的分轨</string>
+    <string name="creative_backup_stem_compression_failed">无法压缩所选 WAV 分轨。请检查可用空间，或取消勾选「备份时压缩 WAV 分轨」后重新导出。</string>
+    <string name="creative_backup_saved_size">已保存文件大小 %1$s</string>
     <string name="creative_backup_preview_size">恢复前需暂存 %1$s。可用空间 %2$s。</string>
     <string name="creative_backup_restore_hint">请先扫描音乐库。恢复会核对音频内容，并保留设备上已有的冲突成果。</string>
     <string name="creative_backup_without_identity">有 %1$d 组成果缺少已验证的来源标识，无法自动关联。</string>

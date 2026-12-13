@@ -52,7 +52,10 @@ class CreativeBackupTest {
         })
         val manifest = CreativeManifest(listOf(item))
         val archive = root.resolve("compressed.pxpc")
-        archive.outputStream().use { CreativeArchive.write(it, manifest, listOf(CreativeExportItem(item, files)), {}, {}) }
+        val written = archive.outputStream().use {
+            CreativeArchive.write(it, manifest, listOf(CreativeExportItem(item, files)), {}, {})
+        }
+        assertEquals(archive.length(), written)
         assertEquals("PISCES-CREATIVE-2\n", archive.inputStream().use { String(it.readNBytes(18)) })
         assertEquals(manifest, archive.inputStream().use(CreativeArchive::readManifest))
         val staging = root.resolve("stage").apply { mkdir() }

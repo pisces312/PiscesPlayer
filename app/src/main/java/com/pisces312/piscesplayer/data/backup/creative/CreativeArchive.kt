@@ -63,7 +63,13 @@ internal data class CreativeExportItem(
     val item: CreativeItem,
     val files: List<File>,
     val modified: List<Long> = files.map(File::lastModified),
-)
+) {
+    fun unchangedFile(index: Int): File = files[index].also { file ->
+        if (!file.isFile || file.length() != item.parts[index].size || file.lastModified() != modified[index]) {
+            throw CreativeArchive.Changed()
+        }
+    }
+}
 
 internal object CreativeArchive {
     private val legacyMagic = "PISCES-CREATIVE-1\n".encodeToByteArray()
@@ -87,30 +93,29 @@ internal object CreativeArchive {
         sources: List<CreativeExportItem>,
         check: () -> Unit,
         progress: (Long) -> Unit,
-    ) {
+    ): Long {
         val stream = DataOutputStream(output.buffered())
         val header = json.encodeToString(CreativeManifest.serializer(), manifest).encodeToByteArray()
         validate(manifest)
         require(header.size in 1..MAX_JSON_BYTES)
-        stream.write(if (manifest.compressed) compressedMagic else legacyMagic)
+        val magic = if (manifest.compressed) compressedMagic else legacyMagic
+        stream.write(magic)
         stream.writeInt(header.size)
         stream.write(header)
         stream.write(sha256().digest(header))
         val buffer = ByteArray(128 * 1024)
         var transferred = 0L
         check(sources.map { it.item } == manifest.items)
-        for ((item, files, lastModified) in sources) {
+        for (entry in sources) {
+            val (item, files) = entry
             check(item.parts.size == files.size)
             for ((index, part) in item.parts.withIndex()) {
                 check()
-                val file = files[index]
-                val modified = lastModified[index]
-                if (!file.isFile || file.length() != part.size || file.lastModified() != modified) throw Changed()
+                val file = entry.unchangedFile(index)
                 val digest = file.inputStream().buffered().use { source ->
                     copy(source, stream, part.size, buffer, check) { progress(transferred + it) }.also {
-                        if (source.read() != -1 || file.lastModified() != modified || file.length() != part.size) {
-                            throw Changed()
-                        }
+                        if (source.read() != -1) throw Changed()
+                        entry.unchangedFile(index)
                     }
                 }
                 stream.write(digest)
@@ -118,6 +123,8 @@ internal object CreativeArchive {
             }
         }
         stream.flush()
+        return magic.size + Int.SIZE_BYTES + header.size + hashSize.toLong() +
+            transferred + sources.sumOf { it.files.size.toLong() * hashSize }
     }
 
     fun extract(
