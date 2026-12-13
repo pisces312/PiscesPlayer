@@ -339,7 +339,9 @@ class PlayerViewModel @Inject constructor(
     }
 
     private val karaokeSession = lazy {
-        KaraokeStageSession(context, viewModelScope, savedStateHandle, dualPlayerEngine::pauseForForegroundAudioTool)
+        KaraokeStageSession(context, viewModelScope, savedStateHandle, dualPlayerEngine::pauseForForegroundAudioTool) {
+            userPreferencesRepository.karaokeCompressNewRecordingsFlow.first()
+        }
     }
     internal val karaokeStage get() = karaokeSession.value
 

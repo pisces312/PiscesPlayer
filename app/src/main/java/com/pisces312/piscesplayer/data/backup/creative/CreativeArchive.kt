@@ -28,7 +28,7 @@ internal data class CreativeSong(
 )
 
 @Serializable
-internal data class CreativePart(val name: String, val size: Long)
+internal data class CreativePart(val name: String, val size: Long, val format: String? = null)
 
 @Serializable
 internal data class CreativeItem(
@@ -48,6 +48,7 @@ internal data class CreativeManifest(
     val items: List<CreativeItem>,
     val exportIssues: List<CreativeIssue> = emptyList(),
 ) {
+    val compressed: Boolean get() = items.any { item -> item.parts.any { it.format == "mp3" } }
     val bytes: Long get() = items.sumOf { entry -> entry.parts.sumOf(CreativePart::size) }
     val stagingBytes: Long get() = bytes + items.sumOf { it.parts.size.toLong() * 4096 } + 4 * 1024 * 1024L
 }
@@ -65,7 +66,8 @@ internal data class CreativeExportItem(
 )
 
 internal object CreativeArchive {
-    private val magic = "PISCES-CREATIVE-1\n".encodeToByteArray()
+    private val legacyMagic = "PISCES-CREATIVE-1\n".encodeToByteArray()
+    private val compressedMagic = "PISCES-CREATIVE-2\n".encodeToByteArray()
     private val hashSize = 32
     internal const val MAX_JSON_BYTES = 16 * 1024 * 1024L
     private const val MAX_BYTES = 128L * 1024 * 1024 * 1024
@@ -90,7 +92,7 @@ internal object CreativeArchive {
         val header = json.encodeToString(CreativeManifest.serializer(), manifest).encodeToByteArray()
         validate(manifest)
         require(header.size in 1..MAX_JSON_BYTES)
-        stream.write(magic)
+        stream.write(if (manifest.compressed) compressedMagic else legacyMagic)
         stream.writeInt(header.size)
         stream.write(header)
         stream.write(sha256().digest(header))
@@ -154,12 +156,17 @@ internal object CreativeArchive {
     }
 
     private fun readHeader(stream: DataInputStream): CreativeManifest {
-        if (!stream.readExact(magic.size).contentEquals(magic)) throw Invalid()
+        val magic = stream.readExact(legacyMagic.size)
+        val compressed = magic.contentEquals(compressedMagic)
+        if (!compressed && !magic.contentEquals(legacyMagic)) throw Invalid()
         val length = stream.readInt()
         if (length !in 1..MAX_JSON_BYTES) throw Invalid()
         val metadata = stream.readExact(length)
         if (!sha256().digest(metadata).contentEquals(stream.readExact(hashSize))) throw Invalid()
-        return json.decodeFromString(CreativeManifest.serializer(), metadata.decodeToString()).also(::validate)
+        return json.decodeFromString(CreativeManifest.serializer(), metadata.decodeToString()).also {
+            if (it.compressed != compressed) throw Invalid()
+            validate(it)
+        }
     }
 
     private fun validate(manifest: CreativeManifest) {
@@ -170,8 +177,21 @@ internal object CreativeArchive {
             if (!keys.add(Triple(item.kind, item.key, item.song != null)) || item.parts.isEmpty() ||
                 !validCreativeItem(item)) throw Invalid()
             if (item.parts.map(CreativePart::name).toSet().size != item.parts.size) throw Invalid()
+            val compressed = item.parts.filter { it.format != null }
+            if (compressed.isNotEmpty()) {
+                val expected = when (item.kind) {
+                    CreativeKind.STEMS, CreativeKind.LEGACY_STEMS -> setOf("vocals", "accompaniment")
+                    CreativeKind.KARAOKE -> setOf("backing.mp3", "voice.mp3")
+                    else -> emptySet()
+                }
+                if (compressed.any { it.format != "mp3" } || compressed.map(CreativePart::name).toSet() != expected) {
+                    throw Invalid()
+                }
+            } else if (item.kind == CreativeKind.KARAOKE && item.parts.any { it.name.endsWith(".mp3") }) {
+                throw Invalid()
+            }
             for (part in item.parts) {
-                val limit = if (part.name in setOf("vocals", "accompaniment", "backing.wav", "voice.pcm", "legacy.wav")) {
+                val limit = if (part.name in setOf("vocals", "accompaniment", "backing.wav", "voice.pcm", "legacy.wav", "backing.mp3", "voice.mp3")) {
                     0x1_0000_0007L
                 } else {
                     MAX_JSON_BYTES

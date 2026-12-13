@@ -6,6 +6,7 @@ import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.SonicAudioProcessor
 import androidx.media3.common.util.UnstableApi
+import com.pisces312.piscesplayer.data.audio.materializePcm
 import com.pisces312.piscesplayer.data.stems.PCM_FRAME_BYTES
 import com.pisces312.piscesplayer.data.stems.STEM_SAMPLE_RATE
 import com.pisces312.piscesplayer.data.stems.StemResult
@@ -34,13 +35,27 @@ internal data class KaraokeTracks(
 )
 
 internal suspend fun prepareKaraokeTracks(context: Context, result: StemResult, semitones: Int): KaraokeTracks {
-    if (semitones == 0) return KaraokeTracks(result.accompaniment, result.vocals, result.frames)
+    if (semitones == 0 && result.vocals.extension != "mp3") return KaraokeTracks(result.accompaniment, result.vocals, result.frames)
     var workDir: File? = null
     try {
         return withContext(Dispatchers.IO) {
             val directory = Files.createTempDirectory(context.cacheDir.toPath(), "karaoke-pitch-").toFile()
             workDir = directory
-            renderKaraokePitch(result, semitones, directory)
+            val check = coroutineContext::ensureActive
+            val inputBacking = File(directory, "input-backing.wav")
+            val inputVocals = File(directory, "input-vocals.wav")
+            val pcm = result.copy(
+                accompaniment = materializePcm(result.accompaniment, inputBacking, result.frames, 2, true, check),
+                vocals = materializePcm(result.vocals, inputVocals, result.frames, 2, true, check),
+            )
+            if (semitones == 0) {
+                KaraokeTracks(pcm.accompaniment, pcm.vocals, pcm.frames, directory)
+            } else {
+                renderKaraokePitch(pcm, semitones, directory).also {
+                    inputBacking.delete()
+                    inputVocals.delete()
+                }
+            }
         }
     } catch (error: Exception) {
         withContext(NonCancellable + Dispatchers.IO) { workDir?.deleteRecursively() }

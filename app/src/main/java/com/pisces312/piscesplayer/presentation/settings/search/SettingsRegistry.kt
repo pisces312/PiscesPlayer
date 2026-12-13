@@ -668,6 +668,28 @@ object SettingsRegistry {
                 keywordsStatic = listOf("ONNX", "offline inference", "upgrade", "reinstall", "推理", "升级", "重新安装")
             ),
             SettingSpec(
+                id = "stem_compress_existing",
+                itemKey = "item_stem_compress_existing",
+                titleRes = R.string.stem_compress_existing,
+                subtitleRes = R.string.stem_compress_existing_subtitle,
+                category = SettingsCategory.AI,
+                subscreenRoute = Screen.SettingsCategory.createRoute(SettingsCategory.AI.id),
+                type = SettingType.ACTION,
+                keywordsStatic = listOf("stems", "compress", "storage", "MP3", "分轨", "压缩", "空间")
+            ),
+            SettingSpec(
+                id = "karaoke_compress_recordings",
+                itemKey = "item_karaoke_compress_recordings",
+                titleRes = R.string.karaoke_compress_recordings,
+                subtitleRes = R.string.karaoke_compress_recordings_subtitle,
+                category = SettingsCategory.AI,
+                subscreenRoute = Screen.SettingsCategory.createRoute(SettingsCategory.AI.id),
+                type = SettingType.SWITCH,
+                keywordsStatic = listOf("karaoke", "recording", "compress", "MP3", "K 歌", "录音", "压缩"),
+                getValue = { it.karaokeCompressNewRecordings },
+                onToggle = { viewModel, enabled -> viewModel.setKaraokeCompressNewRecordings(enabled) }
+            ),
+            SettingSpec(
                 id = "ai_stem_models",
                 itemKey = "item_ai_stem_models",
                 titleRes = R.string.stem_model_manage,

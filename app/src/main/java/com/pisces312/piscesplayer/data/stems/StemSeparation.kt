@@ -1,5 +1,6 @@
 package com.pisces312.piscesplayer.data.stems
 
+import com.pisces312.piscesplayer.data.audio.mp3StorageAvailable
 import com.pisces312.piscesplayer.inference.inferenceEntryPoint
 import com.pisces312.piscesplayer.inference.InferenceEngineRequired
 import android.content.Context
@@ -69,6 +70,14 @@ internal data class StemModelStorage(
     val busy: Boolean,
 )
 
+internal data class StemCompression(
+    val running: Boolean,
+    val total: Int = 0,
+    val compressed: Int = 0,
+    val skipped: Int = 0,
+    val failed: Int = 0,
+)
+
 internal enum class StemModelInstallStage { DOWNLOADING, EXTRACTING, INSTALLING, CANCELLING }
 
 internal sealed interface StemModelInstall {
@@ -96,6 +105,9 @@ class StemSeparation @Inject constructor(
     private val task = MutableStateFlow<StemTask?>(null)
     private val failedTasks = MutableStateFlow<Map<String, StemTask>>(emptyMap())
     private var job: Job? = null
+    private var compressionJob: Job? = null
+    private val compression = MutableStateFlow<StemCompression?>(null)
+    internal val compressionState = compression.asStateFlow()
 
     private val install = MutableStateFlow<StemModelInstall>(StemModelInstall.Idle)
     private var installJob: Job? = null
@@ -143,7 +155,7 @@ class StemSeparation @Inject constructor(
     }
 
     internal fun start(song: Song, modelFolder: Uri? = null): Boolean = synchronized(lock) {
-        if (!supports(song) || job != null || installJob?.isActive == true) return false
+        if (!supports(song) || job != null || compressionJob?.isActive == true || installJob?.isActive == true) return false
         val installed = modelsReady()
         if (!installed && modelFolder == null) return false
         val uri = song.contentUriString
@@ -181,10 +193,25 @@ class StemSeparation @Inject constructor(
                 val frames = inference.separate(pcm, modelFiles, output.vocals, output.accompaniment, onProgress, onModelLoaded)
                 if (!decodedFile.delete()) throw IOException("Cannot remove intermediate PCM")
                 check(source == source(song)) { "The source audio changed during separation" }
+                val packed = if (mp3StorageAvailable) {
+                    try {
+                        compressStemPair(StemResult(output.vocals, output.accompaniment, frames), output.directory, checkCancellation)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        output.directory.listFiles { file -> file.extension == "mp3" }?.forEach(File::delete)
+                        Timber.w(error, "Could not compress stems. Keeping WAV files")
+                        null
+                    }
+                } else null
                 synchronized(lock) {
                     checkCancellation()
-                    store.publish(source, output, frames)
+                    store.publish(source, packed?.output ?: output, frames, packed?.originalHashes.orEmpty())
                     published = true
+                    if (packed != null) {
+                        output.vocals.delete()
+                        output.accompaniment.delete()
+                    }
                 }
                 Timber.d("Separated with %s on CPU in %s (%d frames, %s)",
                     SPLEETER_MODEL_ID, started.elapsedNow(), frames, spleeterSegmentation)
@@ -227,6 +254,43 @@ class StemSeparation @Inject constructor(
             task.value = running.copy(stage = StemStage.CANCELLING, progress = null)
             job?.cancel()
         }
+    }
+
+    internal fun compressSavedTracks(): Boolean = synchronized(lock) {
+        if (job != null || compressionJob?.isActive == true || !mp3StorageAvailable) return false
+        compression.value = StemCompression(running = true)
+        compressionJob = scope.launch(Dispatchers.IO) {
+            val job = currentCoroutineContext()
+            var progress = StemCompression(running = true)
+            try {
+                val manifests = store.savedWaveManifests()
+                progress = progress.copy(total = manifests.size)
+                compression.value = progress
+                for (manifest in manifests) {
+                    job.ensureActive()
+                    progress = try {
+                        val changed = store.compressSaved(manifest, ::playingStemDirectory, job::ensureActive)
+                        if (changed) {
+                            revision.update { it + 1 }
+                            progress.copy(compressed = progress.compressed + 1)
+                        } else progress.copy(skipped = progress.skipped + 1)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        Timber.w(error, "Could not compress saved stem generation")
+                        progress.copy(failed = progress.failed + 1)
+                    }
+                    compression.value = progress
+                }
+            } finally {
+                compression.value = progress.copy(running = false)
+            }
+        }
+        true
+    }
+
+    internal fun cancelCompression() {
+        synchronized(lock) { compressionJob?.cancel() }
     }
 
     internal fun isModelInstalled(): Boolean = modelsReady()
@@ -376,9 +440,10 @@ class StemSeparation @Inject constructor(
     }
 
     private fun prune(source: StemSource) {
-        val playingDirectory = player.activeStemUri.value?.path?.let(::File)?.parentFile
-        store.prune(source, playingDirectory)
+        store.prune(source, playingStemDirectory())
     }
+
+    private fun playingStemDirectory() = player.activeStemUri.value?.path?.let(::File)?.parentFile
 
     private fun importModels(folder: Uri, checkCancellation: () -> Unit, onProgress: (Float) -> Unit) {
         val files = requireNotNull(DocumentFile.fromTreeUri(context, folder)).listFiles().associateBy { it.name }

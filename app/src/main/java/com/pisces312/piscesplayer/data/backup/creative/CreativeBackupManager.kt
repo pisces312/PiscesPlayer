@@ -21,6 +21,7 @@ import com.pisces312.piscesplayer.data.score.PianoRepository
 import com.pisces312.piscesplayer.data.stems.StemSeparation
 import com.pisces312.piscesplayer.data.stems.StemSource
 import com.pisces312.piscesplayer.data.stems.StemStore
+import com.pisces312.piscesplayer.data.stems.retainStemFiles
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
@@ -90,7 +91,7 @@ internal class CreativeBackupManager @Inject constructor(
             mode: Boolean? = null,
         ) {
             if (files.isEmpty()) return
-            val parts = files.map { (name, file) -> CreativePart(name, file.length()) }
+            val parts = files.map { (name, file) -> CreativePart(name, file.length(), file.extension.takeIf { it == "mp3" }) }
             items += CreativeExportItem(CreativeItem(kind, label, key, parts, identity, charts, mode), files.values.toList())
         }
 
@@ -266,10 +267,14 @@ internal class CreativeBackupManager @Inject constructor(
                 }
                 require(sources.isNotEmpty())
                 val manifest = CreativeManifest(sources.map { it.item }, plan.exportIssues(selected))
-                val output = context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException()
-                val total = manifest.bytes
-                output.use {
-                    CreativeArchive.write(it, manifest, sources, { ensureActive() }) { bytes -> progress(bytes, total) }
+                val stemFiles = sources.filter { it.item.kind in setOf(CreativeKind.STEMS, CreativeKind.LEGACY_STEMS) }
+                    .flatMap { source -> source.item.parts.zip(source.files).filter { it.first.name != "manifest" }.map { it.second } }
+                retainStemFiles(*stemFiles.toTypedArray()).use {
+                    val output = context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException()
+                    val total = manifest.bytes
+                    output.use {
+                        CreativeArchive.write(it, manifest, sources, { ensureActive() }) { bytes -> progress(bytes, total) }
+                    }
                 }
             } finally {
                 staging.deleteRecursively()
@@ -416,7 +421,7 @@ internal class CreativeBackupManager @Inject constructor(
         }
         val prepared = File(parts.getValue("draft").parentFile, "karaoke")
         for ((name, from) in parts) atomicCreativeMove(from, File(prepared, name))
-        return karaokeStore.restoreBackup(prepared, same)
+        return karaokeStore.restoreBackup(prepared, same, check)
     }
 
     private fun open(uri: Uri) = context.contentResolver.openInputStream(uri) ?: throw IOException()

@@ -194,6 +194,7 @@ import com.pisces312.piscesplayer.presentation.components.CollapsibleCommonTopBa
 import com.pisces312.piscesplayer.presentation.components.ExpressiveTopBarContent
 import com.pisces312.piscesplayer.presentation.components.FileExplorerDialog
 import com.pisces312.piscesplayer.presentation.components.MiniPlayerHeight
+import com.pisces312.piscesplayer.presentation.components.StemCompressionDialog
 import com.pisces312.piscesplayer.presentation.components.StemModelStorageDialog
 import com.pisces312.piscesplayer.presentation.model.SettingsCategory
 import com.pisces312.piscesplayer.presentation.navigation.Screen
@@ -1478,6 +1479,7 @@ fun SettingsCategoryScreen(
                         }
                         SettingsCategory.AI -> {
                             var showStemModels by rememberSaveable { mutableStateOf(false) }
+                            var showStemCompression by rememberSaveable { mutableStateOf(false) }
                             var showInferenceEngine by rememberSaveable { mutableStateOf(false) }
                             SettingsSubsection(title = stringResource(R.string.stem_local_separation)) {
                                 SettingsItem(
@@ -1496,6 +1498,25 @@ fun SettingsCategoryScreen(
                                     modifier = Modifier.settingHighlight("item_ai_stem_models", highlightKey),
                                     onClick = { showStemModels = true }
                                 )
+                                SettingsItem(
+                                    title = stringResource(R.string.stem_compress_existing),
+                                    subtitle = stringResource(R.string.stem_compress_existing_subtitle),
+                                    leadingIcon = { Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.secondary) },
+                                    modifier = Modifier.settingHighlight("item_stem_compress_existing", highlightKey),
+                                    onClick = { showStemCompression = true }
+                                )
+                            }
+                            SettingsSubsection(title = stringResource(R.string.karaoke_storage_settings)) {
+                                SwitchSettingItem(
+                                    title = stringResource(R.string.karaoke_compress_recordings),
+                                    subtitle = stringResource(R.string.karaoke_compress_recordings_subtitle),
+                                    checked = uiState.karaokeCompressNewRecordings,
+                                    onCheckedChange = settingsViewModel::setKaraokeCompressNewRecordings,
+                                    modifier = Modifier.settingHighlight("item_karaoke_compress_recordings", highlightKey)
+                                )
+                            }
+                            if (showStemCompression) {
+                                StemCompressionDialog(playerViewModel.stemSeparation) { showStemCompression = false }
                             }
                             if (showInferenceEngine) {
                                 InferenceEngineManagementDialog(onDismiss = { showInferenceEngine = false })

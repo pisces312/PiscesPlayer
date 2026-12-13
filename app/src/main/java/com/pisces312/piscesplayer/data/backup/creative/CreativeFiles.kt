@@ -50,7 +50,8 @@ internal fun validCreativeItem(item: CreativeItem): Boolean {
         }
         CreativeKind.KARAOKE -> item.key == "current" && item.song == null &&
             (names == setOf("draft", "backing.wav", "voice.pcm") ||
-                names == setOf("draft", "backing.wav") || names == setOf("legacy.wav"))
+                names == setOf("draft", "backing.wav") || names == setOf("legacy.wav") ||
+                names == setOf("draft", "backing.mp3", "voice.mp3"))
         CreativeKind.CLASSICAL -> item.key == "favorites" && item.song == null && names == setOf("favorites")
     }
 }

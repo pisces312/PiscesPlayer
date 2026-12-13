@@ -1,5 +1,6 @@
 package com.pisces312.piscesplayer.data.service.player
 
+import com.pisces312.piscesplayer.data.stems.stemWriteLock
 import android.app.ActivityManager
 import android.content.Context
 import android.media.AudioAttributes
@@ -71,7 +72,7 @@ data class ActiveDecoderInfo(
 )
 
 internal fun isPrivateStemAudio(file: File, root: File): Boolean = try {
-    file.extension == "wav" && file.isFile &&
+    file.extension in setOf("wav", "mp3") && file.isFile &&
         file.canonicalFile.toPath().startsWith(root.canonicalFile.toPath())
 } catch (_: IOException) {
     false
@@ -278,7 +279,7 @@ class DualPlayerEngine @Inject constructor(
             extras.putLong(STEM_PLAYBACK_INSTANCE, instance)
             return original.buildUpon()
                 .setUri(uri)
-                .setMimeType("audio/wav")
+                .setMimeType(if (uri.lastPathSegment?.endsWith(".mp3") == true) "audio/mpeg" else "audio/wav")
                 .setMediaMetadata(metadata.buildUpon().setExtras(extras).build())
                 .build()
         }
@@ -660,7 +661,7 @@ class DualPlayerEngine @Inject constructor(
             return playerA
         }
 
-    internal fun selectStem(songId: String, stemUri: Uri?): Boolean {
+    internal fun selectStem(songId: String, stemUri: Uri?): Boolean = synchronized(stemWriteLock) {
         if (!::playerA.isInitialized || isReleased) return false
         val current = playerA.currentMediaItem ?: return false
         if (current.mediaId != songId) return false

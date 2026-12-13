@@ -1,5 +1,7 @@
 package com.pisces312.piscesplayer.data.chords
 
+import com.pisces312.piscesplayer.data.audio.decodeStoredMp3
+import com.pisces312.piscesplayer.data.stems.retainStemFiles
 import android.content.Context
 import android.net.Uri
 import com.pisces312.piscesplayer.data.analysis.analysisSourceStamp
@@ -93,29 +95,42 @@ internal class ChordRepository @Inject constructor(
         val job = currentCoroutineContext()
         val checkCancellation = { job.ensureActive() }
         if (song.duration > 0 && song.duration / 1_000 > sampleBudget / 8_000) throw ChordAudioTooLong()
-        val backingFile = if (settings.source == ChordAnalysisSource.AUTO) {
-            separation.observe(song).first().result?.accompaniment
+        val stems = if (settings.source == ChordAnalysisSource.AUTO) {
+            separation.observe(song).first().result
         } else null
-        val mix = decode(Uri.parse(song.contentUriString), song.mimeType, checkCancellation)
-        val accompaniment = backingFile?.let {
-            try {
-                decode(Uri.fromFile(it), "audio/wav", checkCancellation)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                null
+        val backingFile = stems?.accompaniment
+        return (backingFile?.let { retainStemFiles(it) }).use {
+            val mix = decode(Uri.parse(song.contentUriString), song.mimeType, checkCancellation)
+            val accompaniment = backingFile?.let {
+                try {
+                    if (it.extension == "mp3") {
+                        val pcm = File.createTempFile("chord-stem-", ".pcm", context.cacheDir)
+                        try {
+                            pcm.outputStream().buffered().use { output ->
+                                decodeStoredMp3(it, requireNotNull(stems).frames, 2, output, checkCancellation)
+                            }
+                            readChordPcm(RhythmPcmFile(pcm, 44_100, 2), sampleBudget, checkCancellation)
+                        } finally {
+                            pcm.delete()
+                        }
+                    } else decode(Uri.fromFile(it), "audio/wav", checkCancellation)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
             }
+            val beats = withContext(Dispatchers.Default) { estimateChordBeats(mix, checkCancellation) }
+            val result = withContext(Dispatchers.Default) {
+                ChordAnalyzer.analyze(mix.samples, mix.rate, beats, accompaniment, checkCancellation, settings.changeRate)
+            }
+            checkCancellation()
+            check(source(song) == expected)
+            if (result.fromAccompaniment) {
+                check(separation.observe(song).first().result?.accompaniment == backingFile)
+            }
+            ChordVersionData(result, settings, backingFile?.parentFile?.name?.takeIf { result.fromAccompaniment })
         }
-        val beats = withContext(Dispatchers.Default) { estimateChordBeats(mix, checkCancellation) }
-        val result = withContext(Dispatchers.Default) {
-            ChordAnalyzer.analyze(mix.samples, mix.rate, beats, accompaniment, checkCancellation, settings.changeRate)
-        }
-        checkCancellation()
-        check(source(song) == expected)
-        if (result.fromAccompaniment) {
-            check(separation.observe(song).first().result?.accompaniment == backingFile)
-        }
-        return ChordVersionData(result, settings, backingFile?.parentFile?.name?.takeIf { result.fromAccompaniment })
     }
 
     private fun decode(uri: Uri, mimeType: String?, checkCancellation: () -> Unit): ChordAudio {

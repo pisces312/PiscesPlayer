@@ -42,6 +42,31 @@ class CreativeBackupTest {
     @TempDir lateinit var root: File
 
     @Test
+    fun compressedDraftArchiveUsesV2AndPreservesPayloadBytes() {
+        val backing = root.resolve("backing.mp3").apply { writeText("test backing bytes") }
+        val voice = root.resolve("voice.mp3").apply { writeText("test voice bytes") }
+        val draft = root.resolve("draft").apply { writeText("test draft metadata") }
+        val files = listOf(draft, backing, voice)
+        val item = CreativeItem(CreativeKind.KARAOKE, "", "current", files.map {
+            CreativePart(it.name, it.length(), it.extension.takeIf { extension -> extension == "mp3" })
+        })
+        val manifest = CreativeManifest(listOf(item))
+        val archive = root.resolve("compressed.pxpc")
+        archive.outputStream().use { CreativeArchive.write(it, manifest, listOf(CreativeExportItem(item, files)), {}, {}) }
+        assertEquals("PISCES-CREATIVE-2\n", archive.inputStream().use { String(it.readNBytes(18)) })
+        assertEquals(manifest, archive.inputStream().use(CreativeArchive::readManifest))
+        val staging = root.resolve("stage").apply { mkdir() }
+        val extracted = archive.inputStream().use { CreativeArchive.extract(it, manifest, staging, {}, {}).single() }
+        assertTrue(files.zip(extracted).all { (source, output) -> sameCreativeFile(source, output, {}) })
+
+        RandomAccessFile(archive, "rw").use {
+            it.seek(16)
+            it.write('1'.code)
+        }
+        assertFailsWith<CreativeArchive.Invalid> { archive.inputStream().use(CreativeArchive::readManifest) }
+    }
+
+    @Test
     fun longStemWavsVerifyAndRestoreWithNewUriAndGeneration() {
         val source = StemSource("content://media/external/audio/media/48", "Piece", 98_112, 10)
         val inputRoot = root.resolve("input")

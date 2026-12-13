@@ -88,6 +88,7 @@ data class SettingsUiState(
     val externalLyricsEnabled: Boolean = false,
     val externalArtistImagesEnabled: Boolean = false,
     val japaneseRomanizationEnabled: Boolean = false,
+    val karaokeCompressNewRecordings: Boolean = true,
     val songDeletionEnabled: Boolean = true,
     val blockedDirectories: Set<String> = emptySet(),
     val appRebrandDialogShown: Boolean = false,
@@ -178,7 +179,8 @@ private sealed interface SettingsUiUpdate {
         val animatedLyricsBlurStrength: Float,
         val songDeletionEnabled: Boolean,
         val carLyricTitle: CarLyricTitleSettings,
-        val japaneseRomanizationEnabled: Boolean
+        val japaneseRomanizationEnabled: Boolean,
+        val karaokeCompressNewRecordings: Boolean,
     ) : SettingsUiUpdate
 }
 
@@ -338,7 +340,8 @@ class SettingsViewModel @Inject constructor(
                 userPreferencesRepository.animatedLyricsBlurStrengthFlow,
                 userPreferencesRepository.songDeletionEnabledFlow,
                 userPreferencesRepository.carLyricTitleSettingsFlow,
-                userPreferencesRepository.japaneseRomanizationEnabledFlow
+                userPreferencesRepository.japaneseRomanizationEnabledFlow,
+                userPreferencesRepository.karaokeCompressNewRecordingsFlow
             ) { values ->
                 val requestedAudioOutputMode = values[4] as AudioOutputMode
                 SettingsUiUpdate.Group2(
@@ -367,7 +370,8 @@ class SettingsViewModel @Inject constructor(
                     animatedLyricsBlurStrength = values[15] as Float,
                     songDeletionEnabled = values[16] as Boolean,
                     carLyricTitle = values[17] as CarLyricTitleSettings,
-                    japaneseRomanizationEnabled = values[18] as Boolean
+                    japaneseRomanizationEnabled = values[18] as Boolean,
+                    karaokeCompressNewRecordings = values[19] as Boolean
                 )
             }.collect { update ->
                 _uiState.update { state ->
@@ -390,7 +394,8 @@ class SettingsViewModel @Inject constructor(
                         animatedLyricsBlurStrength = update.animatedLyricsBlurStrength,
                         songDeletionEnabled = update.songDeletionEnabled,
                         carLyricTitle = update.carLyricTitle,
-                        japaneseRomanizationEnabled = update.japaneseRomanizationEnabled
+                        japaneseRomanizationEnabled = update.japaneseRomanizationEnabled,
+                        karaokeCompressNewRecordings = update.karaokeCompressNewRecordings
                     )
                 }
             }
@@ -720,6 +725,10 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             userPreferencesRepository.setFolderBackGestureNavigation(enabled)
         }
+    }
+
+    fun setKaraokeCompressNewRecordings(enabled: Boolean) {
+        viewModelScope.launch { userPreferencesRepository.setKaraokeCompressNewRecordings(enabled) }
     }
 
     fun setLyricsSourcePreference(preference: LyricsSourcePreference) {

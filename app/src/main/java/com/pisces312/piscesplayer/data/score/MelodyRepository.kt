@@ -1,6 +1,8 @@
 package com.pisces312.piscesplayer.data.score
 
 import com.pisces312.piscesplayer.inference.InferenceClient
+import com.pisces312.piscesplayer.data.audio.materializePcm
+import com.pisces312.piscesplayer.data.stems.retainStemFiles
 import android.content.Context
 import android.net.Uri
 import com.pisces312.piscesplayer.data.analysis.analysisSourceStamp
@@ -87,25 +89,36 @@ internal class MelodyRepository @Inject constructor(
             val checkCancellation = { job.ensureActive() }
             val source = separation.source(song)
             val stems = separation.observe(song).first().result ?: throw MelodyStemsMissing()
-            if (stems.frames > Int.MAX_VALUE) throw MelodyAudioTooLong()
-            if (!hasModel()) throw MelodyModelMissing()
-            inference.requireEngine()
-            val duration = (stems.frames * 1_000.0 / GAME_SAMPLE_RATE).roundToLong().coerceAtLeast(1)
-            val generation = requireNotNull(stems.vocals.parentFile).name
-            val oldInput = previous?.input?.takeIf { it.durationMs == duration }
-            onProgress(MelodyStage.BEATS, null)
-            val grid = if (oldInput == null) detectGrid(song, duration, checkCancellation) else
-                OriginalBeatGrid(oldInput.beatsMs, oldInput.downbeatIndex, oldInput.beatsPerBar)
-            onProgress(MelodyStage.INFERENCE, null)
-            val transcription = inference.game(models.directory, stems.vocals, profile) { done, total ->
-                onProgress(MelodyStage.INFERENCE, done.toFloat() / total)
+            retainStemFiles(stems.vocals, stems.accompaniment).use {
+                if (stems.frames > Int.MAX_VALUE) throw MelodyAudioTooLong()
+                if (!hasModel()) throw MelodyModelMissing()
+                inference.requireEngine()
+                val duration = (stems.frames * 1_000.0 / GAME_SAMPLE_RATE).roundToLong().coerceAtLeast(1)
+                val generation = requireNotNull(stems.vocals.parentFile).name
+                val oldInput = previous?.input?.takeIf { it.durationMs == duration }
+                onProgress(MelodyStage.BEATS, null)
+                val grid = if (oldInput == null) detectGrid(song, duration, checkCancellation) else
+                    OriginalBeatGrid(oldInput.beatsMs, oldInput.downbeatIndex, oldInput.beatsPerBar)
+                onProgress(MelodyStage.INFERENCE, null)
+                val temporary = if (stems.vocals.extension == "mp3") {
+                    File.createTempFile("melody-vocals-", ".wav", context.cacheDir)
+                } else null
+                val transcription = try {
+                    val input = temporary?.let { materializePcm(stems.vocals, it, stems.frames, 2, true, checkCancellation) }
+                        ?: stems.vocals
+                    inference.game(models.directory, input, profile) { done, total ->
+                        onProgress(MelodyStage.INFERENCE, done.toFloat() / total)
+                    }
+                } finally {
+                    temporary?.delete()
+                }
+                checkCancellation()
+                if (separation.source(song) != source ||
+                    separation.observe(song).first().result?.vocals != stems.vocals
+                ) throw MelodyStemsMissing()
+                val input = MelodyInput(duration, grid.beatsMs, grid.downbeatIndex, grid.beatsPerBar, transcription.notes, chords = null)
+                source to MelodyVersionData(input, previous?.notation ?: MelodyNotation.estimated(input), profile, generation)
             }
-            checkCancellation()
-            if (separation.source(song) != source ||
-                separation.observe(song).first().result?.vocals != stems.vocals
-            ) throw MelodyStemsMissing()
-            val input = MelodyInput(duration, grid.beatsMs, grid.downbeatIndex, grid.beatsPerBar, transcription.notes, chords = null)
-            source to MelodyVersionData(input, previous?.notation ?: MelodyNotation.estimated(input), profile, generation)
         }
     }
 

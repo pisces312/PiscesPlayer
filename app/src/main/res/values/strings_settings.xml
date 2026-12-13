@@ -406,4 +406,14 @@
     <string name="creative_backup_manage">Back up or restore</string>
     <string name="creative_backup_applying">Matching songs and restoring creations</string>
     <string name="creative_backup_export_issues">%1$d export issues. Open the backup preview to review them before uninstalling.</string>
+    <string name="stem_compress_existing">Compress saved stems</string>
+    <string name="stem_compress_existing_subtitle">Convert saved WAV stems to 128 kbps MP3 and free storage.</string>
+    <string name="stem_compress_existing_confirm">Both tracks will be checked before the original WAV files are removed. MP3 compression is lossy. Export a backup first if you want to keep the WAVs.</string>
+    <string name="stem_compress_start">Compress</string>
+    <string name="stem_compress_unavailable">Compression is unavailable or separation is running. Try again when separation finishes.</string>
+    <string name="stem_compress_result">Compressed %1$d of %2$d. In use or changed %3$d. Failed %4$d.</string>
+    <string name="karaoke_storage_settings">Karaoke storage</string>
+    <string name="karaoke_compress_recordings">Compress new karaoke recordings</string>
+    <string name="karaoke_compress_recordings_subtitle">Save new drafts as 192 kbps MP3. Turn off to save PCM and WAV.</string>
+    <string name="karaoke_saved_uncompressed">Recording saved as PCM and WAV because MP3 compression was unavailable.</string>
 </resources>

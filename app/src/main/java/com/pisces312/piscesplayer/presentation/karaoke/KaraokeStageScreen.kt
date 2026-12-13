@@ -263,6 +263,7 @@ private fun StageNotice(notice: KaraokeStageNotice, dismiss: () -> Unit) {
         KaraokeStageNotice.ROUTE_UNSUPPORTED -> R.string.karaoke_route_unsupported
         KaraokeStageNotice.EXPORT_FAILED -> R.string.karaoke_export_failed
         KaraokeStageNotice.EXPORTED -> R.string.karaoke_exported
+        KaraokeStageNotice.SAVED_UNCOMPRESSED -> R.string.karaoke_saved_uncompressed
     }
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)

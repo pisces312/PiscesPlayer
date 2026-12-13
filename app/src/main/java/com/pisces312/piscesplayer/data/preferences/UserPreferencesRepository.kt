@@ -227,6 +227,7 @@ constructor(
         val LYRICS_SOURCE_PREFERENCE = stringPreferencesKey("lyrics_source_preference")
         val AUTO_SCAN_LRC_FILES = booleanPreferencesKey("auto_scan_lrc_files")
         val EXTERNAL_LYRICS_ENABLED = booleanPreferencesKey("external_lyrics_enabled")
+        val KARAOKE_COMPRESS_NEW_RECORDINGS = booleanPreferencesKey("karaoke_compress_new_recordings")
         val JAPANESE_ROMANIZATION_ENABLED = booleanPreferencesKey("japanese_romanization_enabled")
         val EXTERNAL_ARTIST_IMAGES_ENABLED = booleanPreferencesKey("external_artist_images_enabled")
         val SONG_DELETION_ENABLED = booleanPreferencesKey("song_deletion_enabled")
@@ -659,6 +660,13 @@ constructor(
                 preferences[PreferencesKeys.LYRICS_SOURCE_PREFERENCE] = LyricsSourcePreference.EMBEDDED_FIRST.name
             }
         }
+    }
+
+    val karaokeCompressNewRecordingsFlow: Flow<Boolean> =
+        dataStore.data.map { it[PreferencesKeys.KARAOKE_COMPRESS_NEW_RECORDINGS] ?: true }
+
+    suspend fun setKaraokeCompressNewRecordings(enabled: Boolean) {
+        dataStore.edit { it[PreferencesKeys.KARAOKE_COMPRESS_NEW_RECORDINGS] = enabled }
     }
 
     val japaneseRomanizationEnabledFlow: Flow<Boolean> =

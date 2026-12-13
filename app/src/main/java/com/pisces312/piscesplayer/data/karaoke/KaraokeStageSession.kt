@@ -11,13 +11,16 @@ import com.pisces312.piscesplayer.R
 import com.pisces312.piscesplayer.data.model.Song
 import com.pisces312.piscesplayer.data.stems.STEM_SAMPLE_RATE
 import com.pisces312.piscesplayer.data.stems.StemResult
+import com.pisces312.piscesplayer.data.stems.retainStemFiles
 import java.io.File
+import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -32,7 +35,7 @@ import timber.log.Timber
 internal enum class KaraokeStagePhase { READY, PITCHING, COUNTDOWN, RECORDING, FINISHING, REVIEW, EXPORTING }
 
 internal enum class KaraokeStageNotice {
-    PLAYBACK_FAILED, PITCH_FAILED, CAPTURE_FAILED, ROUTE_UNSUPPORTED, EXPORT_FAILED, EXPORTED,
+    PLAYBACK_FAILED, PITCH_FAILED, CAPTURE_FAILED, ROUTE_UNSUPPORTED, EXPORT_FAILED, EXPORTED, SAVED_UNCOMPRESSED,
 }
 
 internal val legacyDraftName = Regex("karaoke-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\\.wav")
@@ -60,6 +63,7 @@ internal class KaraokeStageSession(
     private val scope: CoroutineScope,
     private val savedState: SavedStateHandle,
     private val pauseMusic: () -> Unit,
+    private val compressNewTake: suspend () -> Boolean,
 ) {
     private data class SongSelection(val song: Song, val stems: StemResult, val positionMs: Long)
 
@@ -71,6 +75,10 @@ internal class KaraokeStageSession(
     private var selection: SongSelection? = null
     private var pendingSelection: SongSelection? = null
     private var tracks: KaraokeTracks? = null
+    private var stemFiles: AutoCloseable? = null
+    private var reviewAudio: KaraokeDraft? = null
+    private var reviewDirectory: File? = null
+    private var reviewJob: Job? = null
     private var output: KaraokeOutput? = null
     private var outputClockJob: Job? = null
     private var pitchJob: Job? = null
@@ -156,10 +164,20 @@ internal class KaraokeStageSession(
         }
         resetStudio()
         selection = requested
-        tracks = KaraokeTracks(result.accompaniment, result.vocals, result.frames)
+        stemFiles = try {
+            retainStemFiles(result.accompaniment, result.vocals)
+        } catch (error: Exception) {
+            Timber.w(error, "Karaoke stems could not be opened")
+            selection = null
+            showNotice(KaraokeStageNotice.PLAYBACK_FAILED)
+            return
+        }
         val duration = result.frames.toPositionMs()
         songPositionMs = startMs.coerceIn(0, duration)
         mutableState.update { it.copy(song = song, positionMs = songPositionMs, durationMs = duration) }
+        if (result.vocals.extension == "mp3") prepareTracks(result, 0) else {
+            tracks = KaraokeTracks(result.accompaniment, result.vocals, result.frames)
+        }
     }
 
     fun seek(positionMs: Long) {
@@ -187,6 +205,10 @@ internal class KaraokeStageSession(
         val target = semitones.coerceIn(-4, 4)
         val stems = selection?.stems ?: return
         if (current.phase != KaraokeStagePhase.READY || current.pitch == target || output != null) return
+        prepareTracks(stems, target)
+    }
+
+    private fun prepareTracks(stems: StemResult, target: Int) {
         mutableState.update { it.copy(phase = KaraokeStagePhase.PITCHING) }
         pitchJob = scope.launch {
             try {
@@ -281,7 +303,9 @@ internal class KaraokeStageSession(
         semitones: Int,
         gain: Float,
     ) {
+        var savedUncompressed = false
         try {
+            val compress = compressNewTake()
             val draft = withContext(Dispatchers.IO) {
                 val jobContext = currentCoroutineContext()
                 val dryVoice = File.createTempFile("karaoke-take-", ".pcm", context.cacheDir)
@@ -309,7 +333,7 @@ internal class KaraokeStageSession(
                     }
                     store.seal(
                         song.title, end.interrupted, semitones, activeTracks.backing, dryVoice,
-                        window, gain, jobContext::ensureActive,
+                        window, gain, compress = compress, checkCancellation = jobContext::ensureActive,
                     )
                 } finally {
                     dryVoice.delete()
@@ -318,6 +342,7 @@ internal class KaraokeStageSession(
             draftBackingGain = draft.backingGain
             voiceGain = 1f
             mutableState.update { it.copy(draft = draft) }
+            savedUncompressed = compress && !draft.compressed
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
@@ -342,6 +367,7 @@ internal class KaraokeStageSession(
                 open(requested.song, requested.stems, requested.positionMs)
             } else if (state.value.draft != null) {
                 openDraft()
+                if (savedUncompressed) showNotice(KaraokeStageNotice.SAVED_UNCOMPRESSED)
             }
         }
     }
@@ -353,6 +379,39 @@ internal class KaraokeStageSession(
         if (state.value.phase != KaraokeStagePhase.READY) return
         releaseOutput()
         draftRequested = false
+        if (!draft.compressed) {
+            showDraft(draft)
+            return
+        }
+        mutableState.update { it.copy(phase = KaraokeStagePhase.FINISHING, notice = null) }
+        reviewJob = scope.launch {
+            var directory: File? = null
+            try {
+                val rendered = withContext(Dispatchers.IO) {
+                    val work = Files.createTempDirectory(context.cacheDir.toPath(), "karaoke-pitch-").toFile()
+                    directory = work
+                    draft.materialize(work, currentCoroutineContext()::ensureActive)
+                }
+                if (stageOpen) {
+                    reviewDirectory = directory
+                    reviewAudio = rendered
+                    directory = null
+                    showDraft(draft)
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Timber.w(error, "Could not open compressed karaoke draft")
+                if (stageOpen) mutableState.update {
+                    it.copy(phase = KaraokeStagePhase.READY, notice = KaraokeStageNotice.PLAYBACK_FAILED)
+                }
+            } finally {
+                withContext(NonCancellable + Dispatchers.IO) { directory?.deleteRecursively() }
+            }
+        }
+    }
+
+    private fun showDraft(draft: KaraokeDraft) {
         mutableState.update {
             it.copy(
                 phase = KaraokeStagePhase.REVIEW,
@@ -368,6 +427,7 @@ internal class KaraokeStageSession(
     fun closeDraft() {
         if (state.value.phase != KaraokeStagePhase.REVIEW) return
         releaseOutput()
+        releaseReviewAudio()
         mutableState.update {
             it.copy(
                 phase = KaraokeStagePhase.READY,
@@ -442,6 +502,7 @@ internal class KaraokeStageSession(
         pendingSelection = null
         interrupt()
         pitchJob?.cancel()
+        reviewJob?.cancel()
         cancelExport()
         if (capture == null) resetStudio()
     }
@@ -450,7 +511,7 @@ internal class KaraokeStageSession(
         val current = state.value
         val reviewing = current.phase == KaraokeStagePhase.REVIEW
         val activeTracks = tracks
-        val draft = current.draft
+        val draft = reviewAudio ?: current.draft
         val backing = (if (reviewing) draft?.backing else activeTracks?.backing) ?: return false
         val frames = (if (reviewing) draft?.frames else activeTracks?.frames) ?: return false
         val secondary = if (reviewing) draft?.voice else activeTracks?.vocals
@@ -557,10 +618,19 @@ internal class KaraokeStageSession(
         }
     }
 
+    private fun releaseReviewAudio() {
+        reviewAudio = null
+        reviewDirectory?.let { directory -> scope.launch(Dispatchers.IO) { directory.deleteRecursively() } }
+        reviewDirectory = null
+    }
+
     private fun resetStudio() {
         releaseOutput()
         pitchJob?.cancel()
         replaceTracks(null)
+        releaseReviewAudio()
+        stemFiles?.close()
+        stemFiles = null
         selection = null
         songPositionMs = 0
         songBackingGain = 0.8f

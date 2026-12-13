@@ -29,7 +29,7 @@ def build(ndk: Path, lame_archive: Path) -> None:
         with tarfile.open(lame_archive) as archive:
             archive.extractall(stage, filter="data")
         lame = stage / "lame-3.100"
-        sources = sorted((lame / "libmp3lame").glob("*.c"))
+        sources = sorted((lame / "libmp3lame").glob("*.c")) + sorted((lame / "mpglib").glob("*.c"))
         include = lame / "include"
         for abi, target in ABI_TARGETS.items():
             output = JNILIBS / abi
@@ -39,10 +39,10 @@ def build(ndk: Path, lame_archive: Path) -> None:
                 "-Wl,-z,defs", "-Wl,-z,max-page-size=16384", "-Wl,--strip-all", "-I", include,
             ]
             subprocess.run([
-                *common, "-DSTDC_HEADERS", "-DHAVE_INTTYPES_H", "-DHAVE_ERRNO_H", "-DHAVE_FCNTL_H",
+                *common, "-DSTDC_HEADERS", "-DHAVE_INTTYPES_H", "-DHAVE_ERRNO_H", "-DHAVE_FCNTL_H", "-DHAVE_MPGLIB",
                 "-Dieee754_float32_t=float", "-Dieee754_float64_t=double",
                 "-Wno-absolute-value", "-Wno-shift-negative-value", "-Wno-tautological-pointer-compare",
-                "-Wl,-soname,libmp3lame.so", "-I", lame / "libmp3lame", *sources,
+                "-Wl,-soname,libmp3lame.so", "-I", lame / "libmp3lame", "-I", lame / "mpglib", *sources,
                 "-lm", "-o", output / "libmp3lame.so",
             ], check=True)
             subprocess.run([

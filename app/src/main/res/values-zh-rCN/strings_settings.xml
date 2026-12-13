@@ -411,4 +411,14 @@
     <string name="creative_backup_manage">备份或恢复</string>
     <string name="creative_backup_applying">正在匹配曲目并恢复成果</string>
     <string name="creative_backup_export_issues">导出时发现 %1$d 个问题。请在卸载前打开备份预览逐项检查。</string>
+    <string name="stem_compress_existing">压缩已有分轨</string>
+    <string name="stem_compress_existing_subtitle">将已保存的 WAV 分轨转为 128 kbps MP3，释放应用空间。</string>
+    <string name="stem_compress_existing_confirm">人声和伴奏都校验通过后才会清理旧 WAV。MP3 压缩有损，想保留 WAV 可先导出备份。</string>
+    <string name="stem_compress_start">压缩</string>
+    <string name="stem_compress_unavailable">当前无法压缩，可能是编码器不可用或正在分轨。分轨结束后可重试。</string>
+    <string name="stem_compress_result">已压缩 %1$d / %2$d 组。占用或已变化 %3$d 组，失败 %4$d 组。</string>
+    <string name="karaoke_storage_settings">K 歌存储</string>
+    <string name="karaoke_compress_recordings">压缩 K 歌新录音</string>
+    <string name="karaoke_compress_recordings_subtitle">新录音以 192 kbps MP3 保存。关闭后按 PCM 和 WAV 保存。</string>
+    <string name="karaoke_saved_uncompressed">MP3 压缩不可用，录音已按 PCM 和 WAV 保存。</string>
 </resources>

@@ -14,6 +14,7 @@ class StemPlaybackPathTest {
         val stems = temp.newFolder("stems")
         val track = temp.newFolder("stems", "song-key", "result-key")
         assertTrue(isPrivateStemAudio(track.resolve("title.vocals.wav").apply { writeText("test") }, stems))
+        assertTrue(isPrivateStemAudio(track.resolve("title.vocals.mp3").apply { writeText("test") }, stems))
         assertFalse(isPrivateStemAudio(track.resolve("missing.wav"), stems))
         assertFalse(isPrivateStemAudio(track.resolve("manifest.json").apply { writeText("{}") }, stems))
         assertFalse(isPrivateStemAudio(temp.newFile("shared.wav"), stems))
