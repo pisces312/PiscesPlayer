@@ -1,6 +1,6 @@
 package com.pisces312.piscesplayer.data.chords
 
-import com.pisces312.piscesplayer.data.rhythm.RealFft
+import io.github.pisces312.rhythm.RealFft
 import io.github.pisces312.music.score.ChordKey
 import io.github.pisces312.music.score.ChordQuality
 import io.github.pisces312.music.score.ChordSymbol

@@ -29,7 +29,7 @@ Reference beats come from **Beat This!** (`final0`, MIT) with sub-frame paraboli
 | `reference/` | committed reference beat lists (fine beats + downbeats) |
 | `experiments/` | historical one-off questions; see `experiments/README.md` |
 | `docs/` | investigation notes written while fixing the drift |
-| `gen_dsp_fixture.py` | generates the DSP fixture used by Kotlin unit tests |
+| [gen_dsp_fixture.py](https://github.com/pisces312/sound-toolkit/blob/main/tools/rhythm-lab/gen_dsp_fixture.py) | generates the DSP fixtures for Sound Toolkit's Kotlin tests |
 
 ## Setup
 

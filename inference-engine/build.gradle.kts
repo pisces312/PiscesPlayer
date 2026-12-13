@@ -58,6 +58,7 @@ kotlin.compilerOptions {
 }
 
 dependencies {
+    implementation("io.github.pisces312:rhythm:0.1.0")
     implementation(libs.onnxruntime.android)
     implementation(libs.kotlinx.coroutines.android)
 }

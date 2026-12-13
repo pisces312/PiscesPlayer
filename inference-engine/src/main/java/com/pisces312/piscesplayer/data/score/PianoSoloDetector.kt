@@ -3,7 +3,7 @@ package com.pisces312.piscesplayer.data.score
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
-import com.pisces312.piscesplayer.data.rhythm.RealFft
+import io.github.pisces312.rhythm.RealFft
 import java.nio.FloatBuffer
 import kotlin.math.PI
 import kotlin.math.sin

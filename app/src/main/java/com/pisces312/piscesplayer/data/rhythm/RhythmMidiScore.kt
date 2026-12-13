@@ -5,6 +5,7 @@
  */
 package com.pisces312.piscesplayer.data.rhythm
 
+import io.github.pisces312.rhythm.RhythmGenerationException
 import io.github.pisces312.rhythm.RhythmTimingPoint
 
 /**

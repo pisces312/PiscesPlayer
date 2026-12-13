@@ -42,7 +42,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pisces312.piscesplayer.R
-import com.pisces312.piscesplayer.data.rhythm.RhythmAnalysisParams
+import io.github.pisces312.rhythm.RhythmAnalysisParams
 import com.pisces312.piscesplayer.presentation.components.rememberModalSheetState
 
 /**

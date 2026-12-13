@@ -8,8 +8,8 @@ import com.pisces312.piscesplayer.data.analysis.analysisSourceStamp
 import com.pisces312.piscesplayer.data.analysis.AnalysisVersions
 import com.pisces312.piscesplayer.data.analysis.AnalysisVersionStore
 import com.pisces312.piscesplayer.data.model.Song
-import com.pisces312.piscesplayer.data.rhythm.RhythmChartGenerator
-import com.pisces312.piscesplayer.data.rhythm.RhythmGenerationException
+import io.github.pisces312.rhythm.RhythmChartGenerator
+import io.github.pisces312.rhythm.RhythmGenerationException
 import com.pisces312.piscesplayer.data.rhythm.RhythmPcmDecoder
 import com.pisces312.piscesplayer.data.rhythm.RhythmPcmFile
 import com.pisces312.piscesplayer.data.stems.StemSeparation

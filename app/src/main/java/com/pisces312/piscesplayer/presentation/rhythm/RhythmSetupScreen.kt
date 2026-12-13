@@ -87,7 +87,7 @@ import com.pisces312.piscesplayer.data.model.Song
 import com.pisces312.piscesplayer.data.offline.CloudOfflineRepository
 import com.pisces312.piscesplayer.data.rhythm.MasterGenerationResult
 import com.pisces312.piscesplayer.data.rhythm.MidiChartOptions
-import com.pisces312.piscesplayer.data.rhythm.RhythmAnalysisParams
+import io.github.pisces312.rhythm.RhythmAnalysisParams
 import com.pisces312.piscesplayer.data.rhythm.RhythmChartExport
 import com.pisces312.piscesplayer.data.rhythm.RhythmChartMeta
 import com.pisces312.piscesplayer.data.rhythm.RhythmChartSettings

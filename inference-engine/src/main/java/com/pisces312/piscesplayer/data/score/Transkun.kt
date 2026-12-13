@@ -8,7 +8,7 @@ import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtException
 import ai.onnxruntime.OrtSession
-import com.pisces312.piscesplayer.data.rhythm.RealFft
+import io.github.pisces312.rhythm.RealFft
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
