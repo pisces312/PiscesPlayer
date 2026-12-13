@@ -1,0 +1,19 @@
+<resources>
+    <string name="inference_engine_title">Offline inference engine</string>
+    <string name="inference_engine_subtitle">Install, update, or reinstall the shared engine for on-device audio analysis</string>
+    <string name="inference_engine_required">This feature needs the shared offline inference engine.</string>
+    <string name="inference_engine_checking">Checking for an inference engine package…</string>
+    <string name="inference_engine_offer">Engine %1$s · %2$s. Android will ask you to confirm the installation. The engine is shared by track separation and sheet music.</string>
+    <string name="inference_engine_downloading">Downloading the inference engine…</string>
+    <string name="inference_engine_permission">Allow PiscesPlayer to install the signed engine, then return here.</string>
+    <string name="inference_engine_installing">Waiting for Android to finish installing the engine…</string>
+    <string name="inference_engine_current">The installed engine is up to date.</string>
+    <string name="inference_engine_failed">The engine could not be installed. Try again or select a matching signed engine APK.</string>
+    <string name="inference_engine_download">Download and install</string>
+    <string name="inference_engine_allow">Allow installation</string>
+    <string name="inference_engine_update">Check for updates</string>
+    <string name="inference_engine_reinstall">Reinstall engine</string>
+    <string name="inference_engine_import">Select engine APK</string>
+    <string name="inference_engine_installed">Installed version %1$s. Track separation and sheet music use this engine.</string>
+    <string name="inference_engine_close">Close</string>
+</resources>

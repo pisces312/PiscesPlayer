@@ -141,6 +141,7 @@ import com.pisces312.piscesplayer.presentation.components.calculatePlayerSheetCo
 import com.pisces312.piscesplayer.presentation.components.resolveNavBarOccupiedHeight
 import com.pisces312.piscesplayer.presentation.components.resolveNavBarSurfaceHeight
 import com.pisces312.piscesplayer.presentation.components.sanitizeNavigationBarBottomInset
+import com.pisces312.piscesplayer.presentation.components.InferenceInstallHost
 import com.pisces312.piscesplayer.presentation.navigation.AppNavigation
 import com.pisces312.piscesplayer.presentation.navigation.Screen
 import com.pisces312.piscesplayer.presentation.screens.SetupScreen
@@ -415,6 +416,7 @@ class MainActivity : ComponentActivity() {
                 colorSchemePairOverride = appWideNowPlayingScheme,
                 systemBarBackground = karaokeSystemBarBackground,
             ) {
+                InferenceInstallHost()
                 var contentVisible by remember { mutableStateOf(false) }
                 val contentAlpha by animateFloatAsState(
                     targetValue = if (contentVisible) 1f else 0f,

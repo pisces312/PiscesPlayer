@@ -10,16 +10,6 @@ import kotlin.math.abs
 import kotlin.math.round
 import kotlin.system.measureNanoTime
 
-internal val gameModelNames = listOf("encoder", "dur2bd", "segmenter", "bd2dur", "estimator")
-
-internal data class GameInference(
-    val notes: List<GameNote>,
-    val loadMs: Long,
-    val inferenceMs: Long,
-    val windowCount: Int,
-    val fixedSampling: Boolean,
-)
-
 internal fun inferGame(
     directory: File,
     audio: FloatArray,

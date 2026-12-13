@@ -1,5 +1,7 @@
 package com.pisces312.piscesplayer.presentation.viewmodel
 
+import com.pisces312.piscesplayer.data.classical.ClassicalPackState
+import com.pisces312.piscesplayer.data.classical.ClassicalLibraryInitializer
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pisces312.piscesplayer.data.classical.ClassicalFavoritesStore
@@ -108,8 +110,14 @@ class ClassicalLibraryViewModel @Inject constructor(
     val nameCatalog: ClassicalNameCatalog,
     val workCatalog: ClassicalWorkCatalog,
     val favorites: ClassicalFavoritesStore,
-    private val midiRepository: MidiLibraryRepository
+    private val midiRepository: MidiLibraryRepository,
+    private val libraryInitializer: ClassicalLibraryInitializer
 ) : ViewModel() {
+    internal val packState = libraryInitializer.state
+
+    internal fun downloadPack() = libraryInitializer.download()
+    internal fun importPack(uri: android.net.Uri) = libraryInitializer.importPack(uri)
+    internal fun cancelPackDownload() = libraryInitializer.cancelDownload()
 
     val albums: StateFlow<List<Album>> = musicDao.getClassicalAlbums()
         .map { it.toAlbums() }
@@ -123,8 +131,9 @@ class ClassicalLibraryViewModel @Inject constructor(
      * 「古典熏陶」收录范围：只保留正统古典（period styles，见 [ClassicalStyle]）；
      * 非古典流派（赞美诗/艺术歌曲/爵士…）归「MIDI 曲库 · 内置 MIDI」。
      */
-    val classicalSongs: StateFlow<List<Song>> = songs
-        .map { list -> list.filter { workCatalog.isClassicalTrack(it.id) } }
+    val classicalSongs: StateFlow<List<Song>> = combine(songs, packState) { list, status ->
+        if (status == ClassicalPackState.Ready) list.filter { workCatalog.isClassicalTrack(it.id) } else emptyList()
+    }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** 有古典曲目的作曲家（虚拟专辑）；纯非古典作曲家不再出现在古典熏陶。 */

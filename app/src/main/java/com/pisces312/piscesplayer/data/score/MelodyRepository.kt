@@ -1,5 +1,6 @@
 package com.pisces312.piscesplayer.data.score
 
+import com.pisces312.piscesplayer.inference.InferenceClient
 import android.content.Context
 import android.net.Uri
 import com.pisces312.piscesplayer.data.analysis.AnalysisVersions
@@ -7,7 +8,6 @@ import com.pisces312.piscesplayer.data.analysis.AnalysisVersionStore
 import com.pisces312.piscesplayer.data.chords.ChordRepository
 import com.pisces312.piscesplayer.data.chords.ChordTimeline
 import com.pisces312.piscesplayer.data.game.GAME_SAMPLE_RATE
-import com.pisces312.piscesplayer.data.game.inferVocalGame
 import com.pisces312.piscesplayer.data.game.VocalNoteProfile
 import com.pisces312.piscesplayer.data.model.Song
 import com.pisces312.piscesplayer.data.rhythm.RhythmPcmDecoder
@@ -44,6 +44,7 @@ internal class MelodyRepository @Inject constructor(
     private val separation: StemSeparation,
     private val chords: ChordRepository,
     baseClient: OkHttpClient,
+    private val inference: InferenceClient,
 ) {
     private val models = MelodyModels(context)
     private val downloadClient = baseClient.newBuilder().readTimeout(120, TimeUnit.SECONDS).build()
@@ -86,6 +87,7 @@ internal class MelodyRepository @Inject constructor(
             val stems = separation.observe(song).first().result ?: throw MelodyStemsMissing()
             if (stems.frames > Int.MAX_VALUE) throw MelodyAudioTooLong()
             if (!hasModel()) throw MelodyModelMissing()
+            inference.requireEngine()
             val duration = (stems.frames * 1_000.0 / GAME_SAMPLE_RATE).roundToLong().coerceAtLeast(1)
             val generation = requireNotNull(stems.vocals.parentFile).name
             val oldInput = previous?.input?.takeIf { it.durationMs == duration }
@@ -93,14 +95,14 @@ internal class MelodyRepository @Inject constructor(
             val grid = if (oldInput == null) detectGrid(song, duration, checkCancellation) else
                 OriginalBeatGrid(oldInput.beatsMs, oldInput.downbeatIndex, oldInput.beatsPerBar)
             onProgress(MelodyStage.INFERENCE, null)
-            val inference = inferVocalGame(models.directory, stems.vocals, checkCancellation, profile) { done, total ->
+            val transcription = inference.game(models.directory, stems.vocals, profile) { done, total ->
                 onProgress(MelodyStage.INFERENCE, done.toFloat() / total)
             }
             checkCancellation()
             if (separation.source(song) != source ||
                 separation.observe(song).first().result?.vocals != stems.vocals
             ) throw MelodyStemsMissing()
-            val input = MelodyInput(duration, grid.beatsMs, grid.downbeatIndex, grid.beatsPerBar, inference.notes, chords = null)
+            val input = MelodyInput(duration, grid.beatsMs, grid.downbeatIndex, grid.beatsPerBar, transcription.notes, chords = null)
             source to MelodyVersionData(input, previous?.notation ?: MelodyNotation.estimated(input), profile, generation)
         }
     }

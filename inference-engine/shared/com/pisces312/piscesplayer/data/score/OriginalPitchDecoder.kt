@@ -1,15 +1,10 @@
 package com.pisces312.piscesplayer.data.score
 
-import ai.onnxruntime.OnnxTensor
-import ai.onnxruntime.OrtEnvironment
-import ai.onnxruntime.OrtSession
 import com.pisces312.piscesplayer.data.game.GameNote
-import com.pisces312.piscesplayer.data.rhythm.RhythmPcmFile
-import java.io.File
-import java.io.RandomAccessFile
+import com.pisces312.piscesplayer.data.rhythm.readPcmBytes
+import java.nio.channels.FileChannel
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.nio.FloatBuffer
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -25,50 +20,6 @@ private const val REATTACK_SCORE = 0.70f
 private const val ACTIVE_SCORE = 0.38f
 private const val MIN_NOTE_FRAMES = 8
 private const val RELEASE_FRAMES = 5
-private const val MODEL_INPUT = "serving_default_input_2:0"
-private const val FRAME_OUTPUT = "StatefulPartitionedCall:1"
-private const val ONSET_OUTPUT = "StatefulPartitionedCall:2"
-
-internal fun inferOriginalPitches(
-    model: File,
-    pcm: RhythmPcmFile,
-    checkCancellation: () -> Unit,
-    progress: (Float) -> Unit,
-): List<GameNote> {
-    val duration = pcm.frames.toDouble() / pcm.sampleRate
-    val frameCount = ceil(duration * PITCH_RATE / PITCH_HOP).toLong()
-    val decoder = OriginalPitchDecoder(duration)
-    val ort = OrtEnvironment.getEnvironment()
-    val window = FloatArray(WINDOW_SAMPLES)
-    val inputShape = longArrayOf(1, WINDOW_SAMPLES.toLong(), 1)
-    val outputs = setOf(FRAME_OUTPUT, ONSET_OUTPUT)
-    val frames = FloatArray((CORE_FRAMES + 2 * EDGE_FRAMES) * PITCH_COUNT)
-    val onsets = FloatArray(frames.size)
-    OrtSession.SessionOptions().use { options ->
-        options.setIntraOpNumThreads(2)
-        options.setInterOpNumThreads(1)
-        ort.createSession(model.absolutePath, options).use { session ->
-            RandomAccessFile(pcm.file, "r").use { file ->
-                val reader = PitchPcmReader(file, pcm)
-                for (offset in 0L until frameCount step CORE_FRAMES.toLong()) {
-                    checkCancellation()
-                    reader.read((offset - EDGE_FRAMES) * PITCH_HOP, window)
-                    OnnxTensor.createTensor(ort, FloatBuffer.wrap(window), inputShape).use { tensor ->
-                        session.run(mapOf(MODEL_INPUT to tensor), outputs).use { result ->
-                            (result.get(FRAME_OUTPUT).get() as OnnxTensor).floatBuffer.get(frames)
-                            (result.get(ONSET_OUTPUT).get() as OnnxTensor).floatBuffer.get(onsets)
-                        }
-                    }
-                    val count = minOf(CORE_FRAMES.toLong(), frameCount - offset).toInt()
-                    repeat(count) { decoder.accept(frames, onsets, (it + EDGE_FRAMES) * PITCH_COUNT) }
-                    progress((offset + count).toFloat() / frameCount)
-                }
-            }
-        }
-    }
-    checkCancellation()
-    return decoder.finish()
-}
 
 internal class OriginalPitchDecoder(private val durationSeconds: Double) {
     private val starts = LongArray(PITCH_COUNT) { -1 }
@@ -120,10 +71,8 @@ internal class OriginalPitchDecoder(private val durationSeconds: Double) {
 }
 
 /** Reads a fixed-size mono window on the model clock, averaging source samples over each output sample. */
-internal class PitchPcmReader(private val file: RandomAccessFile, pcm: RhythmPcmFile) {
-    private val sourceRate = pcm.sampleRate
-    private val channels = pcm.channels
-    private val totalFrames = pcm.frames
+internal class PitchPcmReader(private val file: FileChannel, sourceRate: Int, private val channels: Int) {
+    private val totalFrames = file.size() / (channels * 2)
     private val frameBytes = channels * 2
     private val ratio = sourceRate.toDouble() / PITCH_RATE
     private val bytes = ByteBuffer.allocate((ceil(WINDOW_SAMPLES * ratio).toInt() + 2) * frameBytes)
@@ -132,8 +81,7 @@ internal class PitchPcmReader(private val file: RandomAccessFile, pcm: RhythmPcm
     fun read(start: Long, output: FloatArray) {
         val firstFrame = floor(start * ratio).toLong().coerceIn(0, totalFrames)
         val lastFrame = ceil((start + output.size) * ratio).toLong().coerceIn(0, totalFrames)
-        file.seek(firstFrame * frameBytes)
-        file.readFully(bytes.array(), 0, ((lastFrame - firstFrame) * frameBytes).toInt())
+        file.readPcmBytes(firstFrame * frameBytes, bytes.array(), ((lastFrame - firstFrame) * frameBytes).toInt())
         for (i in output.indices) {
             val from = (start + i) * ratio
             val to = (start + i + 1) * ratio

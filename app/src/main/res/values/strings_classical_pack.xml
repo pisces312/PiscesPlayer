@@ -1,0 +1,7 @@
+<resources>
+    <string name="classical_pack_description">1,032 MIDI tracks · 2.8 MiB. The collection is available offline after download.</string>
+    <string name="classical_pack_downloading">Preparing the classical collection…</string>
+    <string name="classical_pack_failed">The classical collection could not be installed. Try again or select the original download.</string>
+    <string name="classical_pack_download">Download classical collection</string>
+    <string name="classical_pack_import">Select collection ZIP</string>
+</resources>

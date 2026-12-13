@@ -6,7 +6,7 @@ import java.util.Locale
 /**
  * Shared constants and index parsing for the built-in classical MIDI library.
  *
- * The resource pack is a single asset (`classical.zip`) produced by the P0 tooling
+ * The resource pack is a versioned ZIP produced by the P0 tooling
  * (see the classical-midi-library-plan design doc). It contains the verified `.mid`
  * files plus `classical_index.json`, which is the canonical id map: song / album /
  * artist ids are baked in at build time and must stay stable across resource updates.
@@ -35,7 +35,6 @@ object ClassicalLibrary {
     const val ALBUM_ID_BASE = 16_000_000_000_000L
     const val ARTIST_ID_BASE = 17_000_000_000_000L
 
-    const val ASSET_ZIP = "classical.zip"
     const val PACK_ENTRY = "classical_pack.json"
     const val INDEX_ENTRY = "classical_index.json"
     const val NAMES_ENTRY = "classical_names.json"

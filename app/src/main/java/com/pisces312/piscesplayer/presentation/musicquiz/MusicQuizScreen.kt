@@ -1,5 +1,7 @@
 package com.pisces312.piscesplayer.presentation.musicquiz
 
+import com.pisces312.piscesplayer.data.classical.ClassicalPackState
+import com.pisces312.piscesplayer.presentation.components.ClassicalPackDownload
 import android.app.Activity
 import android.content.pm.ActivityInfo
 import androidx.activity.compose.BackHandler
@@ -302,6 +304,7 @@ fun MusicQuizScreen(
             when (uiState.phase) {
                 MusicQuizPhase.IDLE -> MusicQuizIdleContent(
                     state = uiState,
+                    classicalViewModel = classicalViewModel,
                     onSelectMode = quizViewModel::setMode,
                     onStart = quizViewModel::startGame,
                     onRefreshLibrary = {
@@ -433,10 +436,13 @@ fun MusicQuizScreen(
 @Composable
 private fun MusicQuizIdleContent(
     state: MusicQuizUiState,
+    classicalViewModel: ClassicalLibraryViewModel,
     onSelectMode: (MusicQuizMode) -> Unit,
     onStart: () -> Unit,
     onRefreshLibrary: () -> Unit,
 ) {
+    val packState by classicalViewModel.packState.collectAsStateWithLifecycle()
+    val needsPack = state.mode == MusicQuizMode.BUILTIN_CLASSICAL && packState != ClassicalPackState.Ready
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -495,6 +501,7 @@ private fun MusicQuizIdleContent(
         }
         Spacer(Modifier.height(24.dp))
         when {
+            needsPack -> ClassicalPackDownload(classicalViewModel)
             !state.hasLibrarySnapshot -> {
                 CircularProgressIndicator(modifier = Modifier.size(24.dp))
                 Spacer(Modifier.height(8.dp))
@@ -556,7 +563,7 @@ private fun MusicQuizIdleContent(
         Spacer(Modifier.height(8.dp))
         Button(
             onClick = onStart,
-            enabled = state.canStart,
+            enabled = state.canStart && !needsPack,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Icon(Icons.Rounded.PlayArrow, contentDescription = null)

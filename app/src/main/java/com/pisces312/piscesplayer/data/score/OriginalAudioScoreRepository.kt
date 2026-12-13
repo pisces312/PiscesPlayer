@@ -1,5 +1,6 @@
 package com.pisces312.piscesplayer.data.score
 
+import com.pisces312.piscesplayer.inference.InferenceClient
 import android.content.Context
 import android.net.Uri
 import com.pisces312.piscesplayer.data.model.Song
@@ -37,6 +38,7 @@ private const val MODEL_SHA256 = "2c3c1d144bfa61ad236e92e169c13535c880469a12a047
 @Singleton
 internal class OriginalAudioScoreRepository @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val inference: InferenceClient,
     private val separation: StemSeparation,
     private val client: OkHttpClient,
 ) {
@@ -114,6 +116,7 @@ internal class OriginalAudioScoreRepository @Inject constructor(
             val cached = cache.load(source, MODEL_ID)
             if (cached != null) return@withLock cached
             if (!hasModel()) throw MelodyModelMissing()
+            inference.requireEngine()
             val job = currentCoroutineContext()
             val checkCancellation = { job.ensureActive() }
             progress(MelodyStage.BEATS, null)
@@ -123,7 +126,7 @@ internal class OriginalAudioScoreRepository @Inject constructor(
                 val duration = (pcm.frames * 1_000.0 / pcm.sampleRate).roundToLong().coerceAtLeast(1)
                 withContext(Dispatchers.Default) {
                     val grid = detectOriginalBeats(pcm, duration, checkCancellation)
-                    val notes = inferOriginalPitches(model, pcm, checkCancellation) { progress(MelodyStage.INFERENCE, it) }
+                    val notes = inference.basicPitch(pcm, model) { progress(MelodyStage.INFERENCE, it) }
                     MelodyInput(duration, grid.beatsMs, grid.downbeatIndex, grid.beatsPerBar, notes, chords = null, originalAudio = true)
                 }
             } finally {

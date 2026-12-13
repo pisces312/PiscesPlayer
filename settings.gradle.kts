@@ -31,3 +31,4 @@ dependencyResolutionManagement {
 rootProject.name = "PiscesPlayer"
 include(":app")
 include(":baselineprofile")
+include(":inference-engine")

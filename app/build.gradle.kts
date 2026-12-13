@@ -321,6 +321,10 @@ val copyChangelog = tasks.register<CopyAssetFile>("copyChangelog") {
 android {
     namespace = "com.pisces312.piscesplayer"
     compileSdk = 37
+    sourceSets.getByName("main") {
+        kotlin.directories.add("../inference-engine/shared")
+        aidl.directories.add("../inference-engine/aidl")
+    }
 
     sourceSets {
         getByName("androidTest") {
@@ -364,6 +368,7 @@ android {
         applicationId = "com.pisces312.piscesplayer"
         minSdk = 29
         targetSdk = 37
+        manifestPlaceholders["inferencePackage"] = "com.pisces312.piscesplayer.inference"
         versionCode = (project.findProperty("APP_VERSION_CODE") as? String)?.toInt() ?: 1
         versionName = (project.findProperty("APP_VERSION_NAME") as? String) ?: "1.0.0"
 
@@ -385,6 +390,7 @@ android {
         debug {
             // Separate application id so debug and release can be installed side by side.
             applicationIdSuffix = ".debug"
+            manifestPlaceholders["inferencePackage"] = "com.pisces312.piscesplayer.inference.debug"
             versionNameSuffix = "-debug"
             // R8 in shrink-only mode: proguard-debug.pro turns obfuscation and optimization
             // off, so class/method names and line numbers in stack traces stay verbatim while
@@ -436,6 +442,7 @@ android {
     }
 
     buildFeatures {
+        aidl = true
         compose = true
         buildConfig = true
     }
@@ -565,7 +572,6 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.lifecycleprocess)
     implementation(libs.androidx.activity.compose)
-    implementation(libs.onnxruntime.android)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)
     implementation(libs.androidx.ui.graphics)

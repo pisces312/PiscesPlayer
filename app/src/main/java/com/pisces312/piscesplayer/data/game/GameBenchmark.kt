@@ -1,5 +1,7 @@
 package com.pisces312.piscesplayer.data.game
 
+import com.pisces312.piscesplayer.inference.inferenceEntryPoint
+import com.pisces312.piscesplayer.inference.writeSamples
 import android.content.Context
 import android.net.Uri
 import android.os.Build
@@ -47,6 +49,8 @@ internal suspend fun runGameBenchmark(
     onProgress: (GameStage, Int, Int) -> Unit,
 ): GameBenchmarkResult = benchmarkLock.withLock {
     withContext(Dispatchers.IO) {
+        val inferenceClient = inferenceEntryPoint(context).inferenceClient()
+        inferenceClient.requireEngine()
         val start = SystemClock.elapsedRealtime()
         val baselinePss = Debug.getPss()
         val peakPss = AtomicLong(baselinePss)
@@ -92,7 +96,9 @@ internal suspend fun runGameBenchmark(
             }
             val pcmHash = hashGamePcm(pcm, checkCancellation)
             onProgress(GameStage.LOAD, 0, 0)
-            val inference = inferGame(work, pcm, checkCancellation) { done, total ->
+            val samples = File(work, "input.f32")
+            java.io.DataOutputStream(samples.outputStream().buffered()).use { it.writeSamples(pcm) }
+            val inference = inferenceClient.game(work, samples, null) { done, total ->
                 onProgress(GameStage.INFERENCE, done, total)
             }
             peakPss.accumulateAndGet(Debug.getPss(), ::maxOf)
@@ -115,8 +121,12 @@ internal suspend fun runGameBenchmark(
                 .put("session_load_ms", inference.loadMs)
                 .put("inference_ms", inference.inferenceMs)
                 .put("total_ms", totalMs)
-                .put("baseline_pss_kib", baselinePss)
-                .put("sampled_peak_pss_kib", peak)
+                .put("baseline_pss_kib", baselinePss + inference.engineBaselinePssKiB)
+                .put("sampled_peak_pss_kib", peak + inference.enginePeakPssKiB)
+                .put("player_baseline_pss_kib", baselinePss)
+                .put("player_sampled_peak_pss_kib", peak)
+                .put("engine_baseline_pss_kib", inference.engineBaselinePssKiB)
+                .put("engine_sampled_peak_pss_kib", inference.enginePeakPssKiB)
                 .put("notes", JSONArray(inference.notes.map {
                     JSONObject()
                         .put("start", it.start)
@@ -131,7 +141,7 @@ internal suspend fun runGameBenchmark(
                 report.toPath(), gameBenchmarkReport(context).toPath(),
                 StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING,
             )
-            GameBenchmarkResult(inference.notes.size, inference.loadMs, inference.inferenceMs, totalMs, peak)
+            GameBenchmarkResult(inference.notes.size, inference.loadMs, inference.inferenceMs, totalMs, peak + inference.enginePeakPssKiB)
         } finally {
             sampler.cancel()
             work.deleteRecursively()

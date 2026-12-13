@@ -1,5 +1,6 @@
 package com.pisces312.piscesplayer.presentation.score
 
+import com.pisces312.piscesplayer.inference.InferenceClient
 import android.content.Context
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
@@ -7,7 +8,6 @@ import com.pisces312.piscesplayer.data.model.Song
 import com.pisces312.piscesplayer.data.rhythm.RhythmPcmDecoder
 import com.pisces312.piscesplayer.data.score.OriginalAudioScoreRepository
 import com.pisces312.piscesplayer.data.score.SOLO_CLIP_MS
-import com.pisces312.piscesplayer.data.score.detectPianoSolo
 import com.pisces312.piscesplayer.data.score.resampleSoloClip
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -37,7 +37,12 @@ internal enum class ScoreDetection(val piano: Boolean? = null) {
 internal class ScoreRecommendationViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val original: OriginalAudioScoreRepository,
+    private val inference: InferenceClient,
 ) : ViewModel() {
+    val engineVersion = inference.installer.installedVersion
+
+    suspend fun requestEngine(): Boolean = inference.installer.awaitEngine()
+
     suspend fun lastUsed(song: Song): ScoreRecommendation.LastUsed? = try {
         original.pianoMode(song, null)?.let { ScoreRecommendation.LastUsed(it) }
     } catch (cancelled: CancellationException) {
@@ -70,8 +75,7 @@ internal class ScoreRecommendationViewModel @Inject constructor(
                 val audio = RhythmPcmDecoder.decodeClip(context, uri, song.mimeType, start, SOLO_CLIP_MS, check)
                 resampleSoloClip(audio.toMonoFloat(check), audio.sampleRate)
             }
-            val model = context.assets.open("models/giantmidi-piano-solo.onnx").use { it.readBytes() }
-            when (detectPianoSolo(model, clips, check)) {
+            when (inference.pianoSolo(clips)) {
                 true -> ScoreDetection.PIANO
                 false -> ScoreDetection.FULL_RECORDING
                 null -> ScoreDetection.INCONCLUSIVE

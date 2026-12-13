@@ -1,26 +1,8 @@
 package com.pisces312.piscesplayer.data.game
 
-import java.io.File
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.sqrt
-
-internal fun inferVocalGame(
-    directory: File,
-    wav: File,
-    checkCancellation: () -> Unit = {},
-    profile: VocalNoteProfile = VocalNoteProfile.STANDARD,
-    onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
-): GameInference = GameWav.open(wav, checkCancellation).use { audio ->
-    inferGame(
-        directory = directory,
-        frames = audio.frames,
-        readWindow = { start, end -> audio.read(start, end, checkCancellation) },
-        filterNotes = { window, notes -> filterVocalNotes(window, notes, profile) },
-        checkCancellation = checkCancellation,
-        onProgress = onProgress,
-    )
-}
 
 internal enum class VocalNoteProfile(val minimumSeconds: Double, val energyScale: Float) {
     CLEAN(0.075, 1.5f),

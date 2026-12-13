@@ -91,6 +91,32 @@ The updater accepts both plain semantic versions and historical prerelease tags 
 It matches APK assets by ABI as a whole filename segment and installs only releases whose
 package name and signing key match the running app.
 
+## Optional packages
+
+The classical collection and the shared offline inference engine have their own asset releases.
+Publish these assets before the player version that downloads them. Keep the asset releases
+available for existing installations and set `--latest=false` so the player release remains
+the repository's latest release.
+
+- `assets-classical-v1` carries `release-assets/classical-midi-v1.zip` and
+  `release-assets/CLASSICAL_LICENSES.md`. The ZIP also contains the track-level attribution
+  and is pinned by size and SHA-256 in `ClassicalLibraryInitializer.kt`.
+- Build the signed engine APKs on Windows with `build-release.bat -InferenceEngine`. On Linux
+  with the signing variables loaded, use `./gradlew :inference-engine:assembleRelease`.
+  Publish both `piscesplayer-inference-<abi>-<version>.apk` assets on `engine-ort-<version>`,
+  where the initial engine version is `1.27.0-r1`. The tag identifies the exact source used
+  to build the companion APKs. Add the included upstream license notices to the release notes
+  or assets. The player reads the assets' SHA-256 digests from GitHub's Releases API.
+- Increment the engine APK version code and change its version name for new binaries. Preserve
+  the AIDL contract for a compatible engine update. Both the engine and the player use the
+  same release certificate. `-GitHubApks` still builds the player for both ARM ABIs.
+
+Before publishing, verify fresh offline playback, classical pack download and import, migration of an
+existing downloaded collection, first model use, Android installation confirmation, engine update
+and reinstall, and each inference feature on the release build. The two packages can be selected
+locally from the classical collection and engine installer dialogs during device testing.
+
+
 ## Publishing
 
 1. Merge the feature branch being released into `main`, then ensure `main` is clean and pushed.

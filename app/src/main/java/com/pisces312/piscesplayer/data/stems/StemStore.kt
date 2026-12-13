@@ -7,7 +7,6 @@ import java.security.MessageDigest
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal const val STEM_SAMPLE_RATE = 44_100
 
 internal const val SPLEETER_MODEL_ID = "sherpa-spleeter-2stems-fp16"
 internal val spleeterWeightsSha256 = listOf(

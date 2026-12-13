@@ -2,6 +2,23 @@ package com.pisces312.piscesplayer.data.classical
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.net.Uri
+import androidx.room.withTransaction
+import com.pisces312.piscesplayer.data.database.PiscesPlayerDatabase
+import com.pisces312.piscesplayer.data.score.downloadScoreModelArchive
+import java.io.InputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import okhttp3.OkHttpClient
 import com.pisces312.piscesplayer.data.database.AlbumEntity
 import com.pisces312.piscesplayer.data.database.ArtistEntity
 import com.pisces312.piscesplayer.data.database.EngagementDao
@@ -20,112 +37,192 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import timber.log.Timber
-import java.io.BufferedInputStream
 import java.io.File
 import java.util.zip.ZipInputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/**
- * Installs the built-in classical MIDI library on first launch:
- *
- * 1. Streams `assets/classical.zip` into `filesDir/classical/` (temp dir + rename so a
- *    crash mid-extract never leaves a half-written library in place);
- * 2. Injects the tracks into Room as `SourceType.CLASSICAL` rows with the stable ids
- *    baked into `classical_index.json`;
- * 3. On pack updates (content hash mismatch), removes rows (and files, via the fresh
- *    extract) that are no longer part of the shipped index.
- *
- * Pack identity is self-describing: the first zip entry `classical_pack.json` carries
- * the `packHash` content hash, compared against the hash stored at install time.
- * Updating the resource pack is rebuild + swap assets with zero app-code changes —
- * there is no version constant to bump.
- *
- * Idempotent: `classical_library_pack_hash` is only written after extraction AND
- * injection succeed, so an interrupted run is redone from scratch on next launch.
- */
+private const val CLASSICAL_ZIP_BYTES = 2_926_382L
+private const val CLASSICAL_ZIP_SHA256 = "ad03955b27df26b53048dc11d5023dc7c76b462b8edc94066ddf380ea87f1a3f"
+private const val CLASSICAL_ZIP_URL =
+    "https://github.com/pisces312/PiscesPlayer/releases/download/assets-classical-v1/classical-midi-v1.zip"
+
+internal sealed interface ClassicalPackState {
+    data object Checking : ClassicalPackState
+    data object Missing : ClassicalPackState
+    data class Downloading(val progress: Float?) : ClassicalPackState
+    data object Ready : ClassicalPackState
+    data object Failed : ClassicalPackState
+}
+
 @Singleton
 class ClassicalLibraryInitializer @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val database: PiscesPlayerDatabase,
     private val musicDao: MusicDao,
     private val engagementDao: EngagementDao,
     private val playbackStatsRepository: PlaybackStatsRepository,
     private val nameCatalog: ClassicalNameCatalog,
-    private val workCatalog: ClassicalWorkCatalog
+    private val workCatalog: ClassicalWorkCatalog,
+    baseClient: OkHttpClient,
 ) {
     private val mutex = Mutex()
+    private val client = baseClient.newBuilder().readTimeout(120, TimeUnit.SECONDS).build()
+    private val downloads = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var downloadJob: Job? = null
+    private val mutableState = MutableStateFlow<ClassicalPackState>(ClassicalPackState.Checking)
+    internal val state = mutableState.asStateFlow()
+    private val prefs get() = context.getSharedPreferences(ClassicalLibrary.PREFS_NAME, Context.MODE_PRIVATE)
+    private val root get() = File(context.filesDir, ClassicalLibrary.EXTRACT_DIR_NAME)
+    private val backup get() = File(context.filesDir, ClassicalLibrary.EXTRACT_DIR_NAME + ".previous")
 
-    /** Fire-and-forget entry point for app startup. */
     fun start(scope: CoroutineScope) {
-        scope.launch { initialize() }
-    }
-
-    suspend fun initialize() = mutex.withLock {
-        withContext(Dispatchers.IO) {
-            try {
-                doInitialize()
-            } catch (e: Exception) {
-                Timber.e(e, "Classical library installation failed")
-            }
-        }
-    }
-
-    private suspend fun doInitialize() {
-        val prefs = context.getSharedPreferences(ClassicalLibrary.PREFS_NAME, Context.MODE_PRIVATE)
-        purgeListeningDataOnce(prefs)
-        val installedHash = prefs.getString(ClassicalLibrary.PREF_PACK_HASH, null)
-        val root = File(context.filesDir, ClassicalLibrary.EXTRACT_DIR_NAME)
-        if (installedHash != null && installedHash == peekAssetPackHash() &&
-            File(root, ClassicalLibrary.INDEX_ENTRY).exists()
-        ) {
-            loadNames(root)
-            loadWorks(root)
-            return
-        }
-        Timber.d(
-            "Installing classical library pack (installed=%s)",
-            installedHash?.take(12) ?: "none"
-        )
-
-        // ---- 1. extract the resource pack ---------------------------------
-        val tmp = File(context.filesDir, ClassicalLibrary.EXTRACT_DIR_NAME + ".tmp")
-        tmp.deleteRecursively()
-        check(tmp.mkdirs()) { "Could not create $tmp" }
-        var indexJson: String? = null
-        var packJson: String? = null
-        context.assets.open(ClassicalLibrary.ASSET_ZIP).use { raw ->
-            ZipInputStream(BufferedInputStream(raw)).use { zin ->
-                var entry = zin.nextEntry
-                while (entry != null) {
-                    val name = entry.name
-                    if (!entry.isDirectory) {
-                        // flat namespace only; guard against zip-slip just in case
-                        check(!name.contains('/') && !name.contains('\\') && !name.contains("..")) {
-                            "Unexpected zip entry: $name"
-                        }
-                        val out = File(tmp, name)
-                        out.outputStream().use { zin.copyTo(it) }
-                        when (name) {
-                            ClassicalLibrary.INDEX_ENTRY -> indexJson = out.readText()
-                            ClassicalLibrary.PACK_ENTRY -> packJson = out.readText()
-                        }
+        scope.launch(Dispatchers.IO) {
+            mutex.withLock {
+                try {
+                    purgeListeningDataOnce(prefs)
+                    if (!root.exists() && backup.exists()) move(backup, root)
+                    val local = readPack(root) ?: run {
+                        val previous = readPack(backup) ?: return@run null
+                        root.deleteRecursively()
+                        move(backup, root)
+                        previous
                     }
-                    zin.closeEntry()
-                    entry = zin.nextEntry
+                    if (local != null) {
+                        if (prefs.getString(ClassicalLibrary.PREF_PACK_HASH, null) != local.hash ||
+                            musicDao.getClassicalSongIds().size != local.tracks.size
+                        ) register(local)
+                        else loadCatalogs()
+                        backup.deleteRecursively()
+                    }
+                    mutableState.value = if (local == null) ClassicalPackState.Missing else ClassicalPackState.Ready
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    Timber.w(failure, "Could not restore the classical library")
+                    mutableState.value = ClassicalPackState.Failed
                 }
             }
         }
-        val json = indexJson ?: error("classical_index.json missing from ${ClassicalLibrary.ASSET_ZIP}")
-        val packHash = packJson?.let { ClassicalLibrary.parsePackHash(it) }
-            ?: error("classical_pack.json missing from ${ClassicalLibrary.ASSET_ZIP}")
-        val tracks = ClassicalLibrary.parseIndex(json)
-        check(tracks.isNotEmpty()) { "classical_index.json contains no tracks" }
+    }
 
-        // ---- 2. swap the extract dir --------------------------------------
-        root.deleteRecursively()
-        check(tmp.renameTo(root)) { "Could not move $tmp to $root" }
+    @Synchronized
+    internal fun download() = startInstall { archive ->
+        downloadScoreModelArchive(client, archive, CLASSICAL_ZIP_URL, CLASSICAL_ZIP_BYTES, CLASSICAL_ZIP_SHA256) {
+            mutableState.value = ClassicalPackState.Downloading(it)
+        }
+    }
 
-        // ---- 3. inject into Room ------------------------------------------
+    @Synchronized
+    internal fun importPack(uri: Uri) = startInstall { archive ->
+        val job = currentCoroutineContext()
+        val hash = MessageDigest.getInstance("SHA-256")
+        requireNotNull(context.contentResolver.openInputStream(uri)).use { input ->
+            archive.outputStream().use { output ->
+                copyBounded(input, CLASSICAL_ZIP_BYTES, { job.ensureActive() }) { bytes, count ->
+                    hash.update(bytes, 0, count)
+                    output.write(bytes, 0, count)
+                }
+            }
+        }
+        check(archive.length() == CLASSICAL_ZIP_BYTES &&
+            hash.digest().joinToString("") { "%02x".format(it) } == CLASSICAL_ZIP_SHA256
+        ) { "Classical pack checksum mismatch" }
+    }
+
+    @Synchronized
+    internal fun cancelDownload() {
+        downloadJob?.cancel()
+    }
+
+    private fun startInstall(fetch: suspend (File) -> Unit) {
+        if (downloadJob?.isCompleted == false || state.value == ClassicalPackState.Ready) return
+        mutableState.value = ClassicalPackState.Downloading(null)
+        downloadJob = downloads.launch {
+            try {
+                mutex.withLock {
+                    if (state.value != ClassicalPackState.Ready) {
+                        val archive = File.createTempFile("classical-", ".zip.part", context.cacheDir)
+                        try {
+                            fetch(archive)
+                            mutableState.value = ClassicalPackState.Downloading(null)
+                            install(archive)
+                            mutableState.value = ClassicalPackState.Ready
+                        } finally {
+                            archive.delete()
+                        }
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                if (state.value != ClassicalPackState.Ready) mutableState.value = ClassicalPackState.Missing
+                throw cancelled
+            } catch (failure: Exception) {
+                Timber.w(failure, "Classical library installation failed")
+                mutableState.value = ClassicalPackState.Failed
+            }
+        }
+    }
+
+    private data class Pack(val hash: String, val tracks: List<ClassicalTrack>)
+
+    private fun readPack(directory: File): Pack? = runCatching {
+        val hash = ClassicalLibrary.parsePackHash(File(directory, ClassicalLibrary.PACK_ENTRY).readText())
+            ?: return null
+        val tracks = ClassicalLibrary.parseIndex(File(directory, ClassicalLibrary.INDEX_ENTRY).readText())
+        if (tracks.isEmpty() || tracks.any { !File(directory, it.file).isFile }) return null
+        Pack(hash, tracks)
+    }.getOrNull()
+
+    private suspend fun install(archive: File) {
+        val job = currentCoroutineContext()
+        val staging = Files.createTempDirectory(context.filesDir.toPath(), "classical-staging-").toFile()
+        try {
+            val allowed = setOf(ClassicalLibrary.INDEX_ENTRY, ClassicalLibrary.PACK_ENTRY,
+                ClassicalLibrary.NAMES_ENTRY, "CLASSICAL_LICENSES.md")
+            val names = mutableSetOf<String>()
+            var remaining = 20L * 1024 * 1024
+            ZipInputStream(archive.inputStream().buffered()).use { zip ->
+                while (true) {
+                    job.ensureActive()
+                    val entry = zip.nextEntry ?: break
+                    val name = entry.name
+                    check(!entry.isDirectory && !name.contains('/') && !name.contains('\\') &&
+                        !name.contains("..") && (name in allowed || name.endsWith(".mid")) && names.add(name)
+                    ) { "Unexpected classical zip entry" }
+                    File(staging, name).outputStream().use { output ->
+                        remaining -= copyBounded(zip, remaining, { job.ensureActive() }) { bytes, count ->
+                            output.write(bytes, 0, count)
+                        }
+                    }
+                    zip.closeEntry()
+                }
+            }
+            check(names.containsAll(allowed))
+            val pack = checkNotNull(readPack(staging))
+            job.ensureActive()
+            backup.deleteRecursively()
+            if (root.exists()) move(root, backup)
+            try {
+                move(staging, root)
+                register(pack)
+            } catch (failure: Throwable) {
+                root.deleteRecursively()
+                if (backup.exists()) move(backup, root)
+                throw failure
+            }
+            backup.deleteRecursively()
+        } finally {
+            staging.deleteRecursively()
+        }
+    }
+
+    private fun move(from: File, to: File) {
+        Files.move(from.toPath(), to.toPath(), StandardCopyOption.ATOMIC_MOVE)
+    }
+
+    private suspend fun register(pack: Pack) {
+        val (packHash, tracks) = pack
+    // ---- 3. inject into Room ------------------------------------------
         val now = System.currentTimeMillis()
         val composers = LinkedHashMap<String, MutableList<ClassicalTrack>>()
         tracks.forEach { composers.getOrPut(it.composer) { mutableListOf() }.add(it) }
@@ -178,17 +275,15 @@ class ClassicalLibraryInitializer @Inject constructor(
             SongArtistCrossRef(songId = it.id, artistId = it.artistId, isPrimary = true)
         }
 
-        // ---- 4. drop stale rows from older resource versions ---------------
-        val expectedIds = tracks.map { it.id }.toSet()
-        val staleIds = musicDao.getClassicalSongIds().filter { it !in expectedIds }
-        if (staleIds.isNotEmpty()) {
-            Timber.d("Removing %d stale classical rows", staleIds.size)
-            musicDao.deleteSongsAndRelatedData(staleIds)
+        database.withTransaction {
+            val expectedIds = tracks.map { it.id }.toSet()
+            val staleIds = musicDao.getClassicalSongIds().filter { it !in expectedIds }
+            if (staleIds.isNotEmpty()) musicDao.deleteSongsAndRelatedData(staleIds)
+            musicDao.insertMusicData(songs, albums, artists)
+            musicDao.insertSongArtistCrossRefs(crossRefs)
+            musicDao.refreshAlbumSongCounts()
+            musicDao.refreshArtistTrackCounts()
         }
-        musicDao.insertMusicData(songs, albums, artists)
-        musicDao.insertSongArtistCrossRefs(crossRefs)
-        musicDao.refreshAlbumSongCounts()
-        musicDao.refreshArtistTrackCounts()
 
         // ---- 5. done; only now is the pack hash written --------------------
         prefs.edit().putString(ClassicalLibrary.PREF_PACK_HASH, packHash).apply()
@@ -196,32 +291,13 @@ class ClassicalLibraryInitializer @Inject constructor(
             "Classical library installed: %d tracks, %d composers (pack %s)",
             tracks.size, composers.size, packHash.take(12)
         )
+        loadCatalogs()
+    }
+
+    private fun loadCatalogs() {
         loadNames(root)
         loadWorks(root)
     }
-
-    /**
-     * Reads only the tiny `classical_pack.json` entry from the shipped zip to learn the
-     * pack's content hash — no full extraction needed for the fast-path comparison.
-     * Returns null when the entry is missing or unreadable (treated as "needs install").
-     */
-    private fun peekAssetPackHash(): String? = runCatching {
-        context.assets.open(ClassicalLibrary.ASSET_ZIP).use { raw ->
-            ZipInputStream(BufferedInputStream(raw)).use { zin ->
-                var entry = zin.nextEntry
-                while (entry != null) {
-                    if (entry.name == ClassicalLibrary.PACK_ENTRY) {
-                        return@runCatching ClassicalLibrary.parsePackHash(
-                            zin.readBytes().decodeToString()
-                        )
-                    }
-                    zin.closeEntry()
-                    entry = zin.nextEntry
-                }
-            }
-        }
-        null
-    }.getOrNull()
 
     /** 装载运行时曲名目录（每次启动都要装，含快速路径）。 */
     private fun loadNames(root: File) {
@@ -257,5 +333,20 @@ class ClassicalLibraryInitializer @Inject constructor(
         playbackStatsRepository.purgeEventsWithSongIdAtLeast(ClassicalLibrary.SONG_ID_BASE)
         prefs.edit().putBoolean(ClassicalLibrary.PREF_STATS_PURGE_DONE, true).apply()
         Timber.d("Purged pre-exclusion listening stats for built-in classical tracks")
+    }
+}
+
+private inline fun copyBounded(
+    input: InputStream, limit: Long, checkCancellation: () -> Unit, write: (ByteArray, Int) -> Unit,
+): Long {
+    val buffer = ByteArray(64 * 1024)
+    var total = 0L
+    while (true) {
+        checkCancellation()
+        val count = input.read(buffer)
+        if (count < 0) return total
+        total += count
+        check(total <= limit) { "Classical resource exceeds size limit" }
+        write(buffer, count)
     }
 }

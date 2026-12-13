@@ -2,6 +2,8 @@
 
 package com.pisces312.piscesplayer.presentation.screens
 
+import com.pisces312.piscesplayer.data.classical.ClassicalPackState
+import com.pisces312.piscesplayer.presentation.components.ClassicalPackDownload
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -98,6 +100,7 @@ fun ClassicalBrowseScreen(
     onBack: () -> Unit
 ) {
     val viewModel: ClassicalLibraryViewModel = hiltViewModel()
+    val packState by viewModel.packState.collectAsStateWithLifecycle()
     val albums by viewModel.classicalAlbums.collectAsStateWithLifecycle()
     val songs by viewModel.classicalSongs.collectAsStateWithLifecycle()
     val translationEnabled by viewModel.translationEnabled.collectAsStateWithLifecycle()
@@ -134,6 +137,12 @@ fun ClassicalBrowseScreen(
             )
         }
     ) { innerPadding ->
+        if (packState != ClassicalPackState.Ready) {
+            Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
+                ClassicalPackDownload(viewModel)
+            }
+            return@Scaffold
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()

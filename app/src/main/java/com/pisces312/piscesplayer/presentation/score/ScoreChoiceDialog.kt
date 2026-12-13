@@ -53,6 +53,7 @@ internal fun ScoreChoiceDialog(
     val song = (observedSong ?: playback.currentSong?.takeIf { it.id == songId })
         ?.takeIf(playerViewModel.stemSeparation::supports)
     val canDetect = song != null && song.duration >= MIN_SCORE_DETECTION_MS
+    val engineVersion by recommendationViewModel.engineVersion.collectAsStateWithLifecycle()
     var detectionRequest by remember(song?.id, song?.contentUriString, song?.dateModified) { mutableIntStateOf(0) }
     val recommendation by produceState<ScoreRecommendation?>(
         null, song?.id, song?.contentUriString, song?.dateModified, canDetect, detectionRequest,
@@ -62,9 +63,9 @@ internal fun ScoreChoiceDialog(
         val lastUsed = if (detectionRequest == 0) recommendationViewModel.lastUsed(song) else null
         if (lastUsed != null) {
             value = lastUsed
-        } else if (canDetect) {
+        } else if (canDetect && (engineVersion != null || detectionRequest > 0)) {
             value = ScoreRecommendation.Checking
-            value = recommendationViewModel.detect(song)
+            value = if (recommendationViewModel.requestEngine()) recommendationViewModel.detect(song) else null
         }
     }
     val current = recommendation
@@ -123,7 +124,7 @@ internal fun ScoreChoiceDialog(
                 horizontalArrangement = if (canDetect) Arrangement.SpaceBetween else Arrangement.End,
             ) {
                 if (canDetect) {
-                    TextButton(onClick = { detectionRequest++ }, enabled = current != null && current != ScoreRecommendation.Checking) {
+                    TextButton(onClick = { detectionRequest++ }, enabled = current != ScoreRecommendation.Checking) {
                         Text(stringResource(R.string.score_choice_redetect))
                     }
                 }

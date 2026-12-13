@@ -1,5 +1,7 @@
 package com.pisces312.piscesplayer.data.stems
 
+import com.pisces312.piscesplayer.inference.inferenceEntryPoint
+import com.pisces312.piscesplayer.inference.InferenceEngineRequired
 import android.content.Context
 import android.net.Uri
 import android.provider.MediaStore
@@ -153,6 +155,7 @@ class StemSeparation @Inject constructor(
             val checkCancellation = { coroutine.ensureActive() }
             val started = TimeSource.Monotonic.markNow()
             try {
+                inference.requireEngine()
                 val source = source(song)
                 // A just-replaced generation remains selectable until the new result reaches the UI.
                 prune(source)
@@ -175,10 +178,7 @@ class StemSeparation @Inject constructor(
                     if (progress >= 1f) updateProgress(StemStage.SAVING)
                     else updateProgress(StemStage.SEPARATING, progress)
                 }
-                val frames = separateStems(
-                    pcm, modelFiles[0], modelFiles[1], output.vocals, output.accompaniment,
-                    checkCancellation, onProgress, onModelLoaded,
-                )
+                val frames = inference.separate(pcm, modelFiles, output.vocals, output.accompaniment, onProgress, onModelLoaded)
                 if (!decodedFile.delete()) throw IOException("Cannot remove intermediate PCM")
                 check(source == source(song)) { "The source audio changed during separation" }
                 synchronized(lock) {
@@ -188,6 +188,8 @@ class StemSeparation @Inject constructor(
                 }
                 Timber.d("Separated with %s on CPU in %s (%d frames, %s)",
                     SPLEETER_MODEL_ID, started.elapsedNow(), frames, spleeterSegmentation)
+            } catch (_: InferenceEngineRequired) {
+                return@launch
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -229,6 +231,8 @@ class StemSeparation @Inject constructor(
 
     internal fun isModelInstalled(): Boolean = modelsReady()
 
+    private val inference by lazy { inferenceEntryPoint(context).inferenceClient() }
+
     /**
      * Downloads and installs the Spleeter weights into app storage. Refused while a separation
      * or another install is running; cancelling removes every temporary file.
@@ -240,6 +244,7 @@ class StemSeparation @Inject constructor(
             val coroutine = currentCoroutineContext()
             val checkCancellation = { coroutine.ensureActive() }
             try {
+                inference.requireEngine()
                 updateInstall(StemModelInstallStage.DOWNLOADING, 0f)
                 installer.requireFreeSpace()
                 extracted = installer.fetchModels(
@@ -258,6 +263,8 @@ class StemSeparation @Inject constructor(
                 revision.update { it + 1 }
                 synchronized(lock) { if (installJob === coroutine[Job]) installJob = null }
                 install.value = StemModelInstall.Idle
+            } catch (_: InferenceEngineRequired) {
+                return@launch
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {

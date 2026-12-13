@@ -1,0 +1,7 @@
+<resources>
+    <string name="classical_pack_description">1,032 首 MIDI · 2.8 MiB，下载后可离线使用。</string>
+    <string name="classical_pack_downloading">正在准备古典曲库…</string>
+    <string name="classical_pack_failed">无法安装古典曲库。请重试，或选择已下载的原版资源包。</string>
+    <string name="classical_pack_download">下载古典曲库</string>
+    <string name="classical_pack_import">选择曲库 ZIP</string>
+</resources>

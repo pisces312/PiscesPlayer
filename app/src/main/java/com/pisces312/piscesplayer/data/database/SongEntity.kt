@@ -19,7 +19,7 @@ object SourceType {
     const val NAVIDROME = 5
     const val JELLYFIN = 6
 
-    /** Built-in classical MIDI library (assets/classical.zip, extracted to filesDir). */
+    /** Built-in classical MIDI library (downloadable pack, extracted to filesDir). */
     const val CLASSICAL = 7
 
     /**

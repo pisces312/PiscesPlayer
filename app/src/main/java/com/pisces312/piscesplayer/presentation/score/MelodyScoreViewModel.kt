@@ -1,5 +1,7 @@
 package com.pisces312.piscesplayer.presentation.score
 
+import com.pisces312.piscesplayer.inference.InferenceClient
+import com.pisces312.piscesplayer.inference.InferenceEngineRequired
 import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
@@ -50,6 +52,7 @@ internal sealed interface MelodyScoreState {
     data object Preparing : MelodyScoreState
     data object NeedsStems : MelodyScoreState
     data object NeedsModel : MelodyScoreState
+    data object NeedsEngine : MelodyScoreState
     data object ModelImportFailed : MelodyScoreState
     data object ModelDownloadFailed : MelodyScoreState
     data object Failed : MelodyScoreState
@@ -79,6 +82,7 @@ internal class MelodyScoreViewModel @Inject constructor(
     private val originalRepository: OriginalAudioScoreRepository,
     private val pianoRepository: PianoRepository,
     private val savedState: SavedStateHandle,
+    private val inference: InferenceClient,
 ) : ViewModel() {
     val originalAudio: Boolean = savedState["originalAudio"] ?: false
     val entryPianoMode = savedState.get<String>("pianoMode")?.toBooleanStrictOrNull()
@@ -207,6 +211,10 @@ internal class MelodyScoreViewModel @Inject constructor(
             else -> R.string.melody_score_importing
         }
         runTask(label, MelodyScoreState.ModelImportFailed) {
+            if (!inference.installer.awaitEngine()) {
+                mutableState.value = MelodyScoreState.NeedsModel
+                return@runTask
+            }
             if (piano.value == true) {
                 pianoRepository.install(folder) { updateProgress(label, it) }
                 updateProgress(R.string.melody_score_beats, null)
@@ -236,6 +244,10 @@ internal class MelodyScoreViewModel @Inject constructor(
                 if (installed) MelodyScoreState.Cancelled else MelodyScoreState.NeedsModel
             },
         ) {
+            if (!inference.installer.awaitEngine()) {
+                mutableState.value = MelodyScoreState.NeedsModel
+                return@runTask
+            }
             if (solo) {
                 pianoRepository.download(
                     onDownload = { updateProgress(label, it) },
@@ -311,6 +323,8 @@ internal class MelodyScoreViewModel @Inject constructor(
             } else {
                 mutableState.value = MelodyScoreState.Choose
             }
+        } catch (_: InferenceEngineRequired) {
+            mutableState.value = MelodyScoreState.NeedsEngine
         } catch (_: MelodyModelMissing) {
             mutableState.value = MelodyScoreState.NeedsModel
         } catch (_: MelodyStemsMissing) {

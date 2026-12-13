@@ -5,7 +5,9 @@ import java.io.DataInputStream
 import java.io.EOFException
 import java.io.File
 import java.io.InputStream
-import java.io.RandomAccessFile
+import java.io.FileInputStream
+import java.nio.channels.Channels
+import java.nio.channels.FileChannel
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -60,7 +62,8 @@ internal fun readGameWav(input: InputStream, checkCancellation: () -> Unit): Flo
 }
 
 internal class GameWav private constructor(
-    private val input: RandomAccessFile,
+    private val input: FileChannel,
+    private val stream: DataInputStream,
     private val format: GameWavFormat,
     private val dataOffset: Long,
 ) : AutoCloseable {
@@ -68,26 +71,29 @@ internal class GameWav private constructor(
 
     fun read(start: Int, end: Int, checkCancellation: () -> Unit): FloatArray {
         require(start in 0..end && end <= frames)
-        input.seek(dataOffset + start.toLong() * format.frameBytes)
-        return input.readGameSamples(format, end - start, checkCancellation)
+        input.position(dataOffset + start.toLong() * format.frameBytes)
+        return stream.readGameSamples(format, end - start, checkCancellation)
     }
 
     override fun close() = input.close()
 
     companion object {
-        fun open(file: File, checkCancellation: () -> Unit): GameWav {
-            val input = RandomAccessFile(file, "r")
+        fun open(file: File, checkCancellation: () -> Unit): GameWav =
+            open(FileInputStream(file).channel, checkCancellation)
+
+        fun open(input: FileChannel, checkCancellation: () -> Unit): GameWav {
+            val stream = DataInputStream(Channels.newInputStream(input))
             try {
-                val format = input.readGameWavFormat(checkCancellation) { bytes ->
-                    val end = input.filePointer + bytes
-                    if (end > input.length()) throw EOFException("Truncated WAV chunk")
-                    input.seek(end)
+                val format = stream.readGameWavFormat(checkCancellation) { bytes ->
+                    val end = input.position() + bytes
+                    if (end > input.size()) throw EOFException("Truncated WAV chunk")
+                    input.position(end)
                 }
-                val dataOffset = input.filePointer
-                if (dataOffset + format.frames.toLong() * format.frameBytes > input.length()) {
+                val dataOffset = input.position()
+                if (dataOffset + format.frames.toLong() * format.frameBytes > input.size()) {
                     throw EOFException("Truncated WAV samples")
                 }
-                return GameWav(input, format, dataOffset)
+                return GameWav(input, stream, format, dataOffset)
             } catch (error: Throwable) {
                 input.close()
                 throw error

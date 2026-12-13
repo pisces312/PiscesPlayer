@@ -611,6 +611,13 @@ internal fun MelodyScoreScreen(
                         }
                     }) { Text(stringResource(if (viewModel.usingPolyphonicModel) R.string.original_score_model_link else R.string.melody_score_model_link)) }
                 }
+                state == MelodyScoreState.NeedsEngine -> ScoreStatus {
+                    Text(stringResource(R.string.inference_engine_required))
+                    Button(onClick = {
+                        if (piano == true) viewModel.generatePiano(supportedSong)
+                        else viewModel.load(supportedSong)
+                    }) { Text(stringResource(R.string.inference_engine_download)) }
+                }
                 state == MelodyScoreState.AudioTooLong -> ScoreStatus {
                     Text(stringResource(R.string.melody_score_audio_too_long))
                 }

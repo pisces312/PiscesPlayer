@@ -1,16 +1,14 @@
 package com.pisces312.piscesplayer.data.stems
 
-import ai.onnxruntime.OnnxTensor
-import ai.onnxruntime.OrtEnvironment
-import ai.onnxruntime.OrtSession
 import com.pisces312.piscesplayer.data.rhythm.RhythmPcmAudio
 import com.pisces312.piscesplayer.data.rhythm.RhythmPcmFile
+import com.pisces312.piscesplayer.data.rhythm.readPcmBytes
 import java.io.File
 import java.io.OutputStream
-import java.io.RandomAccessFile
+import java.io.FileInputStream
+import java.nio.channels.FileChannel
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.nio.FloatBuffer
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -18,69 +16,17 @@ import kotlin.math.roundToLong
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+internal const val STEM_SAMPLE_RATE = 44_100
 private const val FFT_SIZE = 4096
 private const val HOP = 1024
-private const val MODEL_BINS = 1024
-private const val BATCH_FRAMES = 512
-private const val CHANNELS = 2
+internal const val MODEL_BINS = 1024
+internal const val BATCH_FRAMES = 512
+internal const val CHANNELS = 2
 private const val MODEL_CHANNEL_SIZE = BATCH_FRAMES * MODEL_BINS
-private const val MODEL_SIZE = CHANNELS * MODEL_CHANNEL_SIZE
+internal const val MODEL_SIZE = CHANNELS * MODEL_CHANNEL_SIZE
 
 internal val spleeterSegmentation get() = "fft=$FFT_SIZE hop=$HOP batch=$BATCH_FRAMES"
 internal const val PCM_FRAME_BYTES = CHANNELS * 2
-
-internal fun separateStems(
-    pcm: RhythmPcmFile,
-    vocalsModel: File,
-    accompanimentModel: File,
-    vocalsWav: File,
-    accompanimentWav: File,
-    checkCancellation: () -> Unit,
-    onProgress: (Float) -> Unit,
-    onModelLoaded: () -> Unit = {},
-): Long {
-    val environment = OrtEnvironment.getEnvironment()
-    checkCancellation()
-    OrtSession.SessionOptions().use { options ->
-        options.setIntraOpNumThreads(2)
-        options.setCPUArenaAllocator(false)
-        options.addConfigEntry("session.intra_op.allow_spinning", "0")
-        environment.createSession(vocalsModel.absolutePath, options).use { vocals ->
-            checkCancellation()
-            environment.createSession(accompanimentModel.absolutePath, options).use { accompaniment ->
-                checkCancellation()
-                onModelLoaded()
-                return writeSeparatedPcm(
-                    pcm, vocalsWav, accompanimentWav, checkCancellation, onProgress,
-                ) { magnitude, mask ->
-                    OnnxTensor.createTensor(
-                        environment,
-                        FloatBuffer.wrap(magnitude),
-                        longArrayOf(CHANNELS.toLong(), 1, BATCH_FRAMES.toLong(), MODEL_BINS.toLong()),
-                    ).use { input ->
-                        val inputs = mapOf("x" to input)
-                        vocals.run(inputs).use { voice ->
-                            checkCancellation()
-                            accompaniment.run(inputs).use { backing ->
-                                checkCancellation()
-                                val voicePower = (voice[0] as OnnxTensor).floatBuffer
-                                val backingPower = (backing[0] as OnnxTensor).floatBuffer
-                                check(voicePower.remaining() == MODEL_SIZE && backingPower.remaining() == MODEL_SIZE) {
-                                    "Unexpected Spleeter output size"
-                                }
-                                for (index in mask.indices) {
-                                    val v = voicePower.get()
-                                    val a = backingPower.get()
-                                    mask[index] = (v * v + 5e-11f) / (v * v + a * a + 1e-10f)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
 
 internal fun writeSeparatedPcm(
     pcm: RhythmPcmAudio,
@@ -94,7 +40,7 @@ internal fun writeSeparatedPcm(
         val index = ((frame * pcm.channels + channel) * 2).toInt()
         readPcm16(pcm.bytes, index)
     },
-    vocalsWav, accompanimentWav, checkCancellation, onProgress, estimateMask,
+    vocalsWav::outputStream, accompanimentWav::outputStream, checkCancellation, onProgress, estimateMask,
 )
 
 internal fun writeSeparatedPcm(
@@ -105,22 +51,23 @@ internal fun writeSeparatedPcm(
     onProgress: (Float) -> Unit,
     estimateMask: (magnitude: FloatArray, mask: FloatArray) -> Unit,
 ): Long = withSeparationPcm(pcm) { input ->
-    writeSeparatedPcm(input, vocalsWav, accompanimentWav, checkCancellation, onProgress, estimateMask)
+    writeSeparatedPcm(input, vocalsWav::outputStream, accompanimentWav::outputStream, checkCancellation, onProgress, estimateMask)
 }
 
 internal fun <T> withSeparationPcm(pcm: RhythmPcmFile, read: (SeparationPcm) -> T): T =
-    RandomAccessFile(pcm.file, "r").use { file ->
-        val reader = PcmFileReader(file)
-        val input = SeparationPcm(pcm.sampleRate, pcm.channels, pcm.frames) { frame, channel ->
-            reader.sample((frame * pcm.channels + channel) * 2)
-        }
-        read(input)
-    }
+    FileInputStream(pcm.file).use { read(separationPcm(it.channel, pcm.sampleRate, pcm.channels)) }
 
-private fun writeSeparatedPcm(
+internal fun separationPcm(file: FileChannel, sampleRate: Int, channels: Int): SeparationPcm {
+    val reader = PcmFileReader(file)
+    return SeparationPcm(sampleRate, channels, file.size() / (channels * 2)) { frame, channel ->
+        reader.sample((frame * channels + channel) * 2)
+    }
+}
+
+internal fun writeSeparatedPcm(
     input: SeparationPcm,
-    vocalsWav: File,
-    accompanimentWav: File,
+    vocalsWav: () -> OutputStream,
+    accompanimentWav: () -> OutputStream,
     checkCancellation: () -> Unit,
     onProgress: (Float) -> Unit,
     estimateMask: (magnitude: FloatArray, mask: FloatArray) -> Unit,
@@ -131,8 +78,8 @@ private fun writeSeparatedPcm(
     // Pad half a window at the beginning. Add all frames whose starts fall before
     // EOF so the final sample has the same Hann overlap as the interior.
     val windowCount = ((frameCount + FFT_SIZE / 2 + HOP - 1) / HOP).toInt()
-    vocalsWav.outputStream().buffered().use { voice ->
-        accompanimentWav.outputStream().buffered().use { backing ->
+    vocalsWav().buffered().use { voice ->
+        accompanimentWav().buffered().use { backing ->
             voice.write(header)
             backing.write(header)
             for (first in 0 until windowCount step BATCH_FRAMES) {
@@ -303,8 +250,8 @@ internal class SeparationPcm(
 
 private const val PCM_FILE_PAGE = 65_536
 
-private class PcmFileReader(private val file: RandomAccessFile) {
-    private val size = file.length()
+private class PcmFileReader(private val file: FileChannel) {
+    private val size = file.size()
     // Resampling may look on either side of the current page boundary.
     private val pages = Array(2) { ByteArray(PCM_FILE_PAGE) }
     private val loaded = longArrayOf(-1, -1)
@@ -315,8 +262,7 @@ private class PcmFileReader(private val file: RandomAccessFile) {
         val page = pages[slot]
         if (loaded[slot] != pageIndex) {
             val start = pageIndex * PCM_FILE_PAGE
-            file.seek(start)
-            file.readFully(page, 0, minOf(PCM_FILE_PAGE.toLong(), size - start).toInt())
+            file.readPcmBytes(start, page, minOf(PCM_FILE_PAGE.toLong(), size - start).toInt())
             loaded[slot] = pageIndex
         }
         return readPcm16(page, (byteOffset % PCM_FILE_PAGE).toInt())

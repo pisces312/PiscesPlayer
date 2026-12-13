@@ -36,6 +36,7 @@ wear/build/
 wear/release/
 shared/build/
 baselineprofile/build/
+inference-engine/build/
 
 misc.xml
 CLAUDE.md

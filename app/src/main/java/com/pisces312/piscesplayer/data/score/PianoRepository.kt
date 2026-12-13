@@ -1,5 +1,6 @@
 package com.pisces312.piscesplayer.data.score
 
+import com.pisces312.piscesplayer.inference.InferenceClient
 import android.content.Context
 import android.net.Uri
 import com.pisces312.piscesplayer.data.analysis.AnalysisVersions
@@ -11,7 +12,6 @@ import com.pisces312.piscesplayer.data.stems.StemSeparation
 import com.pisces312.piscesplayer.data.stems.StemSource
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
-import java.io.RandomAccessFile
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -31,6 +31,7 @@ internal class PianoRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val separation: StemSeparation,
     baseClient: OkHttpClient,
+    private val inference: InferenceClient,
 ) {
     private val models = PianoModels(File(context.noBackupFilesDir, "models"))
     private val downloadClient = baseClient.newBuilder().readTimeout(120, TimeUnit.SECONDS).build()
@@ -67,6 +68,7 @@ internal class PianoRepository @Inject constructor(
             val input = cached ?: run {
                 if (!hasModel()) throw MelodyModelMissing()
                 if (cpuThreads == null) return@withLock null
+                inference.requireEngine()
                 val job = currentCoroutineContext()
                 val check = { job.ensureActive() }
                 progress(MelodyStage.MODEL_LOADING, null)
@@ -79,11 +81,8 @@ internal class PianoRepository @Inject constructor(
                     progress(MelodyStage.BEATS, null)
                     val grid = detectOriginalBeats(pcm, duration, check)
                     progress(MelodyStage.MODEL_LOADING, null)
-                    val events = RandomAccessFile(scratch, "r").use { file ->
-                        val audio = PianoPcm(file, pcm.sampleRate, pcm.channels)
-                        Transkun.run(models.folder, cpuThreads) { model ->
-                            model.transcribe(audio) { progress(MelodyStage.INFERENCE, it) }
-                        }
+                    val events = inference.piano(pcm, models.folder, cpuThreads) {
+                        progress(MelodyStage.INFERENCE, it)
                     }
                     pianoInput(duration, grid, events)
                 } finally {

@@ -82,7 +82,9 @@ class AppReleaseSource @Inject constructor(
             val apks = (0 until assets.length())
                 .mapNotNull { assets.optJSONObject(it) }
                 .filter {
-                    it.optString("name").endsWith(".apk") && it.optString("browser_download_url").isNotBlank()
+                    it.optString("name").endsWith(".apk") &&
+                        !it.optString("name").startsWith("piscesplayer-inference-") &&
+                        it.optString("browser_download_url").isNotBlank()
                 }
             return supportedAbis.firstNotNullOfOrNull { abi ->
                 apks.firstOrNull { hasAbiSegment(it.optString("name"), abi) }
