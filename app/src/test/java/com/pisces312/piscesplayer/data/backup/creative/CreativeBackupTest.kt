@@ -27,6 +27,7 @@ import com.pisces312.piscesplayer.data.stems.StemStore
 import com.pisces312.piscesplayer.data.stems.wavHeader
 import io.mockk.mockk
 import java.io.File
+import java.io.OutputStream
 import java.io.RandomAccessFile
 import kotlinx.coroutines.CancellationException
 import org.junit.jupiter.api.Test
@@ -149,15 +150,32 @@ class CreativeBackupTest {
         val take = RhythmTapTake(startedAt = "saved", hits = listOf(RhythmTapHit(501.4, "f")), hitCount = 1)
         val tapped = source.importTapChart(songId, chart.copy(source = RhythmChart.SOURCE_TAP), take, nowMs = 8)
         val settings = source.writeSettings(tapped.chartId, RhythmChartSettings.DEFAULT, nowMs = 9)
+        val masterSettings = source.writeSettings(master.chartId, RhythmChartSettings.DEFAULT, nowMs = 10)
         source.recordScore(derived.chartId, 321)
         val catalog = source.backupCatalog().getValue(songId)
         val names = catalog.map { "charts/${it.chartId}.json" } +
-            listOf("settings/${tapped.chartId}.json", "taps/${tapped.chartId}.tap.json")
+            listOf("settings/${master.chartId}.json", "settings/${tapped.chartId}.json", "taps/${tapped.chartId}.tap.json")
+        val files = names.map(sourceRoot::resolve)
+        val item = CreativeItem(CreativeKind.RHYTHM, "Track", songId,
+            names.zip(files).map { (name, file) -> CreativePart(name, file.length()) }, charts = catalog)
+        val extraFile = item.parts.first().copy(name = "other/${master.chartId}.json")
+        val invalid = item.copy(parts = item.parts + extraFile)
+        assertFailsWith<CreativeArchive.Invalid> {
+            CreativeArchive.write(OutputStream.nullOutputStream(), CreativeManifest(listOf(invalid)),
+                listOf(CreativeExportItem(invalid, files + files.first())), {}, {})
+        }
+        val manifest = CreativeManifest(listOf(item))
+        val archive = root.resolve("rhythm.pxpc")
+        archive.outputStream().use { CreativeArchive.write(it, manifest, listOf(CreativeExportItem(item, files)), {}, {}) }
+        assertEquals(manifest, archive.inputStream().use(CreativeArchive::readManifest))
+        archive.inputStream().use { CreativeArchive.verify(it, manifest, {}, {}) }
+
         val destination = RhythmLibraryStore(root.resolve("rhythm-restored"))
         val newId = "118"
         fun restore(attempt: Int): Boolean? {
             val stage = root.resolve("stage-$attempt").apply { mkdir() }
-            val parts = names.associateWith { name -> sourceRoot.resolve(name).copyTo(stage.resolve(name)) }
+            val files = archive.inputStream().use { CreativeArchive.extract(it, manifest, stage, {}, {}).single() }
+            val parts = names.zip(files).toMap()
             return destination.restoreCharts(newId, catalog, parts, { a, b -> sameCreativeFile(a, b, {}) }, ::atomicCreativeMove)
         }
 
@@ -168,6 +186,7 @@ class CreativeBackupTest {
         assertTrue(destination.chartsForSong(songId).isEmpty())
         val newMaster = destination.masterChartId(newId)
         assertEquals(chart, destination.readChart(newMaster))
+        assertEquals(masterSettings, destination.readSettings(newMaster))
         assertEquals(newMaster, restored.first { it.chartId == derived.chartId }.parentChartId)
         assertEquals(321, restored.first { it.chartId == derived.chartId }.bestScore)
         assertEquals(take, destination.readTapTake(tapped.chartId))

@@ -44,10 +44,8 @@ internal fun validCreativeItem(item: CreativeItem): Boolean {
                         (meta.parentChartId == null || rhythmChartId.matches(meta.parentChartId)) &&
                         "charts/${meta.chartId}.json" in names
                 } && names.all { name ->
-                    ids.contains(name.substringAfter('/').substringBefore('.')) && (
-                        name.matches(Regex("(charts|settings)/[0-9a-f-]+\\.json")) ||
-                            name.matches(Regex("taps/[0-9a-f-]+\\.tap\\.json"))
-                    )
+                    val id = name.substringAfter('/').substringBefore('.')
+                    id in ids && (name == "charts/$id.json" || name == "settings/$id.json" || name == "taps/$id.tap.json")
                 }
         }
         CreativeKind.KARAOKE -> item.key == "current" && item.song == null &&

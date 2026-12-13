@@ -393,6 +393,7 @@
     <string name="creative_backup_changed">A creation file changed during export. Create a fresh backup after the operation finishes.</string>
     <string name="creative_backup_read_failed">Could not read the backup or stage its files. Check access and available space.</string>
     <string name="creative_backup_export_failed">Could not finish the backup. Check free space and use a new file for the next attempt.</string>
+    <string name="creative_backup_export_invalid">The selected creations did not pass backup validation. Select what to export again.</string>
     <string name="creative_backup_low_space">Free more space on this device before restoring.</string>
     <string name="creative_backup_stems">Separated vocal and backing tracks</string>
     <string name="creative_backup_legacy_stems">Legacy high-quality stems</string>

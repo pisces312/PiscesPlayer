@@ -398,6 +398,7 @@
     <string name="creative_backup_changed">导出时成果文件发生变化。请等待相关操作结束，再重新备份。</string>
     <string name="creative_backup_read_failed">无法读取备份或暂存文件。请检查文件访问权限和可用空间。</string>
     <string name="creative_backup_export_failed">无法完成备份。请检查可用空间，下次重试时新建文件。</string>
+    <string name="creative_backup_export_invalid">所选成果未通过备份校验。请重新选择要导出的成果。</string>
     <string name="creative_backup_low_space">请先释放设备空间，再进行恢复。</string>
     <string name="creative_backup_stems">人声与伴奏分轨</string>
     <string name="creative_backup_legacy_stems">旧版高质量分轨</string>

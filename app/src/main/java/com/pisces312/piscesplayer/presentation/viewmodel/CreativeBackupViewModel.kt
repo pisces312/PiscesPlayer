@@ -119,7 +119,11 @@ internal class CreativeBackupViewModel @Inject constructor(private val manager: 
             } catch (error: Exception) {
                 Timber.w(error, "Creative backup transfer failed")
                 val message = when (error) {
-                    is CreativeArchive.Invalid -> if (exporting) R.string.creative_backup_export_failed else R.string.creative_backup_bad_file
+                    is CreativeArchive.Invalid -> if (exporting) {
+                        R.string.creative_backup_export_invalid
+                    } else {
+                        R.string.creative_backup_bad_file
+                    }
                     is CreativeArchive.Changed -> R.string.creative_backup_changed
                     is CreativeArchive.Space -> R.string.creative_backup_low_space
                     else -> if (exporting) R.string.creative_backup_export_failed else R.string.creative_backup_read_failed
