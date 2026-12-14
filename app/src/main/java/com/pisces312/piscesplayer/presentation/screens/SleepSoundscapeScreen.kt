@@ -51,6 +51,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -64,9 +65,11 @@ import com.pisces312.piscesplayer.data.noise.SoundscapeEngine
 import com.pisces312.piscesplayer.data.noise.SoundscapeMix
 import com.pisces312.piscesplayer.data.noise.SoundscapePreset
 import com.pisces312.piscesplayer.data.noise.SoundscapeSound
+import com.pisces312.piscesplayer.data.noise.SoundscapeSoundDef
 import com.pisces312.piscesplayer.presentation.components.BreathingWaves
 import com.pisces312.piscesplayer.presentation.components.PresetChipRow
 import com.pisces312.piscesplayer.presentation.components.SoundscapeLibrarySheet
+import com.pisces312.piscesplayer.presentation.components.SoundscapePackCard
 import com.pisces312.piscesplayer.presentation.components.TrackCard
 import com.pisces312.piscesplayer.presentation.viewmodel.PlayerViewModel
 import kotlin.math.roundToInt
@@ -90,6 +93,8 @@ fun SleepSoundscapeScreen(
     val phase by holder.phase.collectAsStateWithLifecycle()
     val remainingMs by holder.remainingMs.collectAsStateWithLifecycle()
     val hintVisible by holder.firstRunHintVisible.collectAsStateWithLifecycle()
+    val packSounds by holder.packSounds.collectAsStateWithLifecycle()
+    val packState by holder.packState.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -101,7 +106,7 @@ fun SleepSoundscapeScreen(
 
     // Default scene name = track summary ("棕噪声 + 粉噪声"); resolved here because
     // stringResource cannot be called from the plain onAddNew lambda.
-    val defaultSceneName = defaultPresetName(mix)
+    val defaultSceneName = defaultPresetName(mix, packSounds)
 
     // Screen-local toast channel (the soundscape is not the player sheet).
     LaunchedEffect(playerViewModel, lifecycleOwner) {
@@ -261,6 +266,9 @@ fun SleepSoundscapeScreen(
             mix.tracks.forEach { config ->
                 TrackCard(
                     config = config,
+                    displayName = resolveSoundName(config.soundId, packSounds),
+                    needsPack = SoundscapeSound.fromId(config.soundId) == null &&
+                        packSounds.none { it.id == config.soundId },
                     onConfigChange = { updated ->
                         holder.updateTrack(config.soundId) { updated }
                     },
@@ -295,6 +303,10 @@ fun SleepSoundscapeScreen(
                         style = MaterialTheme.typography.titleMedium,
                     )
                 }
+            }
+            if (packState != com.pisces312.piscesplayer.data.noise.SoundscapePackState.Ready) {
+                Spacer(Modifier.height(8.dp))
+                SoundscapePackCard(holder = holder)
             }
             Spacer(Modifier.height(16.dp))
 
@@ -371,6 +383,7 @@ fun SleepSoundscapeScreen(
             activeSoundIds = mix.tracks.map { it.soundId }.toSet(),
             onAddSound = { holder.addSound(it) },
             onDismiss = { libraryOpen = false },
+            packSounds = packSounds,
         )
     }
 
@@ -501,9 +514,18 @@ private fun formatCountdown(remainingMs: Long?): String {
 
 /** Default scene name: the track summary, e.g. "棕噪声 + 雨". */
 @Composable
-private fun defaultPresetName(mix: SoundscapeMix): String {
+private fun defaultPresetName(mix: SoundscapeMix, packSounds: List<SoundscapeSoundDef>): String {
     val names = mix.tracks
-        .mapNotNull { SoundscapeSound.fromId(it.soundId) }
-        .map { stringResource(it.nameRes) }
+        .map { resolveSoundName(it.soundId, packSounds) }
     return names.joinToString(" + ")
+}
+
+/** Resolves built-in string resources and pack-shipped bilingual names alike. */
+@Composable
+private fun resolveSoundName(soundId: String, packSounds: List<SoundscapeSoundDef>): String {
+    val builtIn = SoundscapeSound.fromId(soundId)
+    if (builtIn != null) return stringResource(builtIn.nameRes)
+    val def = packSounds.firstOrNull { it.id == soundId } ?: return soundId
+    val isZh = LocalConfiguration.current.locales[0].language == "zh"
+    return def.localizedName(isZh)
 }

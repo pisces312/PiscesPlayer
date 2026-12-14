@@ -12,6 +12,7 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import androidx.annotation.RawRes
+import java.io.File
 import java.util.Arrays
 import kotlin.concurrent.thread
 import timber.log.Timber
@@ -41,7 +42,7 @@ class AssetLoopSource(
     init {
         val appContext = context.applicationContext
         thread(name = "soundscape-decode", priority = Thread.NORM_PRIORITY) {
-            runCatching { decodePcm(appContext, resId, sampleRate) }
+            runCatching { SoundscapePcmDecoder.decodeRaw(appContext, resId, sampleRate) }
                 .onSuccess { pcm ->
                     if (pcm != null) {
                         val p = PcmLoopPlayer(pcm, sampleRate)
@@ -69,17 +70,82 @@ class AssetLoopSource(
         }
         p.generate(out, frames)
     }
+}
+
+/**
+ * Same seamless looping as [AssetLoopSource], but decodes an OGG file from
+ * the installed soundscape pack directory instead of a bundled raw resource.
+ */
+class FileLoopSource(
+    val file: File,
+    sampleRate: Int = SoundscapeEngine.SAMPLE_RATE,
+) : GainControlledTrackSource {
+
+    @Volatile private var player: PcmLoopPlayer? = null
+
+    @Volatile private var pendingGain: Float = 0f
+
+    init {
+        thread(name = "soundscape-file-decode", priority = Thread.NORM_PRIORITY) {
+            runCatching { SoundscapePcmDecoder.decodeFile(file, sampleRate) }
+                .onSuccess { pcm ->
+                    if (pcm != null) {
+                        val p = PcmLoopPlayer(pcm, sampleRate)
+                        p.setTargetGain(pendingGain)
+                        player = p
+                    } else {
+                        Timber.w("Soundscape pack loop %s decoded to empty PCM", file)
+                    }
+                }
+                .onFailure { Timber.w(it, "Soundscape pack loop %s failed to decode", file) }
+        }
+    }
+
+    override fun setTargetGain(value: Float) {
+        val g = value.coerceIn(0f, 1f)
+        pendingGain = g
+        player?.setTargetGain(g)
+    }
+
+    override fun generate(out: FloatArray, frames: Int) {
+        val p = player
+        if (p == null) {
+            Arrays.fill(out, 0, frames * 2, 0f)
+            return
+        }
+        p.generate(out, frames)
+    }
+}
+
+/**
+ * Shared MediaExtractor + MediaCodec → interleaved stereo float PCM decoder
+ * used by bundled raw loops, pack file loops, and pack event clips.
+ */
+internal object SoundscapePcmDecoder {
+
+    private const val DEQUEUE_TIMEOUT_US = 10_000L
+
+    fun decodeRaw(context: Context, @RawRes resId: Int, targetRate: Int): FloatArray? {
+        val afd = context.resources.openRawResourceFd(resId)
+        return try {
+            decode(targetRate) { extractor ->
+                extractor.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+            }
+        } finally {
+            afd.close()
+        }
+    }
+
+    fun decodeFile(file: File, targetRate: Int): FloatArray? =
+        decode(targetRate) { extractor -> extractor.setDataSource(file.absolutePath) }
 
     /**
-     * Decodes the resource to an interleaved stereo float buffer at
-     * [targetRate] via MediaExtractor + MediaCodec; returns null when the
-     * stream yields less than [PcmLoopPlayer.MIN_SECONDS] of audio.
+     * Decodes an audio stream to interleaved stereo float PCM at [targetRate];
+     * returns null when the stream yields less than [PcmLoopPlayer.MIN_SECONDS].
      */
-    private fun decodePcm(context: Context, @RawRes resId: Int, targetRate: Int): FloatArray? {
-        val afd = context.resources.openRawResourceFd(resId)
+    private fun decode(targetRate: Int, setSource: (MediaExtractor) -> Unit): FloatArray? {
         val extractor = MediaExtractor()
-        extractor.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
-        afd.close()
+        setSource(extractor)
 
         var codec: MediaCodec? = null
         try {
@@ -224,9 +290,5 @@ class AssetLoopSource(
             }
         }
         return out
-    }
-
-    companion object {
-        private const val DEQUEUE_TIMEOUT_US = 10_000L
     }
 }

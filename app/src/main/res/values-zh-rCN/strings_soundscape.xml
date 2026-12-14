@@ -52,6 +52,16 @@
     <string name="soundscape_preset_brown_only">纯棕噪声</string>
     <string name="soundscape_preset_pink_only">纯粉噪声</string>
     <string name="soundscape_preset_white_mask">白噪掩蔽</string>
+    <string name="soundscape_preset_thunderstorm_night">雷雨夜</string>
+    <string name="soundscape_preset_lakeside_night">湖畔夜</string>
+    <string name="soundscape_preset_forest_morning">清晨森林</string>
+    <string name="soundscape_pack_title">更多自然声</string>
+    <string name="soundscape_pack_description">溪流、大雨、暴雨、蛙鸣、涌浪、湖畔微风、城市夜、远近雷声、鸟鸣、潜鸟、海鸥、夜行火车与湖浪（约 7.5 MB）</string>
+    <string name="soundscape_pack_download">下载声音包</string>
+    <string name="soundscape_pack_import">导入 ZIP</string>
+    <string name="soundscape_pack_downloading">正在下载声音包…</string>
+    <string name="soundscape_pack_failed">声音包下载失败，请检查网络后重试</string>
+    <string name="soundscape_pack_needs_pack">需下载声音包</string>
     <string name="soundscape_preset_delete_title">删除场景？</string>
     <string name="soundscape_preset_delete_message">删除「%1$s」？当前混音不受影响。</string>
     <string name="soundscape_preset_delete_confirm">删除</string>

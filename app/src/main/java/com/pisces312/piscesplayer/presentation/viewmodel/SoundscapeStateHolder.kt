@@ -6,12 +6,17 @@
 package com.pisces312.piscesplayer.presentation.viewmodel
 
 import android.content.Context
+import android.net.Uri
 import com.pisces312.piscesplayer.R
 import com.pisces312.piscesplayer.data.noise.SoundscapeEngine
+import com.pisces312.piscesplayer.data.noise.SoundscapeEventParams
 import com.pisces312.piscesplayer.data.noise.SoundscapeMix
+import com.pisces312.piscesplayer.data.noise.SoundscapePackManager
+import com.pisces312.piscesplayer.data.noise.SoundscapePackState
 import com.pisces312.piscesplayer.data.noise.SoundscapePreferences
 import com.pisces312.piscesplayer.data.noise.SoundscapePreset
 import com.pisces312.piscesplayer.data.noise.SoundscapeSound
+import com.pisces312.piscesplayer.data.noise.SoundscapeSoundDef
 import com.pisces312.piscesplayer.data.noise.SoundscapeTrackConfig
 import com.pisces312.piscesplayer.data.service.SoundscapeService
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -22,6 +27,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -45,6 +51,7 @@ import timber.log.Timber
 class SoundscapeStateHolder @Inject constructor(
     @ApplicationContext private val context: Context,
     private val preferences: SoundscapePreferences,
+    private val packManager: SoundscapePackManager,
     val engine: SoundscapeEngine,
 ) {
 
@@ -63,6 +70,13 @@ class SoundscapeStateHolder @Inject constructor(
 
     val phase: StateFlow<SoundscapeEngine.Phase> get() = engine.phase
     val remainingMs: StateFlow<Long?> get() = engine.remainingMs
+
+    val packState: StateFlow<SoundscapePackState> get() = packManager.state
+    val packSounds: StateFlow<List<SoundscapeSoundDef>> get() = packManager.packSounds
+
+    fun downloadSoundscapePack() = packManager.download()
+    fun importSoundscapePack(uri: Uri) = packManager.importPack(uri)
+    fun cancelSoundscapePackDownload() = packManager.cancelDownload()
 
     private var scope: CoroutineScope? = null
     private var toastEmitter: (suspend (String) -> Unit)? = null
@@ -103,20 +117,40 @@ class SoundscapeStateHolder @Inject constructor(
                 }
             }
         }
-        preferences.presets
-            .onEach { _presets.value = it }
+        combine(preferences.presets, packManager.state) { basePresets, packStatus ->
+            if (packStatus == SoundscapePackState.Ready) {
+                (basePresets + SoundscapePreset.packBuiltIns()).distinctBy { it.id }
+            } else {
+                basePresets.filterNot { it.builtInId in SoundscapePreset.PACK_BUILT_IN_IDS }
+            }
+        }.onEach { _presets.value = it }
             .launchIn(scope)
         preferences.firstRunHintShown
             .onEach { shown -> _firstRunHintVisible.value = !shown }
+            .launchIn(scope)
+
+        // Once the pack finishes installing, bring any restored pack tracks into
+        // the live engine without waiting for the user to recall a scene.
+        packManager.state
+            .onEach { packStatus ->
+                if (packStatus == SoundscapePackState.Ready) {
+                    _mix.value.tracks
+                        .filter { SoundscapeSound.fromId(it.soundId) == null }
+                        .forEach(::pushTrack)
+                }
+            }
             .launchIn(scope)
     }
 
     // ---------------- mix editing ----------------
 
     /** Adds a sound (duplicate ids are ignored, §3.3) with its default track volume. */
-    fun addSound(sound: SoundscapeSound) {
-        if (_mix.value.tracks.any { it.soundId == sound.id }) return
-        updateMix(_mix.value.copy(tracks = _mix.value.tracks + SoundscapeTrackConfig(soundId = sound.id)))
+    fun addSound(sound: SoundscapeSound) = addSound(sound.id)
+
+    /** Adds a built-in or downloadable-pack sound by id. */
+    fun addSound(soundId: String) {
+        if (_mix.value.tracks.any { it.soundId == soundId }) return
+        updateMix(_mix.value.copy(tracks = _mix.value.tracks + SoundscapeTrackConfig(soundId = soundId)))
     }
 
     fun removeTrack(soundId: String) {
@@ -235,7 +269,8 @@ class SoundscapeStateHolder @Inject constructor(
 
     private fun startMix() {
         val mix = _mix.value
-        if (mix.tracks.isEmpty()) return
+        val playableTracks = mix.tracks.filter { isSoundAvailable(it.soundId) }
+        if (playableTracks.isEmpty()) return
 
         val musicWasPlaying = pauseMusic()
         if (musicWasPlaying) {
@@ -267,25 +302,60 @@ class SoundscapeStateHolder @Inject constructor(
 
     /** Mirrors the current mix tracks into the engine (replacing removed ones). */
     private fun syncEngineTracks() {
-        val configs = _mix.value.tracks
+        val configs = _mix.value.tracks.filter { isSoundAvailable(it.soundId) }
         engine.retainTracks(configs.map { it.soundId })
         for (config in configs) {
             pushTrack(config)
         }
     }
 
+    private fun isSoundAvailable(soundId: String): Boolean =
+        SoundscapeSound.fromId(soundId) != null || packManager.packSounds.value.any { it.id == soundId }
+
     /**
-     * Routes one track config into the engine by sound kind: natural
-     * recordings loop their asset ([SoundscapeSound.rawRes]); procedural
-     * noise gets the full synth parameter set.
+     * Routes one track config into the engine by sound kind: built-in recordings
+     * loop their raw resource, synth tracks get the full parameter set, and
+     * downloadable-pack sounds play from the installed pack directory. Tracks
+     * whose pack is missing are skipped with a warning so the rest of the mix
+     * keeps playing.
      */
     private fun pushTrack(config: SoundscapeTrackConfig) {
         val sound = SoundscapeSound.fromId(config.soundId)
-        val rawRes = sound?.rawRes
-        if (sound != null && rawRes != null) {
-            engine.setAssetTrack(config.soundId, rawRes, config.volume)
-        } else {
-            engine.setTrack(config.soundId, config.toParams())
+        if (sound != null) {
+            val rawRes = sound.rawRes
+            if (rawRes != null) {
+                engine.setAssetTrack(config.soundId, rawRes, config.volume)
+            } else {
+                engine.setTrack(config.soundId, config.toParams())
+            }
+            return
+        }
+        val def = packManager.packSounds.value.firstOrNull { it.id == config.soundId }
+        if (def == null) {
+            Timber.w("Soundscape sound '%s' requires the downloadable pack; skipping track", config.soundId)
+            engine.removeTrack(config.soundId)
+            return
+        }
+        when (def.kind) {
+            SoundscapeSoundDef.Kind.LOOP -> {
+                val file = packManager.resolveFile(def.files.first())
+                if (!file.isFile) {
+                    Timber.w("Soundscape pack loop missing on disk: %s", file)
+                    engine.removeTrack(config.soundId)
+                } else {
+                    engine.setFileLoopTrack(config.soundId, file, config.volume)
+                }
+            }
+            SoundscapeSoundDef.Kind.EVENT -> {
+                val files = def.files.map { packManager.resolveFile(it) }
+                if (files.any { !it.isFile }) {
+                    Timber.w("Soundscape pack event clips missing on disk for '%s'", config.soundId)
+                    engine.removeTrack(config.soundId)
+                } else {
+                    val params = def.event ?: SoundscapeEventParams(intervalSec = DEFAULT_EVENT_INTERVAL_SEC)
+                    engine.setEventTrack(config.soundId, files, params, config.volume)
+                }
+            }
         }
     }
 
@@ -309,6 +379,7 @@ class SoundscapeStateHolder @Inject constructor(
 
     private companion object {
         const val IMMEDIATE_STOP_MS = 0L
+        const val DEFAULT_EVENT_INTERVAL_SEC = 15.0
 
         fun Int.toDurationMs(): Long? =
             if (this == SoundscapeMix.DURATION_FOREVER) null else this * 60_000L

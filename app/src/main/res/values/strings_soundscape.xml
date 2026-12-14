@@ -52,6 +52,16 @@
     <string name="soundscape_preset_brown_only">Pure brown noise</string>
     <string name="soundscape_preset_pink_only">Pure pink noise</string>
     <string name="soundscape_preset_white_mask">White noise mask</string>
+    <string name="soundscape_preset_thunderstorm_night">Thunderstorm night</string>
+    <string name="soundscape_preset_lakeside_night">Lakeside night</string>
+    <string name="soundscape_preset_forest_morning">Forest morning</string>
+    <string name="soundscape_pack_title">More nature sounds</string>
+    <string name="soundscape_pack_description">Stream, heavy rain, downpour, frogs, surf, soft wind, city night, distant and close thunder, birdsong, loons, seagulls, night train and lake waves (~7.5 MB)</string>
+    <string name="soundscape_pack_download">Download pack</string>
+    <string name="soundscape_pack_import">Import ZIP</string>
+    <string name="soundscape_pack_downloading">Downloading soundscape pack…</string>
+    <string name="soundscape_pack_failed">Soundscape pack download failed. Check your network and retry.</string>
+    <string name="soundscape_pack_needs_pack">Needs sound pack</string>
     <string name="soundscape_preset_delete_title">Delete scene?</string>
     <string name="soundscape_preset_delete_message">Delete "%1$s"? The current mix is not affected.</string>
     <string name="soundscape_preset_delete_confirm">Delete</string>

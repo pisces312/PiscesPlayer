@@ -26,6 +26,10 @@ https://creativecommons.org/licenses/by/4.0/
 • 古典 MIDI 曲库来自 Mutopia Project。各曲采用公有领域或 CC BY 2.5、3.0、4.0。逐曲署名和修改说明可在 ZIP 和古典熏陶的「来源与许可」入口查看。
 https://github.com/pisces312/sound-toolkit/releases/tag/assets-classical-v1
 
+• 「入梦」扩展声音包（溪流、大雨、暴雨、蛙鸣、涌浪、湖畔微风、城市夜、远近雷声、鸟鸣、潜鸟、海鸥、夜行火车、湖浪）来自 Nature’s Music，© Aaron Roberts / App-O-Matic，采用 CC BY 4.0。逐文件署名与修改说明见 ZIP 内的 SOUNDSCAPE_LICENSES.md。
+https://github.com/pisces312/sound-toolkit/releases/tag/assets-soundscape-v1
+https://creativecommons.org/licenses/by/4.0/
+
 • 日文词典使用 Kuromoji 0.9.0（Apache-2.0），并遵循 NAIST 和 ICOT 的 IPADIC 数据声明。完整文件随词典 ZIP 提供，也可在许可列表中查看。
 https://github.com/pisces312/PiscesPlayer/releases/tag/dictionary-kuromoji-0.9.0
 

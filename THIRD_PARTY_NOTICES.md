@@ -25,9 +25,10 @@ offline "coordinates to place name" lookup in Serendipity, so those features nee
 service and send no device position to a third party. It holds every Chinese province, city and
 district, plus cities of 100k+ people elsewhere.
 
-## Bundled Audio Assets
+## Audio Assets (Bundled and Downloadable)
 
-The sleep soundscape ships field recordings derived from
+The sleep soundscape includes six bundled field recordings, plus an optional
+downloadable pack (7 loops and 7 event groups), all derived from
 [awr1001/natures-music-android](https://github.com/awr1001/natures-music-android), whose
 `LICENSE-ASSETS` releases the audio under
 [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/) (CC BY 4.0),
@@ -45,6 +46,11 @@ The sleep soundscape ships field recordings derived from
 The seamless loop is produced at playback time by crossfading each file's tail into its head, so
 the shipped files are plain trimmed recordings. Source snapshot:
 `awr1001/natures-music-android@d67b19f3d84af53e438d5668b938196f0947a033`.
+
+The downloadable pack
+([`assets-soundscape-v1`](https://github.com/pisces312/sound-toolkit/releases/tag/assets-soundscape-v1))
+uses the same processing and ships per-file credits in `SOUNDSCAPE_LICENSES.md`
+([source](https://github.com/pisces312/sound-toolkit/blob/main/release-assets/SOUNDSCAPE_LICENSES.md)).
 
 ## Native/Binary Runtime Artifacts
 

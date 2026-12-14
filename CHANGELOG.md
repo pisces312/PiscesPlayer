@@ -5,6 +5,14 @@ PixelPlayerOSS; versions up to and including 0.4.3 were published under the upst
 
 ## [Unreleased]
 
+### Added
+
+- Expand Sleep sounds with an optional downloadable nature pack (7 loops and 7
+  random-interval event groups, including stream, heavy rain, frogs, surf,
+  distant and close thunder, birdsong, loons, seagulls, night train and lake
+  waves). Download it on the Sleep sounds screen or import a verified ZIP;
+  three new built-in scenes appear once the pack is installed.
+
 ## [1.1.0] - 2026-12-14
 
 ### Added

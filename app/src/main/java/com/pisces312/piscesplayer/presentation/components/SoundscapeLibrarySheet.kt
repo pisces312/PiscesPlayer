@@ -25,26 +25,45 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.pisces312.piscesplayer.R
 import com.pisces312.piscesplayer.data.noise.SoundscapeSound
+import com.pisces312.piscesplayer.data.noise.SoundscapeSoundDef
+
+private data class SoundscapeChipItem(
+    val id: String,
+    val label: String,
+)
 
 /**
  * The "add sound" library sheet. The same sound cannot join the mix twice
  * (already-added sounds are check-marked and disabled); the sheet stays open
  * for consecutive adds and closes through the "Done" button.
  *
- * Two sections: procedural noise colors and natural field recordings; both
- * add tracks through the same id contract.
+ * Two sections: procedural noise colors and natural field recordings. When the
+ * downloadable soundscape pack is installed, its loops and event groups join
+ * the nature section through the same id contract.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SoundscapeLibrarySheet(
     activeSoundIds: Set<String>,
-    onAddSound: (SoundscapeSound) -> Unit,
+    onAddSound: (String) -> Unit,
     onDismiss: () -> Unit,
+    packSounds: List<SoundscapeSoundDef> = emptyList(),
 ) {
+    val isZh = LocalConfiguration.current.locales[0].language == "zh"
+    val noiseItems = SoundscapeSound.entries.filter { it.isSynth }.map {
+        SoundscapeChipItem(it.id, stringResource(it.nameRes))
+    }
+    val natureItems = SoundscapeSound.entries.filter { !it.isSynth }.map {
+        SoundscapeChipItem(it.id, stringResource(it.nameRes))
+    } + packSounds.map { def ->
+        SoundscapeChipItem(def.id, def.localizedName(isZh))
+    }
+
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -64,7 +83,7 @@ fun SoundscapeLibrarySheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             SoundscapeSoundChips(
-                sounds = SoundscapeSound.entries.filter { it.isSynth },
+                items = noiseItems,
                 activeSoundIds = activeSoundIds,
                 onAddSound = onAddSound,
             )
@@ -75,7 +94,7 @@ fun SoundscapeLibrarySheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             SoundscapeSoundChips(
-                sounds = SoundscapeSound.entries.filter { !it.isSynth },
+                items = natureItems,
                 activeSoundIds = activeSoundIds,
                 onAddSound = onAddSound,
             )
@@ -95,20 +114,20 @@ fun SoundscapeLibrarySheet(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SoundscapeSoundChips(
-    sounds: List<SoundscapeSound>,
+    items: List<SoundscapeChipItem>,
     activeSoundIds: Set<String>,
-    onAddSound: (SoundscapeSound) -> Unit,
+    onAddSound: (String) -> Unit,
 ) {
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        sounds.forEach { sound ->
-            val inMix = sound.id in activeSoundIds
+        items.forEach { item ->
+            val inMix = item.id in activeSoundIds
             SuggestionChip(
-                onClick = { if (!inMix) onAddSound(sound) },
+                onClick = { if (!inMix) onAddSound(item.id) },
                 enabled = !inMix,
-                label = { Text(stringResource(sound.nameRes)) },
+                label = { Text(item.label) },
                 icon = if (inMix) {
                     {
                         Icon(

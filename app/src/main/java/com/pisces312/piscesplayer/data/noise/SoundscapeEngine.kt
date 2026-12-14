@@ -15,6 +15,7 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import android.os.SystemClock
 import androidx.annotation.RawRes
+import java.io.File
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -68,8 +69,8 @@ class SoundscapeEngine @Inject constructor(
     private class ActiveTrack(
         val soundId: String,
         val source: GainControlledTrackSource,
-        /** Distinguishes asset loops from synth tracks so updates never swap kinds in place. */
-        val isAsset: Boolean,
+        /** Identifies the backing source so updates never swap kinds or files in place. */
+        val sourceKey: String,
         /** Wall-clock (elapsedRealtime) deadline after which a removing track is dropped. */
         val dropAtElapsedMs: Long = Long.MAX_VALUE,
     )
@@ -170,13 +171,13 @@ class SoundscapeEngine @Inject constructor(
     fun setTrack(soundId: String, params: NoiseTrackParams) {
         synchronized(tracksLock) {
             val i = activeTracks.indexOfFirst { it.soundId == soundId && it.dropAtElapsedMs == Long.MAX_VALUE }
-            if (i >= 0 && !activeTracks[i].isAsset) {
+            if (i >= 0 && activeTracks[i].sourceKey == KEY_SYNTH) {
                 applyParams(activeTracks[i].source as NoiseSynthesis, params)
             } else {
                 val synth = NoiseSynthesis(seed = soundId.hashCode().toLong())
                 applyParams(synth, params)
                 activeTracks.removeAll { it.soundId == soundId }
-                activeTracks.add(ActiveTrack(soundId, synth, isAsset = false))
+                activeTracks.add(ActiveTrack(soundId, synth, sourceKey = KEY_SYNTH))
             }
         }
         publishSoundIds()
@@ -191,17 +192,63 @@ class SoundscapeEngine @Inject constructor(
      */
     fun setAssetTrack(soundId: String, @RawRes rawRes: Int, volume01: Float) {
         val gain = dBToLinear((volume01 - 1f) * NoiseTrackParams.TRACK_GAIN_RANGE_DB)
+        val key = "raw:$rawRes"
         synchronized(tracksLock) {
             val i = activeTracks.indexOfFirst { it.soundId == soundId && it.dropAtElapsedMs == Long.MAX_VALUE }
             val existing = if (i >= 0) activeTracks[i] else null
             val source = existing?.source
-            if (existing != null && existing.isAsset && source is AssetLoopSource && source.resId == rawRes) {
+            if (existing != null && existing.sourceKey == key && source is AssetLoopSource) {
                 source.setTargetGain(gain)
             } else {
                 activeTracks.removeAll { it.soundId == soundId }
                 val asset = AssetLoopSource(context, rawRes)
                 asset.setTargetGain(gain)
-                activeTracks.add(ActiveTrack(soundId, asset, isAsset = true))
+                activeTracks.add(ActiveTrack(soundId, asset, sourceKey = key))
+            }
+        }
+        publishSoundIds()
+    }
+
+    /** Registers or updates a downloadable-pack loop track backed by [file]. */
+    fun setFileLoopTrack(soundId: String, file: File, volume01: Float) {
+        val gain = dBToLinear((volume01 - 1f) * NoiseTrackParams.TRACK_GAIN_RANGE_DB)
+        val key = "file:${file.absolutePath}"
+        synchronized(tracksLock) {
+            val i = activeTracks.indexOfFirst { it.soundId == soundId && it.dropAtElapsedMs == Long.MAX_VALUE }
+            val existing = if (i >= 0) activeTracks[i] else null
+            val source = existing?.source
+            if (existing != null && existing.sourceKey == key && source is FileLoopSource) {
+                source.setTargetGain(gain)
+            } else {
+                activeTracks.removeAll { it.soundId == soundId }
+                val loop = FileLoopSource(file)
+                loop.setTargetGain(gain)
+                activeTracks.add(ActiveTrack(soundId, loop, sourceKey = key))
+            }
+        }
+        publishSoundIds()
+    }
+
+    /** Registers or updates a downloadable-pack event track backed by [files]. */
+    fun setEventTrack(
+        soundId: String,
+        files: List<File>,
+        eventParams: SoundscapeEventParams,
+        volume01: Float,
+    ) {
+        val gain = dBToLinear((volume01 - 1f) * NoiseTrackParams.TRACK_GAIN_RANGE_DB)
+        val key = "event:${eventParams.intervalSec}:${files.joinToString("|") { it.absolutePath }}"
+        synchronized(tracksLock) {
+            val i = activeTracks.indexOfFirst { it.soundId == soundId && it.dropAtElapsedMs == Long.MAX_VALUE }
+            val existing = if (i >= 0) activeTracks[i] else null
+            val source = existing?.source
+            if (existing != null && existing.sourceKey == key && source is EventTrackSource) {
+                source.setTargetGain(gain)
+            } else {
+                activeTracks.removeAll { it.soundId == soundId }
+                val events = EventTrackSource(files, eventParams)
+                events.setTargetGain(gain)
+                activeTracks.add(ActiveTrack(soundId, events, sourceKey = key))
             }
         }
         publishSoundIds()
@@ -220,7 +267,7 @@ class SoundscapeEngine @Inject constructor(
                 .forEach { i ->
                     val track = activeTracks[i]
                     track.source.setTargetGain(0f)
-                    activeTracks[i] = ActiveTrack(track.soundId, track.source, track.isAsset, now + TRACK_REMOVE_FADE_MS)
+                    activeTracks[i] = ActiveTrack(track.soundId, track.source, track.sourceKey, now + TRACK_REMOVE_FADE_MS)
                 }
         }
         publishSoundIds()
@@ -237,7 +284,7 @@ class SoundscapeEngine @Inject constructor(
                 val track = activeTracks[i]
                 track.source.setTargetGain(0f)
                 activeTracks[i] = ActiveTrack(
-                    track.soundId, track.source, track.isAsset,
+                    track.soundId, track.source, track.sourceKey,
                     SystemClock.elapsedRealtime() + TRACK_REMOVE_FADE_MS,
                 )
             }
@@ -386,6 +433,8 @@ class SoundscapeEngine @Inject constructor(
     }
 
     companion object {
+        private const val KEY_SYNTH = "synth"
+
         const val SAMPLE_RATE = 48_000
         const val FRAMES_PER_BUFFER = 1_024
         const val BUFFER_MULTIPLIER = 4

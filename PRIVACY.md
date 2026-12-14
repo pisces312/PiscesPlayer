@@ -22,6 +22,7 @@ Network features are optional and user-controlled:
 - Original audio scores use a Basic Pitch model stored in the app’s private storage. Tapping Download model fetches its pinned ONNX file from the Spotify Basic Pitch repository via the GitHub API. Song audio and transcription stay on the device.
 - Vocal separation and solo piano transcription can download their Spleeter and Transkun model files from GitHub when requested. The app runs these models on the device.
 - The optional classical MIDI collection is downloaded from Sound Toolkit GitHub Releases when requested. The bundled offline inference service processes audio and model weights locally in a separate Android app process.
+- The optional sleep soundscape pack is downloaded from Sound Toolkit GitHub Releases only when requested on the Sleep sounds screen (or imported from a local ZIP). Downloaded audio is stored in the app's private files area and playback stays on the device.
 - Update checks contact the GitHub Releases API when the user opens the Updates screen or taps Check, and once a day if automatic checks are enabled (off by default). Installing an update downloads the APK from GitHub. These requests carry no account or library data, only the standard request headers including the app version.
 
 Server credentials and preferences are stored locally. The app does not sell or share user data.

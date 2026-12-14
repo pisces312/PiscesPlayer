@@ -76,6 +76,9 @@ class PiscesPlayerApplication : Application(), ImageLoaderFactory, Configuration
     lateinit var classicalLibraryInitializer: dagger.Lazy<com.pisces312.piscesplayer.data.classical.ClassicalLibraryInitializer>
 
     @Inject
+    lateinit var soundscapePackManager: dagger.Lazy<com.pisces312.piscesplayer.data.noise.SoundscapePackManager>
+
+    @Inject
     lateinit var playlistRestoreResolver: dagger.Lazy<com.pisces312.piscesplayer.data.backup.restore.PlaylistRestoreResolver>
 
     @Inject
@@ -183,6 +186,7 @@ class PiscesPlayerApplication : Application(), ImageLoaderFactory, Configuration
         playlistRestoreResolver.get().start()
 
         classicalLibraryInitializer.get().start(startupScope)
+        soundscapePackManager.get().start(startupScope)
 
         m3uSyncCoordinator.get().start()
 

@@ -114,10 +114,19 @@ before the player version that downloads it. Keep that asset release available a
 `--prerelease --latest=false`. The release includes `classical-midi-v1.zip` and the track-level
 `CLASSICAL_LICENSES.md`. The player pins the ZIP by size and SHA-256.
 
+Publish the optional sleep soundscape pack in [Sound Toolkit](https://github.com/pisces312/sound-toolkit/releases/tag/assets-soundscape-v1)
+before the player version that offers it on the Sleep sounds screen. Keep that
+asset release available with `--prerelease --latest=false`; it contains
+`soundscape-pack-v1.zip` (with `soundscape_index.json` and
+`SOUNDSCAPE_LICENSES.md` inside) and the standalone `SOUNDSCAPE_LICENSES.md`.
+The player pins `SOUNDSCAPE_ZIP_BYTES` and `SOUNDSCAPE_ZIP_SHA256` in
+`SoundscapePackManager.kt`. Rebuild the zip with
+`release-assets/build-soundscape-pack.ps1` in Sound Toolkit.
+
 The player APK delivers its inference service, ONNX Runtime, and the small piano-solo
 classifier. The Spleeter, GAME, Basic Pitch and Transkun weights are downloaded or
 imported by the respective features. On a signed build, verify separation and
-transcription, along with the classical pack download and import.
+transcription, along with the classical and soundscape pack download and import.
 
 
 ## Publishing

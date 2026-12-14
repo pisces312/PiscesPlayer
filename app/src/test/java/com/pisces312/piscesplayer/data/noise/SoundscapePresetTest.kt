@@ -80,6 +80,20 @@ class SoundscapePresetTest {
     }
 
     @Test
+    fun packBuiltInsReferenceOnlyPackSoundsAndHaveUniqueIds() {
+        val coreIds = SoundscapePreset.builtIns().map { it.id }.toSet()
+        val pack = SoundscapePreset.packBuiltIns()
+        assertEquals(3, pack.size)
+        assertEquals(SoundscapePreset.PACK_BUILT_IN_IDS, pack.map { it.builtInId }.toSet())
+        assertTrue(pack.all { it.isBuiltIn && it.id !in coreIds })
+        val packSoundIds = setOf(
+            "river", "heavy_rain", "downpour", "frogs", "surf", "soft_wind", "city_night",
+            "thunder_far", "thunder_close", "birds", "loons", "seagulls", "train", "lake_waves",
+        )
+        assertTrue(pack.flatMap { it.tracks }.all { it.soundId in packSoundIds })
+    }
+
+    @Test
     fun trackConfigMapsToEngineParams() {
         val config = SoundscapeTrackConfig("deep_brown", volume = 0.8f, toneHz = 5_000f, motionDb = 3f, width = 1f)
         val params = config.toParams()

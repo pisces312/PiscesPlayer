@@ -98,3 +98,12 @@ playback time (`PcmLoopPlayer`), not baked into the files.
 | `soundscape_fire.ogg` | `app/src/main/res/raw/campfire1.mp3` | campfire |
 | `soundscape_ocean.ogg` | `app/src/main/res/raw/owaves1.mp3` | ocean waves |
 | `soundscape_crickets.ogg` | `app/src/main/res/raw/crickets.mp3` | crickets |
+
+An optional downloadable sleep-soundscape pack (7 additional loops and 7
+random-interval event groups, 45 clips) is published as
+[`soundscape-pack-v1.zip`](https://github.com/pisces312/sound-toolkit/releases/tag/assets-soundscape-v1)
+from the same `natures-music-android` snapshot under the same **CC BY 4.0**
+license (© Aaron Roberts / App-O-Matic), with the same -21 LUFS / 48 kHz OGG
+processing. Per-file source mapping and modification notices ship inside the
+zip (`SOUNDSCAPE_LICENSES.md`) and in
+[`release-assets/SOUNDSCAPE_LICENSES.md`](https://github.com/pisces312/sound-toolkit/blob/main/release-assets/SOUNDSCAPE_LICENSES.md).

@@ -51,10 +51,12 @@ fun TrackCard(
     onConfigChange: (SoundscapeTrackConfig) -> Unit,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
+    displayName: String? = null,
+    needsPack: Boolean = false,
 ) {
     var expanded by rememberSaveable(config.soundId) { mutableStateOf(false) }
     val sound = SoundscapeSound.fromId(config.soundId)
-    val name = sound?.let { stringResource(it.nameRes) } ?: config.soundId
+    val name = displayName ?: sound?.let { stringResource(it.nameRes) } ?: config.soundId
     // Natural recordings have no synthesis parameters; only synth tracks expand.
     val hasParams = sound?.isSynth == true
 
@@ -106,6 +108,15 @@ fun TrackCard(
                 value = config.volume,
                 onValueChange = { onConfigChange(config.copy(volume = it)) },
             )
+
+            if (needsPack) {
+                Text(
+                    text = stringResource(R.string.soundscape_pack_needs_pack),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
 
             if (expanded && hasParams) {
                 ParameterSlider(

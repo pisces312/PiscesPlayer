@@ -91,7 +91,17 @@ data class SoundscapePreset(
         const val BUILT_IN_BROWN_ONLY = "brown_only"
         const val BUILT_IN_PINK_ONLY = "pink_only"
         const val BUILT_IN_WHITE_MASK = "white_mask"
+        const val BUILT_IN_THUNDERSTORM_NIGHT = "thunderstorm_night"
+        const val BUILT_IN_LAKESIDE_NIGHT = "lakeside_night"
+        const val BUILT_IN_FOREST_MORNING = "forest_morning"
         const val USER_PRESET_LIMIT = 20
+
+        /** Built-in scenes that reference downloadable-pack sounds; hidden until the pack is Ready. */
+        val PACK_BUILT_IN_IDS: Set<String> = setOf(
+            BUILT_IN_THUNDERSTORM_NIGHT,
+            BUILT_IN_LAKESIDE_NIGHT,
+            BUILT_IN_FOREST_MORNING,
+        )
 
         /**
          * 入梦's non-deletable system presets, ordered softest-first by usage: brown
@@ -140,6 +150,49 @@ data class SoundscapePreset(
                 ),
                 masterVolume = 0.45f,
                 durationMinutes = SoundscapeMix.DURATION_FOREVER,
+            ),
+        )
+
+        /**
+         * Scenes built from downloadable-pack sounds (see
+         * design/piscesplayer docs/soundscape-pack-download-plan.md §4).
+         * Appended by [com.pisces312.piscesplayer.presentation.viewmodel.SoundscapeStateHolder]
+         * only while the soundscape pack is installed.
+         */
+        fun packBuiltIns(): List<SoundscapePreset> = listOf(
+            SoundscapePreset(
+                id = -4L,
+                builtInId = BUILT_IN_THUNDERSTORM_NIGHT,
+                tracks = listOf(
+                    SoundscapeTrackConfig(soundId = "heavy_rain", volume = 0.45f),
+                    SoundscapeTrackConfig(soundId = "thunder_far", volume = 0.4f),
+                    SoundscapeTrackConfig(soundId = "thunder_close", volume = 0.5f),
+                ),
+                masterVolume = 0.5f,
+                durationMinutes = 45,
+            ),
+            SoundscapePreset(
+                id = -5L,
+                builtInId = BUILT_IN_LAKESIDE_NIGHT,
+                tracks = listOf(
+                    SoundscapeTrackConfig(soundId = "soft_wind", volume = 0.25f),
+                    SoundscapeTrackConfig(soundId = "lake_waves", volume = 0.4f),
+                    SoundscapeTrackConfig(soundId = "frogs", volume = 0.35f),
+                    SoundscapeTrackConfig(soundId = "loons", volume = 0.3f),
+                ),
+                masterVolume = 0.45f,
+                durationMinutes = 60,
+            ),
+            SoundscapePreset(
+                id = -6L,
+                builtInId = BUILT_IN_FOREST_MORNING,
+                tracks = listOf(
+                    SoundscapeTrackConfig(soundId = "river", volume = 0.3f),
+                    SoundscapeTrackConfig(soundId = "birds", volume = 0.45f),
+                    SoundscapeTrackConfig(soundId = "soft_wind", volume = 0.2f),
+                ),
+                masterVolume = 0.45f,
+                durationMinutes = 30,
             ),
         )
     }

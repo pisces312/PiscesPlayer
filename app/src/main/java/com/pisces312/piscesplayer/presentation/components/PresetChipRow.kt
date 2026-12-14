@@ -67,6 +67,9 @@ fun PresetChipRow(
                     SoundscapePreset.BUILT_IN_BROWN_ONLY -> stringResource(R.string.soundscape_preset_brown_only)
                     SoundscapePreset.BUILT_IN_PINK_ONLY -> stringResource(R.string.soundscape_preset_pink_only)
                     SoundscapePreset.BUILT_IN_WHITE_MASK -> stringResource(R.string.soundscape_preset_white_mask)
+                    SoundscapePreset.BUILT_IN_THUNDERSTORM_NIGHT -> stringResource(R.string.soundscape_preset_thunderstorm_night)
+                    SoundscapePreset.BUILT_IN_LAKESIDE_NIGHT -> stringResource(R.string.soundscape_preset_lakeside_night)
+                    SoundscapePreset.BUILT_IN_FOREST_MORNING -> stringResource(R.string.soundscape_preset_forest_morning)
                     else -> stringResource(R.string.soundscape_scene_label)
                 }
             FilterChip(
