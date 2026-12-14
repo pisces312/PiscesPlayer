@@ -19,6 +19,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pisces312.piscesplayer.R
+import com.pisces312.piscesplayer.data.classical.CLASSICAL_ZIP_URL
 import com.pisces312.piscesplayer.data.classical.ClassicalPackState
 import com.pisces312.piscesplayer.presentation.viewmodel.ClassicalLibraryViewModel
 
@@ -42,6 +43,7 @@ internal fun ClassicalPackDownload(viewModel: ClassicalLibraryViewModel) {
                 if (progress == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                 else LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
                 TextButton(onClick = viewModel::cancelPackDownload) { Text(stringResource(R.string.stem_cancel)) }
+                CopyDownloadLinkButton(CLASSICAL_ZIP_URL)
             }
             ClassicalPackState.Missing, ClassicalPackState.Failed -> {
                 Text(stringResource(if (current == ClassicalPackState.Failed) R.string.classical_pack_failed
@@ -50,6 +52,7 @@ internal fun ClassicalPackDownload(viewModel: ClassicalLibraryViewModel) {
                     Text(stringResource(if (current == ClassicalPackState.Failed) R.string.stem_retry
                         else R.string.classical_pack_download))
                 }
+                CopyDownloadLinkButton(CLASSICAL_ZIP_URL)
                 TextButton(onClick = { file.launch(arrayOf("application/zip", "application/octet-stream")) }) {
                     Text(stringResource(R.string.classical_pack_import))
                 }

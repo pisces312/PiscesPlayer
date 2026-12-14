@@ -1,12 +1,7 @@
 package com.pisces312.piscesplayer.presentation.components
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.net.Uri
-import android.os.Build
 import android.text.format.Formatter
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
@@ -123,14 +118,6 @@ private val StemModelInstallFailure.labelRes: Int
         StemModelInstallFailure.UNKNOWN -> R.string.stem_model_failed_unknown
     }
 
-private fun copyModelLink(context: Context) {
-    val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
-    clipboard.setPrimaryClip(ClipData.newPlainText("Spleeter model", SPLEETER_MODEL_URL))
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-        Toast.makeText(context, R.string.stem_model_link_copied, Toast.LENGTH_SHORT).show()
-    }
-}
-
 @Composable
 private fun StemModelInstallProgress(state: StemModelInstall.Running) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -229,7 +216,6 @@ internal fun StemModelSetupDialog(
     onFolderSelected: (Song, Uri) -> Unit,
     onModelReady: (Song) -> Unit,
 ) {
-    val context = LocalContext.current
     val install by separation.modelInstall.collectAsStateWithLifecycle()
     var pickingFolder by rememberSaveable { mutableStateOf(false) }
     var downloadRequested by remember(song?.contentUriString) { mutableStateOf(false) }
@@ -270,9 +256,7 @@ internal fun StemModelSetupDialog(
                             enabled = running == null,
                             onClick = { if (separation.downloadModel()) downloadRequested = true },
                         ) { Text(stringResource(R.string.stem_model_download)) }
-                        TextButton(onClick = { copyModelLink(context) }) {
-                            Text(stringResource(R.string.stem_model_copy_link))
-                        }
+                        CopyDownloadLinkButton(SPLEETER_MODEL_URL)
                     }
                     Text(
                         stringResource(R.string.stem_model_copy_hint),

@@ -1,6 +1,7 @@
 package com.pisces312.piscesplayer.data.dictionary
 
 import android.content.Context
+import android.net.Uri
 import com.atilika.kuromoji.ipadic.Tokenizer
 import com.pisces312.piscesplayer.data.preferences.UserPreferencesRepository
 import com.pisces312.piscesplayer.utils.MultiLangRomanizer
@@ -11,6 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,11 +26,15 @@ import okhttp3.Request
 import timber.log.Timber
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipFile
 import javax.inject.Inject
 import javax.inject.Singleton
+
+internal const val JAPANESE_DICTIONARY_DOWNLOAD_URL =
+    "https://github.com/pisces312/PiscesPlayer/releases/download/dictionary-kuromoji-0.9.0/kuromoji-ipadic-0.9.0.zip"
 
 /**
  * Owns the externally downloaded kuromoji/ipadic dictionary.
@@ -53,6 +59,7 @@ class JapaneseDictionaryManager @Inject constructor(
                 get() = totalBytes?.takeIf { it > 0L }
                     ?.let { (bytesRead.toFloat() / it).coerceIn(0f, 1f) }
         }
+        data object Importing : State
         data object Installed : State
         data class Failed(val message: String?) : State
     }
@@ -106,10 +113,16 @@ class JapaneseDictionaryManager @Inject constructor(
     }
 
     /** Starts the download when needed; no-op while downloading or after installation. */
-    fun ensureDownloaded() {
+    fun ensureDownloaded() = startInstall(null)
+
+    internal fun importArchive(uri: Uri) = startInstall(uri)
+
+    @Synchronized
+    private fun startInstall(uri: Uri?) {
         if (_state.value is State.Installed) return
         if (downloadJob?.isActive == true) return
-        downloadJob = scope.launch { download() }
+        _state.value = if (uri == null) State.Downloading(0L, EXPECTED_BYTES) else State.Importing
+        downloadJob = scope.launch { install(uri) }
     }
 
     /**
@@ -131,38 +144,25 @@ class JapaneseDictionaryManager @Inject constructor(
         synchronized(tokenizerLock) { tokenizer = null }
     }
 
-    private suspend fun download() = downloadLock.withLock {
+    private suspend fun install(uri: Uri?) = downloadLock.withLock {
         withContext(Dispatchers.IO) {
             val tempArchive = File(appContext.cacheDir, "$ARCHIVE_NAME.part")
             val tempDirectory = File(appContext.cacheDir, "kuromoji-ipadic-tmp")
-            _state.value = State.Downloading(0L, EXPECTED_BYTES)
             try {
                 tempArchive.delete()
                 tempDirectory.deleteRecursively()
 
-                val request = Request.Builder().url(DOWNLOAD_URL).get().build()
-                downloadClient.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-                    val body = response.body
-                    val total = body.contentLength().takeIf { it > 0L } ?: EXPECTED_BYTES
-                    body.byteStream().use { input ->
-                        tempArchive.outputStream().use { output ->
-                            val buffer = ByteArray(DOWNLOAD_BUFFER_BYTES)
-                            var written = 0L
-                            var lastPercent = -1
-                            while (true) {
-                                ensureActive()
-                                val count = input.read(buffer)
-                                if (count < 0) break
-                                output.write(buffer, 0, count)
-                                written += count
-                                val percent = (written * 100 / total).toInt()
-                                if (percent != lastPercent) {
-                                    lastPercent = percent
-                                    _state.value = State.Downloading(written, total)
-                                }
-                            }
-                        }
+                if (uri == null) {
+                    val request = Request.Builder().url(JAPANESE_DICTIONARY_DOWNLOAD_URL).get().build()
+                    downloadClient.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+                        response.body.byteStream().use { copyArchive(it, tempArchive, reportProgress = true) }
+                    }
+                } else {
+                    val input = appContext.contentResolver.openInputStream(uri)
+                        ?: throw IOException("Could not open dictionary archive")
+                    input.use {
+                        copyArchive(it, tempArchive, reportProgress = false)
                     }
                 }
 
@@ -198,11 +198,33 @@ class JapaneseDictionaryManager @Inject constructor(
                 if (!ExternalDictionaryTokenizer.isComplete(dictionaryDirectory)) {
                     dictionaryDirectory.deleteRecursively()
                 }
-                Timber.w(e, "Japanese dictionary download failed")
+                Timber.w(e, "Japanese dictionary installation failed")
                 _state.value = State.Failed(e.message)
             } finally {
                 tempArchive.delete()
                 tempDirectory.deleteRecursively()
+            }
+        }
+    }
+
+    private suspend fun copyArchive(input: InputStream, archive: File, reportProgress: Boolean) {
+        val job = currentCoroutineContext()
+        archive.outputStream().buffered().use { output ->
+            val buffer = ByteArray(DOWNLOAD_BUFFER_BYTES)
+            var written = 0L
+            var lastPercent = 0
+            while (true) {
+                job.ensureActive()
+                val count = input.read(buffer)
+                if (count < 0) break
+                written += count
+                if (written > EXPECTED_BYTES) throw IOException("Oversized dictionary archive")
+                output.write(buffer, 0, count)
+                val percent = (written * 100 / EXPECTED_BYTES).toInt()
+                if (reportProgress && percent != lastPercent) {
+                    lastPercent = percent
+                    _state.value = State.Downloading(written, EXPECTED_BYTES)
+                }
             }
         }
     }
@@ -235,9 +257,6 @@ class JapaneseDictionaryManager @Inject constructor(
 
     private companion object {
         const val ARCHIVE_NAME = "kuromoji-ipadic-0.9.0.zip"
-        const val DOWNLOAD_URL =
-            "https://github.com/pisces312/PiscesPlayer/releases/download/" +
-                "dictionary-kuromoji-0.9.0/kuromoji-ipadic-0.9.0.zip"
         const val EXPECTED_SHA256 =
             "dbcecc13e5ec410b58f401b8286ff82c3f8eae2d0789f798e07ae7acc826624e"
         const val EXPECTED_BYTES = 13_331_021L

@@ -40,6 +40,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -162,6 +163,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.pisces312.piscesplayer.presentation.components.CopyDownloadLinkButton
 import com.pisces312.piscesplayer.presentation.components.CreativeBackupDialogs
 import com.pisces312.piscesplayer.presentation.viewmodel.CreativeBackupViewModel
 import androidx.media3.common.util.UnstableApi
@@ -177,6 +179,7 @@ import com.pisces312.piscesplayer.data.backup.model.BackupSection
 import com.pisces312.piscesplayer.data.backup.model.BackupTransferProgressUpdate
 import com.pisces312.piscesplayer.data.backup.model.ModuleRestoreDetail
 import com.pisces312.piscesplayer.data.backup.model.RestorePlan
+import com.pisces312.piscesplayer.data.dictionary.JAPANESE_DICTIONARY_DOWNLOAD_URL
 import com.pisces312.piscesplayer.data.dictionary.JapaneseDictionaryManager
 import com.pisces312.piscesplayer.data.model.AudioOutputMode
 import com.pisces312.piscesplayer.data.preferences.AppLanguage
@@ -245,6 +248,9 @@ fun SettingsCategoryScreen(
     val dataTransferProgress by settingsViewModel.dataTransferProgress.collectAsStateWithLifecycle()
     val m3uSyncState by m3uSyncViewModel.state.collectAsStateWithLifecycle()
     val japaneseDictionaryState by settingsViewModel.japaneseDictionaryState.collectAsStateWithLifecycle()
+    val dictionaryPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) settingsViewModel.importJapaneseDictionary(uri)
+    }
     val paletteRegenerateTargets by playerViewModel.paletteRegenerationTargets.collectAsStateWithLifecycle()
     val explorerRoot = settingsViewModel.explorerRoot()
 
@@ -754,12 +760,16 @@ fun SettingsCategoryScreen(
                                                 } ?: stringResource(R.string.setcat_japanese_dictionary_downloading_unknown)
                                             is JapaneseDictionaryManager.State.Failed ->
                                                 stringResource(R.string.setcat_japanese_dictionary_failed)
+                                            JapaneseDictionaryManager.State.Importing ->
+                                                stringResource(R.string.setcat_japanese_dictionary_importing)
                                             JapaneseDictionaryManager.State.NotInstalled ->
                                                 stringResource(R.string.setcat_japanese_dictionary_not_downloaded)
                                         },
                                         leadingIcon = { Icon(Icons.Outlined.Download, null, tint = MaterialTheme.colorScheme.secondary) },
                                         trailingIcon = {
-                                            if (dictionaryState is JapaneseDictionaryManager.State.Downloading) {
+                                            if (dictionaryState is JapaneseDictionaryManager.State.Downloading ||
+                                                dictionaryState == JapaneseDictionaryManager.State.Importing
+                                            ) {
                                                 CircularProgressIndicator(
                                                     modifier = Modifier.size(20.dp),
                                                     strokeWidth = 2.dp
@@ -775,6 +785,16 @@ fun SettingsCategoryScreen(
                                             }
                                         }
                                     )
+                                    if (dictionaryState != JapaneseDictionaryManager.State.Installed) {
+                                        FlowRow(Modifier.padding(horizontal = 12.dp)) {
+                                            CopyDownloadLinkButton(JAPANESE_DICTIONARY_DOWNLOAD_URL)
+                                            TextButton(
+                                                onClick = { dictionaryPicker.launch(arrayOf("application/zip", "application/octet-stream")) },
+                                                enabled = dictionaryState is JapaneseDictionaryManager.State.NotInstalled ||
+                                                    dictionaryState is JapaneseDictionaryManager.State.Failed,
+                                            ) { Text(stringResource(R.string.setcat_japanese_dictionary_import)) }
+                                        }
+                                    }
                                 }
                                 SettingsItem(
                                     title = stringResource(R.string.setcat_lyrics_backfill_title),

@@ -49,6 +49,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pisces312.piscesplayer.R
 import com.pisces312.piscesplayer.data.update.UpdateError
 import com.pisces312.piscesplayer.data.update.UpdateStatus
+import com.pisces312.piscesplayer.presentation.components.CopyDownloadLinkButton
 import com.pisces312.piscesplayer.presentation.components.MiniPlayerHeight
 import com.pisces312.piscesplayer.presentation.viewmodel.UpdatesUiState
 import com.pisces312.piscesplayer.presentation.viewmodel.UpdatesViewModel
@@ -201,6 +202,15 @@ private fun UpdateStatusCard(
                     SecondaryAction(stringResource(R.string.updates_action_dismiss), onDismiss)
                 }
             }
+
+            val release = when (val status = state.status) {
+                is UpdateStatus.Available -> status.release
+                is UpdateStatus.Downloading -> status.release
+                is UpdateStatus.AwaitingInstallPermission -> status.release
+                is UpdateStatus.Failed -> status.release
+                else -> null
+            }
+            if (release != null) CopyDownloadLinkButton(release.apkUrl, Modifier.fillMaxWidth())
         }
     }
 }

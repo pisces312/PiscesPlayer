@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
-private const val GAME_MODEL_ZIP_URL = "https://github.com/openvpi/GAME/releases/download/v1.0.3/GAME-1.0.3-small-onnx.zip"
+internal const val GAME_MODEL_ZIP_URL = "https://github.com/openvpi/GAME/releases/download/v1.0.3/GAME-1.0.3-small-onnx.zip"
 internal const val GAME_MODEL_ZIP_BYTES = 45_676_364L
 private const val GAME_MODEL_ZIP_SHA256 = "00ba0c64115b6b874d9ea4afd3e6cf822abda2a04e52569233b0a044fd40e4e8"
 

@@ -109,10 +109,10 @@ package name and signing key match the running app.
 
 ## Optional packages
 
-Publish the classical collection before the player version that downloads it.
-Keep the asset release available for existing installations and use `--latest=false`.
-The `assets-classical-v1` release includes `release-assets/classical-midi-v1.zip`
-and the track-level attribution. The player pins the ZIP by size and SHA-256.
+Publish the classical collection in [Sound Toolkit](https://github.com/pisces312/sound-toolkit/releases/tag/assets-classical-v1)
+before the player version that downloads it. Keep that asset release available and use
+`--prerelease --latest=false`. The release includes `classical-midi-v1.zip` and the track-level
+`CLASSICAL_LICENSES.md`. The player pins the ZIP by size and SHA-256.
 
 The player APK delivers its inference service, ONNX Runtime, and the small piano-solo
 classifier. The Spleeter, GAME, Basic Pitch and Transkun weights are downloaded or

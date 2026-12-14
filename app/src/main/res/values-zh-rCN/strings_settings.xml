@@ -79,7 +79,9 @@
     <string name="setcat_japanese_dictionary_downloading">正在下载… %1$d%%</string>
     <string name="setcat_japanese_dictionary_downloading_unknown">正在下载…</string>
     <string name="setcat_japanese_dictionary_installed">已安装，离线可用</string>
-    <string name="setcat_japanese_dictionary_failed">下载失败，点按重试</string>
+    <string name="setcat_japanese_dictionary_failed">词典安装失败，点按重新下载</string>
+    <string name="setcat_japanese_dictionary_import">导入词典 ZIP</string>
+    <string name="setcat_japanese_dictionary_importing">正在导入词典…</string>
 
     <string name="setcat_global_theme">全局主题</string>
     <string name="setcat_app_language_label">应用语言</string>

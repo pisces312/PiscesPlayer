@@ -90,7 +90,9 @@
     <string name="setcat_japanese_dictionary_downloading">Downloading… %1$d%%</string>
     <string name="setcat_japanese_dictionary_downloading_unknown">Downloading…</string>
     <string name="setcat_japanese_dictionary_installed">Installed. Romaji works offline.</string>
-    <string name="setcat_japanese_dictionary_failed">Download failed. Tap to retry.</string>
+    <string name="setcat_japanese_dictionary_failed">Could not install the dictionary. Tap to retry the download.</string>
+    <string name="setcat_japanese_dictionary_import">Import dictionary ZIP</string>
+    <string name="setcat_japanese_dictionary_importing">Importing dictionary…</string>
 
     <string name="setcat_global_theme">Global Theme</string>
     <string name="setcat_app_language_label">App Language</string>

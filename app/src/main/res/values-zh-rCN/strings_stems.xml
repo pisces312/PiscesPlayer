@@ -17,9 +17,9 @@
     <string name="stem_model_song">将分离《%1$s》</string>
     <string name="stem_model_description">可直接下载 Spleeter FP16 双轨模型（约 35 MB），应用会自动解压并校验；也可以选择已解压的文件夹，其中应直接包含 vocals.fp16.onnx 和 accompaniment.fp16.onnx。导入后，应用会在本机离线分离出人声和伴奏。</string>
     <string name="stem_model_download">下载模型</string>
-    <string name="stem_model_copy_link">复制下载链接</string>
+    <string name="copy_download_link">复制下载链接</string>
     <string name="stem_model_copy_hint">复制链接后可自行下载并解压，再用「选择文件夹」选中直接包含两个 .onnx 文件的那一层目录。</string>
-    <string name="stem_model_link_copied">链接已复制</string>
+    <string name="download_link_copied">链接已复制</string>
     <string name="stem_model_select">选择文件夹</string>
     <string name="stem_model_downloading">正在下载模型</string>
     <string name="stem_model_extracting">正在解压压缩包</string>

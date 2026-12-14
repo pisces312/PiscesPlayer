@@ -60,6 +60,10 @@ import com.pisces312.piscesplayer.data.model.Song
 import com.pisces312.piscesplayer.data.stems.StemStage
 import com.pisces312.piscesplayer.presentation.components.failureLabelRes
 import com.pisces312.piscesplayer.presentation.components.AnalysisVersionNameDialog
+import com.pisces312.piscesplayer.data.score.BASIC_PITCH_MODEL_DOWNLOAD_URL
+import com.pisces312.piscesplayer.data.score.GAME_MODEL_ZIP_URL
+import com.pisces312.piscesplayer.data.score.PIANO_ZIP_URL
+import com.pisces312.piscesplayer.presentation.components.CopyDownloadLinkButton
 import com.pisces312.piscesplayer.presentation.components.StemModelSetupDialog
 import com.pisces312.piscesplayer.presentation.components.StemProgress
 import com.pisces312.piscesplayer.presentation.viewmodel.PlayerViewModel
@@ -571,6 +575,7 @@ internal fun MelodyScoreScreen(
                         Text(stringResource(if (state == MelodyScoreState.ModelDownloadFailed) R.string.stem_retry
                             else R.string.piano_download))
                     }
+                    CopyDownloadLinkButton(PIANO_ZIP_URL)
                     TextButton(onClick = { originalModelPicker.launch(arrayOf("*/*")) }) {
                         Text(stringResource(R.string.piano_import))
                     }
@@ -596,6 +601,7 @@ internal fun MelodyScoreScreen(
                             else R.string.melody_score_download_model
                         Text(stringResource(label))
                     }
+                    CopyDownloadLinkButton(if (viewModel.usingPolyphonicModel) BASIC_PITCH_MODEL_DOWNLOAD_URL else GAME_MODEL_ZIP_URL)
                     TextButton(onClick = {
                         if (viewModel.usingPolyphonicModel) originalModelPicker.launch(arrayOf("*/*")) else modelPicker.launch(null)
                     }) {

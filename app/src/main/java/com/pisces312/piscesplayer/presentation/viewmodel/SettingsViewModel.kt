@@ -777,6 +777,10 @@ class SettingsViewModel @Inject constructor(
         japaneseDictionaryManager.ensureDownloaded()
     }
 
+    fun importJapaneseDictionary(uri: Uri) {
+        japaneseDictionaryManager.importArchive(uri)
+    }
+
     fun setDelayAllFullPlayerContent(enabled: Boolean) {
         viewModelScope.launch {
             userPreferencesRepository.setDelayAllFullPlayerContent(enabled)

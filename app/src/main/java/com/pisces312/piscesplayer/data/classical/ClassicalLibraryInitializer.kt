@@ -42,10 +42,12 @@ import java.util.zip.ZipInputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private const val CLASSICAL_ZIP_BYTES = 2_926_382L
-private const val CLASSICAL_ZIP_SHA256 = "ad03955b27df26b53048dc11d5023dc7c76b462b8edc94066ddf380ea87f1a3f"
-private const val CLASSICAL_ZIP_URL =
-    "https://github.com/pisces312/PiscesPlayer/releases/download/assets-classical-v1/classical-midi-v1.zip"
+private const val CLASSICAL_ZIP_BYTES = 2_945_741L
+private const val CLASSICAL_ZIP_SHA256 = "02ecfe99fd1253efc106b1a4babda35d5fe9ed245bca9590864b4911be260f55"
+private const val LEGACY_CLASSICAL_ZIP_BYTES = 2_926_382L
+private const val LEGACY_CLASSICAL_ZIP_SHA256 = "ad03955b27df26b53048dc11d5023dc7c76b462b8edc94066ddf380ea87f1a3f"
+internal const val CLASSICAL_ZIP_URL =
+    "https://github.com/pisces312/sound-toolkit/releases/download/assets-classical-v1/classical-midi-v1.zip"
 
 internal sealed interface ClassicalPackState {
     data object Checking : ClassicalPackState
@@ -125,9 +127,14 @@ class ClassicalLibraryInitializer @Inject constructor(
                 }
             }
         }
-        check(archive.length() == CLASSICAL_ZIP_BYTES &&
-            hash.digest().joinToString("") { "%02x".format(it) } == CLASSICAL_ZIP_SHA256
-        ) { "Classical pack checksum mismatch" }
+        val expectedHash = when (archive.length()) {
+            CLASSICAL_ZIP_BYTES -> CLASSICAL_ZIP_SHA256
+            LEGACY_CLASSICAL_ZIP_BYTES -> LEGACY_CLASSICAL_ZIP_SHA256
+            else -> error("Unexpected classical pack size")
+        }
+        check(hash.digest().joinToString("") { "%02x".format(it) } == expectedHash) {
+            "Classical pack checksum mismatch"
+        }
     }
 
     @Synchronized

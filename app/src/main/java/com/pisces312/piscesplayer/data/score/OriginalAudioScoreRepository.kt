@@ -30,6 +30,8 @@ import okhttp3.Request
 import timber.log.Timber
 
 internal const val ORIGINAL_AUDIO_MODEL_ID = "basic-pitch-v0.4.0-icassp-2022-1"
+internal const val BASIC_PITCH_MODEL_DOWNLOAD_URL =
+    "https://raw.githubusercontent.com/spotify/basic-pitch/9991303bba609a3b93089d13ec80d1d495083596/basic_pitch/saved_models/icassp_2022/nmp.onnx"
 private const val MODEL_URL =
     "https://api.github.com/repos/spotify/basic-pitch/contents/basic_pitch/saved_models/icassp_2022/nmp.onnx?ref=9991303bba609a3b93089d13ec80d1d495083596"
 private const val MODEL_BYTES = 230_444L
