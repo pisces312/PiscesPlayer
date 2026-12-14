@@ -562,6 +562,7 @@ dependencies {
     implementation("io.github.pisces312:rhythm:0.1.0")
     implementation("io.github.pisces312:music:0.1.0")
     implementation("io.github.pisces312:inference-onnx:0.1.0")
+    implementation("io.github.pisces312:car-lyrics-android:0.1.0")
     implementation(libs.onnxruntime.android)
 
     coreLibraryDesugaring(libs.desugar.jdk.libs)

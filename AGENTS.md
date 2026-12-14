@@ -145,7 +145,8 @@ Codeup `my-projects`，远端 `git@codeup.aliyun.com:63f6dbf33c5c77b98fc5cfd1/my
 ## Sound Toolkit 与离线推理
 
 - `tools/sound-toolkit` 是固定 Git 提交的公开子模块，`settings.gradle.kts` 用 `includeBuild` 从源码解析 `io.github.pisces312` 依赖。可复用代码先在 [Sound Toolkit](https://github.com/pisces312/sound-toolkit) 提交并推送，再提交播放器的子模块指针。
-- 主线完整迁出 60 个文件，含 34 个生产源码、21 个测试源码或辅助文件和 5 个样例或生成脚本。迁出范围包括入梦混音与噪声、不期而遇提示词、节奏谱面与生谱、MIDI 和 MusicXML、TapTempo、人声分离和五线谱转录的复用核心。「远方来信」另从功能分支提取 16 个文件，作为独立工具库交付。
+- 蓝牙车载歌词使用 Sound Toolkit 的 `car-lyrics-android`，依赖 JVM 模块 `car-lyrics` 生成歌词时间线。播放器的 `MusicService` 提供歌曲、歌词设置和媒体会话。
+- 首批迁出 60 个文件，含 34 个生产源码、21 个测试源码或辅助文件和 5 个样例或生成脚本。迁出范围包括入梦混音与噪声、不期而遇提示词、节奏谱面与生谱、MIDI 和 MusicXML、TapTempo、人声分离和五线谱转录的复用核心。「远方来信」另从功能分支提取 16 个文件，作为独立工具库交付。
 - 播放器 APK 内置 ONNX Runtime 和应用私有的 `:inference` 服务。Android PCM 解码、模型下载导入、曲谱编辑和结果保存由播放器负责。Spleeter、GAME、Basic Pitch 和 Transkun 权重按功能下载或导入，钢琴独奏检测用的小型分类器随 APK 打包。
 - 发布源码时提供含子模块的对应源码包，或在 APK 下载处列明播放器提交与工具库固定提交。各模块授权见 [依赖许可](docs/DEPENDENCY_LICENSES.md)。
 

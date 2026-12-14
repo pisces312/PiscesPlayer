@@ -32,3 +32,4 @@ rootProject.name = "PiscesPlayer"
 include(":app")
 include(":baselineprofile")
 includeBuild("tools/sound-toolkit")
+includeBuild("tools/sound-toolkit/android")

@@ -32,7 +32,8 @@ git submodule status --recursive
 
 Verify that `tools/sound-toolkit` matches the gitlink from `git ls-tree HEAD tools/sound-toolkit`
 and that the pinned commit is reachable in the public [Sound Toolkit repository](https://github.com/pisces312/sound-toolkit).
-Gradle loads the seven player dependencies through `includeBuild("tools/sound-toolkit")`.
+Gradle includes `tools/sound-toolkit` for the JVM modules and
+`tools/sound-toolkit/android` for the Media3 car lyrics library.
 The GitHub-generated source archives omit submodule contents. Attach a complete source
 archive to the release or provide clear links next to the APKs to the corresponding app
 and pinned library source.

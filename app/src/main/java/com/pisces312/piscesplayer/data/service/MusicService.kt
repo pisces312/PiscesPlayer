@@ -47,11 +47,11 @@ import com.pisces312.piscesplayer.data.diagnostics.AdvancedPerformanceDiagnostic
 import com.pisces312.piscesplayer.data.model.PlayerInfo
 import com.pisces312.piscesplayer.data.model.PlaybackQueueItemSnapshot
 import com.pisces312.piscesplayer.data.model.PlaybackQueueSnapshot
+import com.pisces312.piscesplayer.data.model.SyncedLine
 import com.pisces312.piscesplayer.data.preferences.EqualizerPreferencesRepository
 import com.pisces312.piscesplayer.data.preferences.ThemePreferencesRepository
 import com.pisces312.piscesplayer.data.preferences.UserPreferencesRepository
 import com.pisces312.piscesplayer.data.repository.MusicRepository
-import com.pisces312.piscesplayer.data.service.player.CarLyricTitleController
 import com.pisces312.piscesplayer.data.service.player.DualPlayerEngine
 import com.pisces312.piscesplayer.data.service.player.TransitionController
 import com.pisces312.piscesplayer.data.service.player.selectCanonicalCloudPlaybackUri
@@ -60,7 +60,12 @@ import com.pisces312.piscesplayer.ui.glancewidget.PiscesPlayerGlanceWidget
 import com.pisces312.piscesplayer.ui.glancewidget.PlayerActions
 import com.pisces312.piscesplayer.ui.glancewidget.PlayerInfoStateDefinition
 import com.pisces312.piscesplayer.utils.AlbumArtUtils
+import com.pisces312.piscesplayer.utils.toTimedLyricLine
 import dagger.hilt.android.AndroidEntryPoint
+import io.github.pisces312.carlyrics.android.CarLyricTitleController
+import io.github.pisces312.carlyrics.android.CarLyricTitleOutputMonitor
+import io.github.pisces312.carlyrics.android.CarLyrics
+import io.github.pisces312.carlyrics.android.LyricTitlePlayer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -203,11 +208,11 @@ class MusicService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
     // Outermost session-facing wrapper. The service pushes metadata overrides (car lyric title)
     // through this instance; see LyricTitlePlayer for why the inner player must stay untouched.
-    private var lyricTitlePlayer: com.pisces312.piscesplayer.data.service.player.LyricTitlePlayer? = null
+    private var lyricTitlePlayer: LyricTitlePlayer? = null
     // Drives the car lyric title feature; see CarLyricTitleController for the gating rules.
-    private var carLyricTitleController: com.pisces312.piscesplayer.data.service.player.CarLyricTitleController? = null
+    private var carLyricTitleController: CarLyricTitleController? = null
     // Audio-route truth + change events for the car lyric title's Bluetooth gate.
-    private var carLyricTitleOutputMonitor: com.pisces312.piscesplayer.data.service.player.CarLyricTitleOutputMonitor? = null
+    private var carLyricTitleOutputMonitor: CarLyricTitleOutputMonitor? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var keepPlayingInBackground = true
     private var isManualShuffleEnabled = false
@@ -299,7 +304,7 @@ class MusicService : MediaSessionService() {
     }
 
     private fun Player.unwrapLyricTitlePlayer(): Player {
-        return (this as? com.pisces312.piscesplayer.data.service.player.LyricTitlePlayer)?.innerPlayer ?: this
+        return (this as? LyricTitlePlayer)?.innerPlayer ?: this
     }
 
     private fun Player.unwrapMappingPlayer(): Player {
@@ -321,7 +326,7 @@ class MusicService : MediaSessionService() {
         )
         // LyricTitlePlayer must stay outermost: MediaSession is handed this instance and its
         // registered listeners are the ones that need the synthetic metadata updates.
-        val lyricTitlePlayer = com.pisces312.piscesplayer.data.service.player.LyricTitlePlayer(
+        val lyricTitlePlayer = LyricTitlePlayer(
             innerPlayer = mappingPlayer
         )
         this.lyricTitlePlayer = lyricTitlePlayer
@@ -803,21 +808,34 @@ class MusicService : MediaSessionService() {
     private fun startCarLyricTitle() {
         if (carLyricTitleController != null) return
         val isDebuggable = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
-        val outputMonitor = com.pisces312.piscesplayer.data.service.player.CarLyricTitleOutputMonitor(
+        val outputMonitor = CarLyricTitleOutputMonitor(
             audioManager = audioManager,
-            contentResolver = contentResolver,
-            isDebuggable = isDebuggable,
+            isOutputForced = {
+                isDebuggable && android.provider.Settings.Global.getInt(
+                    contentResolver, "pixelplayer_car_lyric_title_force_a2dp", 0
+                ) == 1
+            },
             onRouteChanged = { carLyricTitleController?.signal() }
         )
         carLyricTitleOutputMonitor = outputMonitor
         carLyricTitleController = CarLyricTitleController(
             scope = serviceScope,
-            musicRepository = musicRepository,
-            userPreferencesRepository = userPreferencesRepository,
+            enabledFlow = userPreferencesRepository.carLyricTitleEnabledFlow,
+            leadMsFlow = userPreferencesRepository.carLyricTitleLeadMsFlow,
+            splitLongLinesFlow = userPreferencesRepository.carLyricTitleSplitLongLinesFlow,
+            loadTrackLyrics = ::loadCarLyrics,
             playerProvider = { lyricTitlePlayer },
-            isBluetoothOutputActive = outputMonitor::isActive
+            isBluetoothOutputActive = outputMonitor::isActive,
+            logTag = "MusicService_PiscesPlayer"
         ).also { it.start() }
         outputMonitor.start()
+    }
+
+    private suspend fun loadCarLyrics(mediaId: String): CarLyrics? {
+        val song = musicRepository.getSong(mediaId).first() ?: return null
+        val offset = runCatching { userPreferencesRepository.getLyricsSyncOffset(mediaId) }.getOrDefault(0)
+        val lines = musicRepository.getLyrics(song)?.synced.orEmpty()
+        return CarLyrics(lines.map(SyncedLine::toTimedLyricLine), offset)
     }
 
     private fun startTemporaryForegroundForCommand() {

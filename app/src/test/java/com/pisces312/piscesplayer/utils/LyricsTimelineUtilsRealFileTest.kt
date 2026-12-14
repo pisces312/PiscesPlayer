@@ -1,14 +1,18 @@
 package com.pisces312.piscesplayer.utils
 
 import com.pisces312.piscesplayer.data.model.SyncedLine
+import io.github.pisces312.carlyrics.buildLyricCues
+import io.github.pisces312.carlyrics.isInstrumentalPlaceholderLyrics
+import io.github.pisces312.carlyrics.resolveCueIndex
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
  * The blank-marker rule at the scale of a real lyrics file, driven through the real parser.
  *
- * The hand-made fixtures in [LyricsTimelineUtilsTest] prove the rule one case at a time; this one
+ * Sound Toolkit's synthetic fixtures prove the rule one case at a time; this one
  * proves it survives a file that was written by whoever produced the track. Its shape comes from a
  * 4:25 song whose LRC carries 105 lines, **44** of them markers: `lyrics/blank-marker-shape.lrc`
  * keeps that file's timestamps and, line for line, its width in title columns, with the words
@@ -35,7 +39,8 @@ class LyricsTimelineUtilsRealFileTest {
 
     private val trackDurationMs = 265_384L
 
-    private val cues = buildLyricCues(syncedLines, trackDurationMs, maxColumnsPerCue = 30)
+    private val timedLines = syncedLines.map(SyncedLine::toTimedLyricLine)
+    private val cues = buildLyricCues(timedLines, trackDurationMs, maxColumnsPerCue = 30)
 
     private val markers = syncedLines.filter { it.line.isBlank() }
 
@@ -53,6 +58,11 @@ class LyricsTimelineUtilsRealFileTest {
         assertEquals(105, syncedLines.size)
         assertEquals(44, markers.size)
         assertTrue(clearingMarkers.all { it in markerTimes })
+    }
+
+    @Test
+    fun realLyricsAreNotAnInstrumentalPlaceholder() {
+        assertFalse(isInstrumentalPlaceholderLyrics(timedLines))
     }
 
     // --- the rule, at real density ---
