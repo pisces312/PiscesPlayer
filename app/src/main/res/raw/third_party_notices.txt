@@ -46,7 +46,7 @@ https://github.com/pisces312/PiscesPlayer/releases/tag/model-transkun-2.0.1-16s
 
 # Runtime libraries
 
-The Runtime libraries entry lists artifacts resolved for the release build, including transitive libraries. It gives their declared licenses and links to terms. ONNX Runtime and LAME also have full license texts in the license list.
+Third-party software includes the full runtime component list, with direct and transitive components, their declared licenses, and links to the terms. Full ONNX Runtime and LAME license texts are also available there.
 
 • Kyant0/taglib’s Android wrapper uses Apache-2.0. The native TagLib library offers LGPL and MPL terms.
 https://github.com/Kyant0/taglib
@@ -55,5 +55,5 @@ https://taglib.org/
 • Jellyfin’s Media3 FFmpeg decoder declares GPL-3.0. Its source and build instructions are published by Jellyfin.
 https://github.com/jellyfin/jellyfin-androidx-media
 
-• Sound Toolkit module licenses and source are recorded in the upstream toolkit. The Runtime libraries entry links to the revision used by this build.
+• Sound Toolkit module licenses and source are recorded in the upstream toolkit. The full runtime component list links to the revision used by this build.
 https://github.com/pisces312/sound-toolkit

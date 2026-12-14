@@ -46,7 +46,7 @@ https://github.com/pisces312/PiscesPlayer/releases/tag/model-transkun-2.0.1-16s
 
 # 运行时库
 
-「运行时第三方库」列出发布版解析出的组件及其声明许可，包括传递依赖。ONNX Runtime 和 LAME 的完整许可也可在许可列表中查看。
+「第三方软件」下的「完整组件清单」列出发布版的直接和传递依赖及其许可原文链接。ONNX Runtime 和 LAME 的许可全文也可在「第三方软件」中查看。
 
 • Kyant0/taglib 的 Android 封装采用 Apache-2.0；原生 TagLib 库提供 LGPL 和 MPL 两种许可。
 https://github.com/Kyant0/taglib
@@ -55,5 +55,5 @@ https://taglib.org/
 • Jellyfin 的 Media3 FFmpeg 解码器声明 GPL-3.0，源码及构建说明由 Jellyfin 发布。
 https://github.com/jellyfin/jellyfin-androidx-media
 
-• Sound Toolkit 按模块声明许可。「运行时第三方库」链接到本应用使用版本的许可。
+• Sound Toolkit 按模块声明许可。「完整组件清单」链接到本应用使用版本的许可。
 https://github.com/pisces312/sound-toolkit

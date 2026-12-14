@@ -201,9 +201,13 @@
     <string name="about_link_source_subtitle">github.com/pisces312/PiscesPlayer</string>
     <string name="about_link_license_title">License &amp; notices</string>
     <string name="about_link_license_subtitle">App, third-party libraries, and resource credits</string>
+    <string name="about_license_section_application">App license</string>
+    <string name="about_license_section_software">Third-party software</string>
+    <string name="about_license_section_resources">Resource credits</string>
     <string name="about_license_application">PiscesPlayer · GPL-3.0-or-later</string>
+    <string name="about_license_project_notice">PiscesPlayer and PixelPlayerOSS notices</string>
     <string name="about_license_third_party">Third-party resources and credits</string>
-    <string name="about_license_runtime">Runtime libraries</string>
+    <string name="about_license_runtime">Full runtime component list</string>
     <string name="about_license_classical">Classical MIDI · Mutopia Project</string>
     <string name="about_license_classical_summary">The Mutopia Project collection contains 880 Public Domain tracks and 152 CC BY tracks (versions 2.5, 3.0 and 4.0). PiscesPlayer adds MIDI metadata. Track credits, license links and the modification notice are included in the ZIP.</string>
     <string name="about_license_classical_credits">View track credits and licenses</string>

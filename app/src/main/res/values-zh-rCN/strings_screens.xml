@@ -200,9 +200,13 @@
     <string name="about_link_source_subtitle">github.com/pisces312/PiscesPlayer</string>
     <string name="about_link_license_title">许可证与声明</string>
     <string name="about_link_license_subtitle">应用、第三方库及资源署名</string>
+    <string name="about_license_section_application">应用许可</string>
+    <string name="about_license_section_software">第三方软件</string>
+    <string name="about_license_section_resources">资源署名</string>
     <string name="about_license_application">PiscesPlayer · GPL-3.0-or-later</string>
+    <string name="about_license_project_notice">PiscesPlayer 与 PixelPlayerOSS 声明</string>
     <string name="about_license_third_party">第三方资源与署名</string>
-    <string name="about_license_runtime">运行时第三方库</string>
+    <string name="about_license_runtime">完整组件清单</string>
     <string name="about_license_classical">古典 MIDI 曲库 · Mutopia Project</string>
     <string name="about_license_classical_summary">曲库来自 Mutopia Project，含 880 首公有领域曲目和 152 首采用 CC BY 2.5、3.0 或 4.0 的曲目。PiscesPlayer 添加了 MIDI 元数据。ZIP 内附有逐曲署名、许可链接和修改说明。</string>
     <string name="about_license_classical_credits">查看逐曲署名和许可</string>

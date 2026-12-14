@@ -316,6 +316,10 @@ val copyAppLicense = tasks.register<CopyAssetFile>("copyAppLicense") {
     sourceFile.set(rootProject.layout.projectDirectory.file("LICENSE"))
     outputDirectory.set(layout.buildDirectory.dir("generated/assets/app-license"))
 }
+val copyAppNotice = tasks.register<CopyAssetFile>("copyAppNotice") {
+    sourceFile.set(rootProject.layout.projectDirectory.file("NOTICE"))
+    outputDirectory.set(layout.buildDirectory.dir("generated/assets/app-notice"))
+}
 
 // generateBuildInfo is registered per variant inside androidComponents below: release builds
 // emit only versionName (no git metadata — see vcsInfo.include in the release build type),
@@ -505,6 +509,7 @@ androidComponents {
             CopyAssetFile::outputDirectory,
         )
         variant.sources.assets?.addGeneratedSourceDirectory(copyAppLicense, CopyAssetFile::outputDirectory)
+        variant.sources.assets?.addGeneratedSourceDirectory(copyAppNotice, CopyAssetFile::outputDirectory)
 
         val generateBuildInfo = tasks.register<GenerateBuildInfo>(
             "generateBuildInfo${variant.name.replaceFirstChar { it.uppercase() }}",

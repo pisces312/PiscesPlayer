@@ -33,22 +33,30 @@ import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-internal enum class LicenseNotice(
+private enum class LicenseSection(@StringRes val title: Int) {
+    APPLICATION(R.string.about_license_section_application),
+    SOFTWARE(R.string.about_license_section_software),
+    RESOURCES(R.string.about_license_section_resources),
+}
+
+private enum class LicenseNotice(
+    val section: LicenseSection,
     @StringRes val title: Int,
     val asset: String? = null,
 ) {
-    APPLICATION(R.string.about_license_application, "LICENSE"),
-    THIRD_PARTY(R.string.about_license_third_party),
-    RUNTIME(R.string.about_license_runtime, "licenses/runtime-libraries.tsv"),
-    CLASSICAL(R.string.about_license_classical),
-    FONTS(R.string.about_license_fonts, "licenses/OFL.txt"),
-    ONNX_RUNTIME(R.string.about_license_onnx, "licenses/ONNX-Runtime-LICENSE.txt"),
-    ONNX_NOTICES(R.string.about_license_onnx_notices, "licenses/ONNX-Runtime-ThirdPartyNotices.txt"),
-    LAME(R.string.about_license_lame, "licenses/LAME-COPYING.txt"),
-    GIANTMIDI(R.string.about_license_giantmidi, "licenses/GiantMIDI-Piano.txt"),
-    TRANSKUN(R.string.about_license_transkun, "licenses/Transkun.txt"),
-    DICTIONARY(R.string.about_license_dictionary, "licenses/Kuromoji-LICENSE.txt"),
-    DICTIONARY_NOTICES(R.string.about_license_dictionary_notices, "licenses/Kuromoji-NOTICE.txt"),
+    APPLICATION(LicenseSection.APPLICATION, R.string.about_license_application, "LICENSE"),
+    PROJECT_NOTICE(LicenseSection.APPLICATION, R.string.about_license_project_notice, "NOTICE"),
+    RUNTIME(LicenseSection.SOFTWARE, R.string.about_license_runtime, "licenses/runtime-libraries.tsv"),
+    ONNX_RUNTIME(LicenseSection.SOFTWARE, R.string.about_license_onnx, "licenses/ONNX-Runtime-LICENSE.txt"),
+    ONNX_NOTICES(LicenseSection.SOFTWARE, R.string.about_license_onnx_notices, "licenses/ONNX-Runtime-ThirdPartyNotices.txt"),
+    LAME(LicenseSection.SOFTWARE, R.string.about_license_lame, "licenses/LAME-COPYING.txt"),
+    DICTIONARY(LicenseSection.SOFTWARE, R.string.about_license_dictionary, "licenses/Kuromoji-LICENSE.txt"),
+    THIRD_PARTY(LicenseSection.RESOURCES, R.string.about_license_third_party),
+    CLASSICAL(LicenseSection.RESOURCES, R.string.about_license_classical),
+    FONTS(LicenseSection.RESOURCES, R.string.about_license_fonts, "licenses/OFL.txt"),
+    GIANTMIDI(LicenseSection.RESOURCES, R.string.about_license_giantmidi, "licenses/GiantMIDI-Piano.txt"),
+    TRANSKUN(LicenseSection.RESOURCES, R.string.about_license_transkun, "licenses/Transkun.txt"),
+    DICTIONARY_NOTICES(LicenseSection.RESOURCES, R.string.about_license_dictionary_notices, "licenses/Kuromoji-NOTICE.txt"),
 }
 
 private const val CLASSICAL_CREDITS_URL =
@@ -57,35 +65,56 @@ private const val CLASSICAL_CREDITS_URL =
 private val noticeUrlPattern = Regex("https?://[^\\s<>)]+")
 
 @Composable
-internal fun LicenseNoticesDialog(onClose: () -> Unit, initialNotice: LicenseNotice? = null) {
+internal fun LicenseNoticesDialog(onClose: () -> Unit) = LicenseNoticesDialog(onClose, initialNotice = null)
+
+@Composable
+private fun LicenseNoticesDialog(onClose: () -> Unit, initialNotice: LicenseNotice?) {
+    var section by rememberSaveable { mutableStateOf<LicenseSection?>(null) }
     var notice by rememberSaveable(initialNotice) { mutableStateOf(initialNotice) }
+    val currentSection = section
     val current = notice
+    val goBack = {
+        when {
+            initialNotice != null -> onClose()
+            current != null -> notice = null
+            currentSection != null -> section = null
+            else -> onClose()
+        }
+    }
     AlertDialog(
-        onDismissRequest = { if (current != null && initialNotice == null) notice = null else onClose() },
-        title = { Text(stringResource(current?.title ?: R.string.about_link_license_title)) },
+        onDismissRequest = goBack,
+        title = { Text(stringResource(current?.title ?: currentSection?.title ?: R.string.about_link_license_title)) },
         text = {
-            if (current == null) {
-                LazyColumn(Modifier.heightIn(max = 440.dp)) {
-                    items(LicenseNotice.entries) { entry ->
-                        ListItem(
-                            headlineContent = { Text(stringResource(entry.title)) },
-                            modifier = Modifier.clickable { notice = entry },
-                        )
+            when {
+                current != null -> key(current) { LicenseNoticeContent(current) }
+                currentSection != null -> key(currentSection) {
+                    LazyColumn(Modifier.heightIn(max = 440.dp)) {
+                        items(LicenseNotice.entries.filter { it.section == currentSection }) { entry ->
+                            LicenseMenuItem(entry.title, onClick = { notice = entry })
+                        }
                     }
                 }
-            } else {
-                key(current) { LicenseNoticeContent(current) }
+                else -> LazyColumn(Modifier.heightIn(max = 440.dp)) {
+                    items(LicenseSection.entries) { entry ->
+                        LicenseMenuItem(entry.title, onClick = { section = entry })
+                    }
+                }
             }
         },
         dismissButton = {
-            if (current != null && initialNotice == null) {
-                TextButton(onClick = { notice = null }) { Text(stringResource(R.string.auth_cd_back)) }
+            if (currentSection != null) {
+                TextButton(onClick = goBack) { Text(stringResource(R.string.auth_cd_back)) }
             }
         },
         confirmButton = {
             TextButton(onClick = onClose) { Text(stringResource(android.R.string.ok)) }
         },
     )
+}
+
+@Composable
+private fun LicenseMenuItem(@StringRes title: Int, onClick: () -> Unit) {
+    ListItem(modifier = Modifier.clickable(onClick = onClick)) { Text(stringResource(title)) }
 }
 
 @Composable
