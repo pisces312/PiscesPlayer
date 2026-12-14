@@ -89,7 +89,9 @@ internal fun CreativeBackupDialogs(viewModel: CreativeBackupViewModel) {
         )
         is CreativeBackupPage.Done -> AlertDialog(
             onDismissRequest = { if (current.closeOnDismiss) viewModel.close() else viewModel.menu() },
-            title = { Text(stringResource(R.string.creative_backup_title)) },
+            title = {
+                Text(stringResource(if (current.result != null) R.string.creative_backup_import_result else R.string.creative_backup_title))
+            },
             text = {
                 CreativeDialogContent {
                     Text(stringResource(current.message))

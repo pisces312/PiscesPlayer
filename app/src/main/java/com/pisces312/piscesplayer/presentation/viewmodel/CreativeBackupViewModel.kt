@@ -111,7 +111,12 @@ internal class CreativeBackupViewModel @Inject constructor(private val manager: 
         }, onApplying = {
             mutablePage.value = CreativeBackupPage.Busy(R.string.creative_backup_applying)
         }) { partial = it }
-        CreativeBackupPage.Done(R.string.creative_backup_restored, result, preview)
+        CreativeBackupPage.Done(
+            R.string.creative_backup_restored,
+            result = result,
+            retryPreview = preview.takeIf { result.issues.isNotEmpty() },
+            closeOnDismiss = true,
+        )
     }
 
     fun reopen(preview: CreativeBackupPage.Preview) {

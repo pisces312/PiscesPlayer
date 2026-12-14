@@ -4,7 +4,11 @@ import android.net.Uri
 import com.pisces312.piscesplayer.R
 import com.pisces312.piscesplayer.data.backup.creative.CreativeBackupManager
 import com.pisces312.piscesplayer.data.backup.creative.CreativeExportPlan
+import com.pisces312.piscesplayer.data.backup.creative.CreativeIssue
+import com.pisces312.piscesplayer.data.backup.creative.CreativeIssueType
 import com.pisces312.piscesplayer.data.backup.creative.CreativeKind
+import com.pisces312.piscesplayer.data.backup.creative.CreativeManifest
+import com.pisces312.piscesplayer.data.backup.creative.CreativeRestoreResult
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -23,6 +27,41 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CreativeBackupViewModelTest {
+    @Test
+    fun restoreShowsResultsAndOffersPreviewOnlyForUnresolvedItems() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val manager = mockk<CreativeBackupManager>()
+            val uri = mockk<Uri>()
+            val manifest = CreativeManifest(emptyList())
+            val preview = CreativeBackupPage.Preview(uri, manifest, manifest.stagingBytes)
+            coEvery { manager.inspect(uri) } returns manifest
+            every { manager.availableBytes() } returns preview.available
+            val complete = CreativeRestoreResult(restored = 3, present = 2)
+            val partial = complete.copy(issues = listOf(CreativeIssue(CreativeIssueType.UNMATCHED, CreativeKind.STEMS, "Song")))
+            coEvery { manager.restore(uri, manifest, any(), any(), any()) } returnsMany listOf(complete, partial)
+            val viewModel = CreativeBackupViewModel(manager)
+
+            viewModel.inspect(uri)
+            advanceUntilIdle()
+            assertEquals(preview, viewModel.page.value)
+            viewModel.restore(preview)
+            assertIs<CreativeBackupPage.Busy>(viewModel.page.value)
+            advanceUntilIdle()
+            assertEquals(CreativeBackupPage.Done(R.string.creative_backup_restored, complete, closeOnDismiss = true), viewModel.page.value)
+            viewModel.close()
+            assertEquals(CreativeBackupPage.Closed, viewModel.page.value)
+
+            viewModel.inspect(uri)
+            advanceUntilIdle()
+            viewModel.restore(preview)
+            advanceUntilIdle()
+            assertEquals(CreativeBackupPage.Done(R.string.creative_backup_restored, partial, preview, closeOnDismiss = true), viewModel.page.value)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     @Test
     fun exportSelectionClosesDuringPickerAndOnlyReturnsIfPickerCancelled() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))

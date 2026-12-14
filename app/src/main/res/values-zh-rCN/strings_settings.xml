@@ -392,6 +392,7 @@
     <string name="creative_backup_verified">整个文件已通过校验。</string>
     <string name="creative_backup_exported">备份已保存。卸载应用前，请打开备份并校验整个文件。</string>
     <string name="creative_backup_restored">恢复已结束。</string>
+    <string name="creative_backup_import_result">导入结果</string>
     <string name="creative_backup_result">已恢复 %1$d 项 · 已存在 %2$d 项 · 有问题 %3$d 组</string>
     <string name="creative_backup_retry_hint">请保留原备份。重新扫描音乐库后可再打开备份，冲突的成果也会留在原文件中。</string>
     <string name="creative_backup_issue_incomplete">导出时缺少文件或文件无法读取 · %1$s</string>
