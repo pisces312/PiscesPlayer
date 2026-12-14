@@ -32,5 +32,5 @@ Upstream logo of PixelPlayerOSS was designed by Aureal
 (https://github.com/NPSummers); the PiscesPlayer icon was created for this
 fork by pisces312.
 
-Third-party components shipped in distributed APKs are listed in
-THIRD_PARTY_NOTICES.md.
+Third-party components and downloadable resources are documented in
+THIRD_PARTY_NOTICES.md and in Settings > About > License & notices.

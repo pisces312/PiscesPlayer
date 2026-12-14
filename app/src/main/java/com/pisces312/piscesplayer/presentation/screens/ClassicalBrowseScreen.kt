@@ -3,6 +3,7 @@
 package com.pisces312.piscesplayer.presentation.screens
 
 import com.pisces312.piscesplayer.data.classical.ClassicalPackState
+import com.pisces312.piscesplayer.presentation.components.ClassicalLicenseButton
 import com.pisces312.piscesplayer.presentation.components.ClassicalPackDownload
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -126,6 +127,7 @@ fun ClassicalBrowseScreen(
         topBar = {
             TopAppBar(
                 title = { Text(queueName) },
+                actions = { if (packState == ClassicalPackState.Ready) ClassicalLicenseButton() },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(

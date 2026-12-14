@@ -2,6 +2,8 @@
 
 PiscesPlayer is licensed under the GNU General Public License v3.0 or later (GPL-3.0-or-later), as a modified version of PixelPlayerOSS. The app also includes third-party libraries and font assets. This file records source and license evidence useful for app-store and F-Droid review.
 
+The app's About page includes an offline [resource and attribution notice](app/src/main/res/raw/third_party_notices.txt) and the [release runtime artifact index](app/src/main/assets/licenses/runtime-libraries.tsv), with direct and transitive runtime dependencies. The resource notice covers the downloadable classical MIDI collection, models, and Japanese dictionary.
+
 ## Bundled Font Assets
 
 | Asset | Upstream | License |

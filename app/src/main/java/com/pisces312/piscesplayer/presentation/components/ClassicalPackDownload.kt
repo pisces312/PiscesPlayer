@@ -56,6 +56,7 @@ internal fun ClassicalPackDownload(viewModel: ClassicalLibraryViewModel) {
                 TextButton(onClick = { file.launch(arrayOf("application/zip", "application/octet-stream")) }) {
                     Text(stringResource(R.string.classical_pack_import))
                 }
+                ClassicalLicenseButton()
             }
             ClassicalPackState.Ready -> Unit
         }

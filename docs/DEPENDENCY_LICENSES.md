@@ -11,6 +11,8 @@ rg -o "[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+:[A-Za-z0-9_.+:-]+" /tmp/opencode/piscespl
 
 Last local review result: 631 unique runtime coordinates in `releaseRuntimeClasspath`.
 
+The About page uses [the release artifact index](../app/src/main/assets/licenses/runtime-libraries.tsv). Its 220 entries cover the release class artifacts resolved on 2026-12-14, including the included build and the selected Material icons JAR. Refresh it when changing dependencies or bundled artifacts. Use the `android-classes-jar` artifact view of `releaseRuntimeClasspath` to identify selected artifacts. Record each artifact's declared license and license URL from its POM or upstream source. The graph can also contain alignment constraints and metadata-only dependencies.
+
 ## Exact Review Items
 
 These are the dependencies most likely to trigger manual review because they ship native code, come from JitPack, or have stronger copyleft obligations.

@@ -312,6 +312,10 @@ val copyChangelog = tasks.register<CopyAssetFile>("copyChangelog") {
     sourceFile.set(rootProject.layout.projectDirectory.file("CHANGELOG.md"))
     outputDirectory.set(generatedChangelogAssets)
 }
+val copyAppLicense = tasks.register<CopyAssetFile>("copyAppLicense") {
+    sourceFile.set(rootProject.layout.projectDirectory.file("LICENSE"))
+    outputDirectory.set(layout.buildDirectory.dir("generated/assets/app-license"))
+}
 
 // generateBuildInfo is registered per variant inside androidComponents below: release builds
 // emit only versionName (no git metadata — see vcsInfo.include in the release build type),
@@ -500,6 +504,7 @@ androidComponents {
             copyChangelog,
             CopyAssetFile::outputDirectory,
         )
+        variant.sources.assets?.addGeneratedSourceDirectory(copyAppLicense, CopyAssetFile::outputDirectory)
 
         val generateBuildInfo = tasks.register<GenerateBuildInfo>(
             "generateBuildInfo${variant.name.replaceFirstChar { it.uppercase() }}",

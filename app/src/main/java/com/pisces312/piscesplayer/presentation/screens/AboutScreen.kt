@@ -65,6 +65,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
@@ -104,6 +105,7 @@ import com.pisces312.piscesplayer.R
 import com.pisces312.piscesplayer.presentation.components.AboutBuildNotice
 import com.pisces312.piscesplayer.presentation.components.AboutFeedbackSection
 import com.pisces312.piscesplayer.presentation.components.CollapsibleCommonTopBar
+import com.pisces312.piscesplayer.presentation.components.LicenseNoticesDialog
 import com.pisces312.piscesplayer.presentation.components.MiniPlayerHeight
 import com.pisces312.piscesplayer.presentation.components.SmartImage
 import com.pisces312.piscesplayer.presentation.navigation.Screen
@@ -171,7 +173,6 @@ private val AboutMaintainers = listOf(
 )
 
 private const val SourceRepoUrl = "https://github.com/pisces312/PiscesPlayer"
-private const val LicenseNoticesUrl = "https://github.com/pisces312/PiscesPlayer/blob/main/NOTICE"
 
 private val BuildTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
 
@@ -231,7 +232,7 @@ private data class ProjectLink(
     val title: String,
     val subtitle: String,
     @DrawableRes val iconRes: Int,
-    val url: String,
+    val onClick: () -> Unit,
 )
 
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -250,6 +251,7 @@ fun AboutScreen(
         "N/A"
     }
     val buildInfo = rememberBuildInfo()
+    var showLicenses by rememberSaveable { mutableStateOf(false) }
 
     val projectLinks = listOf(
         ProjectLink(
@@ -257,21 +259,21 @@ fun AboutScreen(
             title = stringResource(R.string.about_link_donate_title),
             subtitle = stringResource(R.string.about_link_donate_subtitle),
             iconRes = R.drawable.round_favorite_24,
-            url = DonationLinks.AfDianUrl,
+            onClick = { openUrl(context, DonationLinks.AfDianUrl) },
         ),
         ProjectLink(
             id = "source",
             title = stringResource(R.string.about_link_source_title),
             subtitle = stringResource(R.string.about_link_source_subtitle),
             iconRes = R.drawable.github,
-            url = SourceRepoUrl,
+            onClick = { openUrl(context, SourceRepoUrl) },
         ),
         ProjectLink(
             id = "license",
             title = stringResource(R.string.about_link_license_title),
             subtitle = stringResource(R.string.about_link_license_subtitle),
             iconRes = R.drawable.round_newspaper_24,
-            url = LicenseNoticesUrl,
+            onClick = { showLicenses = true },
         ),
     )
 
@@ -412,7 +414,7 @@ fun AboutScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
                         .padding(top = if (index == 0) 0.dp else 3.dp),
-                    onClick = { openUrl(context, link.url) },
+                    onClick = link.onClick,
                 )
             }
 
@@ -471,6 +473,7 @@ fun AboutScreen(
             collapsedTitleStartPadding = 68.dp
         )
     }
+    if (showLicenses) LicenseNoticesDialog(onClose = { showLicenses = false })
 }
 
 @Composable

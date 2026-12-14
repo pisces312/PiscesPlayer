@@ -1,0 +1,59 @@
+# Project and upstream
+
+PiscesPlayer is licensed under GPL-3.0-or-later. Copyright © 2026 pisces312. It is a modified fork of PixelPlayerOSS, copyright © 2026 Theo Vilardo (@lostf1sh). The PiscesPlayer icon was created by pisces312. The upstream PixelPlayerOSS logo was designed by Aureal (NPSummers).
+https://github.com/pisces312/PiscesPlayer/blob/main/NOTICE
+https://github.com/PixelPlayerHQ/PixelPlayerOSS
+
+# Bundled resources
+
+• Google Sans Flex, © 2015 Google LLC, and Roboto Flex, © 2017 the Roboto Flex Project Authors. Both use SIL Open Font License 1.1. The font license and notices are included in the license list.
+https://fonts.google.com/specimen/Google+Sans+Flex/license
+https://github.com/googlefonts/roboto-flex
+
+• Offline city catalog. AreaCity-JsSpider-StatsGov (MIT) and GeoNames cities15000 (CC BY 4.0). PiscesPlayer combines the datasets, filters GeoNames entries and reformats the result for the offline place picker.
+https://github.com/xiangyuecn/AreaCity-JsSpider-StatsGov/blob/master/LICENSE
+https://www.geonames.org/about.html
+https://creativecommons.org/licenses/by/4.0/
+
+• Sleep soundscape field recordings. Rain, wind, thunder, campfire, waves and crickets are from Nature’s Music, © Aaron Roberts / App-O-Matic (CC BY 4.0). The app trims, normalizes, fades, resamples and converts the recordings to OGG.
+https://github.com/awr1001/natures-music-android/blob/d67b19f3d84af53e438d5668b938196f0947a033/LICENSE-ASSETS
+https://creativecommons.org/licenses/by/4.0/
+
+• GiantMIDI-Piano piano-solo classifier. CC BY 4.0. The license list credits the developers and records the conversion to ONNX.
+
+# Downloadable resources
+
+• Classical MIDI. Mutopia Project, Public Domain and CC BY 2.5, 3.0 or 4.0 per track. The ZIP and the classical library’s Sources and licenses entry provide access to the track credits and modification notice.
+https://github.com/pisces312/sound-toolkit/releases/tag/assets-classical-v1
+
+• Japanese dictionary. Kuromoji 0.9.0 (Apache-2.0), with separate IPADIC data notices from NAIST and ICOT. Both texts are included in the license list and in the dictionary ZIP.
+https://github.com/pisces312/PiscesPlayer/releases/tag/dictionary-kuromoji-0.9.0
+
+• Spleeter two-stem FP16 ONNX weights. The conversion is published by sherpa-onnx. Deezer’s Spleeter code is MIT and the sherpa-onnx project uses Apache-2.0. The downloaded weights archive contains no separate license file.
+https://github.com/deezer/spleeter/blob/v1.4.0/LICENSE
+https://k2-fsa.github.io/sherpa/onnx/source-separation/models.html
+https://github.com/k2-fsa/sherpa-onnx/blob/master/LICENSE
+
+• GAME 1.0.3. The upstream GAME project uses MIT. OpenVPI publishes the small ONNX model archive. The archive contains no separate weight license file.
+https://github.com/openvpi/GAME/blob/v1.0.3/LICENSE
+https://github.com/openvpi/GAME/releases/tag/v1.0.3
+
+• Basic Pitch v0.4.0 (Apache-2.0). PiscesPlayer downloads the ICASSP 2022 ONNX model from Spotify’s source tree.
+https://github.com/spotify/basic-pitch/blob/v0.4.0/LICENSE
+
+• Transkun V2 2.0.1 (MIT, © Yujia Yan). PiscesPlayer downloads the split ONNX model. The upstream license is included in the license list.
+https://github.com/pisces312/PiscesPlayer/releases/tag/model-transkun-2.0.1-16s
+
+# Runtime libraries
+
+The Runtime libraries entry lists artifacts resolved for the release build, including transitive libraries. It gives their declared licenses and links to terms. ONNX Runtime and LAME also have full license texts in the license list.
+
+• Kyant0/taglib’s Android wrapper uses Apache-2.0. The native TagLib library offers LGPL and MPL terms.
+https://github.com/Kyant0/taglib
+https://taglib.org/
+
+• Jellyfin’s Media3 FFmpeg decoder declares GPL-3.0. Its source and build instructions are published by Jellyfin.
+https://github.com/jellyfin/jellyfin-androidx-media
+
+• Sound Toolkit module licenses and source are recorded in the upstream toolkit. The Runtime libraries entry links to the revision used by this build.
+https://github.com/pisces312/sound-toolkit
