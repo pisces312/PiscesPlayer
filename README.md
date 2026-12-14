@@ -32,13 +32,25 @@
 
 ## What It Is
 
-PiscesPlayer is an Android music player with a **built-in rhythm game** and **AI music tools**. It is maintained by [@pisces312](https://github.com/pisces312) and is based on [PixelPlayerOSS](https://github.com/PixelPlayerHQ/PixelPlayerOSS), the upstream FOSS player maintained by [@lostf1sh](https://github.com/lostf1sh). It focuses on local playback, self-hosted music libraries, expressive Material 3 UI, user-controlled online lookups, and turning any song into a playable rhythm chart.
+PiscesPlayer is a local-first Android music player with **on-device sheet music extraction**, **karaoke**, and a **built-in rhythm game**. It supports self-hosted music libraries and optional AI tools. It is maintained by [@pisces312](https://github.com/pisces312) and based on [PixelPlayerOSS](https://github.com/PixelPlayerHQ/PixelPlayerOSS), maintained by [@lostf1sh](https://github.com/lostf1sh).
 
 PiscesPlayer ships under its own package name (`com.pisces312.piscesplayer`) and is signed with a different key, so it installs side by side with upstream or F-Droid builds of PixelPlayerOSS — see [Release builds](#release-builds). It is developed as an independent project rather than a tracking fork of upstream; the upstream relationship and fork baseline are documented in [PROVENANCE.md](PROVENANCE.md).
 
 The app works offline by default. Optional online services are disabled until you enable them in setup or settings.
 
 ## Highlights
+
+### Sheet music and song tools
+
+- Open **Tools** from a song menu or Now Playing to separate vocals and accompaniment, analyze and correct a chord progression, or transcribe local audio into editable sheet music.
+- **Lead melody** uses Spleeter and GAME, with optional chord-based MIDI accompaniment. **Original audio** uses Basic Pitch for polyphonic transcription. **Solo piano** uses Transkun V2 to detect notes and pedal events and build a grand staff, with detailed and sight-reading layouts.
+- Get an on-device score mode recommendation and rerun detection when needed. Edit and save score versions, listen to a MIDI preview, or export MusicXML. Models can be downloaded or imported on demand, and inference runs on the device.
+
+### Karaoke, practice, and listening games
+
+- **Karaoke** follows synced lyrics, with separate backing and guide-vocal levels, key changes, and a recording draft you can remix and export.
+- **Music Learning** includes a tap-tempo metronome and a [downloadable classical MIDI collection](https://github.com/pisces312/sound-toolkit/releases/tag/assets-classical-v1) of 1,032 Mutopia Project tracks. Download it in the app or import the ZIP.
+- **Music Quiz** turns your music into a guessing game. Share Music Quiz and Rhythm Game results as posters. **Sleep Soundscape** mixes ambient sound for bedtime.
 
 ### 🎮 Rhythm game — any song, one tap
 
@@ -93,8 +105,19 @@ Pick any song in your library and generate a playable 4-lane chart from the audi
 | Artwork | Local artwork, album-art palette extraction, optional Deezer artist image lookup |
 | Metadata | On-demand MusicBrainz matching for recording, release, and artist identifiers |
 | UI | Jetpack Compose, Material 3, dynamic color, light/dark themes, Glance widgets, animated player surfaces |
-| Backup | Preferences, playlists, favorites, lyrics, stats, and app state backup/restore |
+| Backup | `.pxpl` for settings and library data. `.pxpc` for stems, saved score and chord versions, rhythm charts, karaoke drafts, and classical favorites. |
 | Updates | In-app updater against this fork's GitHub releases, with optional daily check |
+
+## Reuse the code with Sound Toolkit
+
+Reusable Kotlin code from PiscesPlayer now lives in [Sound Toolkit](https://github.com/pisces312/sound-toolkit). Other projects can use its modules independently through Gradle.
+
+| License | Modules |
+| --- | --- |
+| Apache-2.0 | `soundscape` PCM mixing, `serendipity` playlist prompts, `rhythm` chart generation and scoring, `music` MIDI/MusicXML and tap tempo, and `postcard` sound postcard generation |
+| GPL-3.0-or-later | `soundscape-noise`, `inference-core`, `inference-onnx`, `car-lyrics`, and `car-lyrics-android` |
+
+PiscesPlayer is licensed under GPL-3.0-or-later. Sound Toolkit licenses apply by module, and bundled or downloadable resources carry their own terms. The `postcard` module is available separately to Toolkit users. See the [Toolkit module and build guide](https://github.com/pisces312/sound-toolkit#modules) and [PiscesPlayer dependency licenses](docs/DEPENDENCY_LICENSES.md).
 
 ## Performance & Optimizations
 
@@ -116,6 +139,7 @@ PiscesPlayer separates offline playback from network lookups.
 | MusicBrainz | On-demand metadata matching and identifier enrichment | Only when requested |
 | LRCLIB | Search online lyrics when local or embedded lyrics are missing | Off |
 | Deezer | Fetch missing artist artwork and cache it locally | Off |
+| Feature downloads | Optional inference models and classical MIDI collection | Only when requested |
 
 LRCLIB and Deezer can be enabled during first-run setup or later from `Settings > Music Management > Optional online services`. MusicBrainz searches run only when you choose the lookup action for a track.
 
@@ -138,7 +162,7 @@ cd PiscesPlayer
 
 After updating an existing checkout, run `git submodule update --init --recursive`
 to sync the pinned [Sound Toolkit](https://github.com/pisces312/sound-toolkit) source.
-Gradle uses the checkout at `tools/sound-toolkit` as an included build.
+Gradle includes `tools/sound-toolkit` for the JVM modules and `tools/sound-toolkit/android` for Bluetooth car lyrics.
 
 Build the debug APK:
 
@@ -194,11 +218,11 @@ Releases are cut from `main` once a batch of changes is ready, rather than on a 
 
 Releases are cut by hand from `main` and published on the [releases page](https://github.com/pisces312/PiscesPlayer/releases) as `X.Y.Z`. There is no automated pre-release pipeline here, so no `vX.Y.Z-alpha.N` builds are published.
 
-To install one, download the APK from the release assets and sideload it: `arm64-v8a` is the only ABI built.
+Download the APK from the release assets for your device. GitHub releases provide `arm64-v8a` for 64-bit ARM and `armeabi-v7a` for 32-bit ARM.
 
 Release builds are signed with a personal key, so they update over each other. PiscesPlayer uses its own package name and signing key, so it cannot be installed over a PixelPlayerOSS build (upstream or F-Droid) and vice versa; moving a library between them uses the in-app backup and restore.
 
-An F-Droid listing is in progress. Once available, the F-Droid build is signed by F-Droid's own key: it cannot be installed over the GitHub release build or vice versa, and switching between the two channels also uses the in-app backup and restore. The in-app updater only tracks GitHub releases.
+PiscesPlayer releases and in-app updates are distributed through this project's GitHub Releases.
 
 ## Support
 
@@ -263,7 +287,7 @@ JAVA_HOME=/usr/lib/jvm/java-25-openjdk ./gradlew :app:testDebugUnitTest
 
 Release process: [docs/RELEASE.md](docs/RELEASE.md)
 
-F-Droid notes (historical build recipe reference; F-Droid listing in progress): [docs/FDROID.md](docs/FDROID.md)
+Historical F-Droid build notes are available in [docs/FDROID.md](docs/FDROID.md).
 
 Privacy policy: [PRIVACY.md](PRIVACY.md)
 

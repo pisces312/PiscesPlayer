@@ -173,6 +173,7 @@ private val AboutMaintainers = listOf(
 )
 
 private const val SourceRepoUrl = "https://github.com/pisces312/PiscesPlayer"
+private const val SoundToolkitUrl = "https://github.com/pisces312/sound-toolkit"
 
 private val BuildTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
 
@@ -267,6 +268,13 @@ fun AboutScreen(
             subtitle = stringResource(R.string.about_link_source_subtitle),
             iconRes = R.drawable.github,
             onClick = { openUrl(context, SourceRepoUrl) },
+        ),
+        ProjectLink(
+            id = "sound-toolkit",
+            title = stringResource(R.string.about_link_toolkit_title),
+            subtitle = stringResource(R.string.about_link_toolkit_subtitle),
+            iconRes = R.drawable.github,
+            onClick = { openUrl(context, SoundToolkitUrl) },
         ),
         ProjectLink(
             id = "license",

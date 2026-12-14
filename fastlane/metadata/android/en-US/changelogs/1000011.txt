@@ -1,0 +1,7 @@
+PiscesPlayer 1.1.0:
+
+* Transcribe lead melody, original audio, or solo piano on-device. Edit scores, audition MIDI, and export MusicXML.
+* Analyze and correct chord progressions and generate MIDI backing for a melody.
+* Use creative backups for stems, scores, rhythm charts, and karaoke drafts.
+* Download the classical MIDI collection on demand and share game results as posters.
+* Reusable Kotlin modules move to Sound Toolkit, with Apache-2.0 licensing for mixing, charts, and music export.

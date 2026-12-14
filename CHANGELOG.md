@@ -5,6 +5,38 @@ PixelPlayerOSS; versions up to and including 0.4.3 were published under the upst
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-14
+
+### Added
+
+- Song tools brings vocal separation, chord progression analysis, and sheet music to a
+  shared menu in the library and Now Playing. Chord progressions can be corrected,
+  transposed, and saved in versions.
+- Transcribe lead melodies with GAME, original audio with Basic Pitch, or solo piano
+  with Transkun V2. Edit scores, keep versions, audition MIDI, generate chord-based
+  backing for lead melodies, and export MusicXML. Solo piano includes pedal
+  events and detailed and sight-reading layouts.
+- Get an on-device score mode recommendation, see the detection time, and rerun the
+  recommendation while keeping previously saved scores.
+- Export and verify `.pxpc` creative backups for stems, scores, chords, rhythm charts,
+  karaoke drafts, and classical favorites. Restore previews and results show which
+  items matched, were already present, or need attention.
+- Share result posters from Rhythm Game and Music Quiz. Music Quiz has a dedicated share screen.
+- About links to Sound Toolkit and displays app licenses, third-party software notices,
+  and resource credits.
+
+### Changed
+
+- Download or import the classical MIDI collection on demand. It includes 1,032
+  Mutopia Project pieces with track-level credits.
+- ONNX Runtime ships inside the app. Download or import feature model weights as needed
+  for Spleeter, GAME, Basic Pitch, and Transkun.
+- ARM64 builds can store stems and karaoke drafts as compact MP3. Creative backups
+  can optionally compress saved WAV stems while keeping the originals on the device.
+- Reusable soundscape mixing, playlist prompts, rhythm charts, MIDI and MusicXML,
+  inference, noise synthesis, and Bluetooth car lyrics come from the pinned Sound Toolkit
+  source. Module licenses are listed in the README.
+
 ## [1.0.9] - 2026-12-04
 
 ### Added

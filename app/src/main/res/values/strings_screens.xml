@@ -187,7 +187,7 @@
     <string name="no_genres_available">No genres available.</string>
 
     <string name="about_app_name">PiscesPlayer</string>
-    <string name="about_tagline">Local-first music, self-hosted streaming, and Material 3 craft in one FOSS player.</string>
+    <string name="about_tagline">An open-source player with offline sheet music, karaoke, rhythm games, and self-hosted streaming.</string>
     <string name="about_version_format">Version v%1$s</string>
     <string name="about_contributions_format">%1$d contrib.</string>
     <string name="screen_about">About</string>
@@ -199,6 +199,8 @@
     <string name="about_feedback_subtitle">Report issues and read the writing guides before posting.</string>
     <string name="about_link_source_title">Source code</string>
     <string name="about_link_source_subtitle">github.com/pisces312/PiscesPlayer</string>
+    <string name="about_link_toolkit_title">Sound Toolkit</string>
+    <string name="about_link_toolkit_subtitle">Reusable Kotlin libraries · module licenses</string>
     <string name="about_link_license_title">License &amp; notices</string>
     <string name="about_link_license_subtitle">App, third-party libraries, and resource credits</string>
     <string name="about_license_section_application">App license</string>

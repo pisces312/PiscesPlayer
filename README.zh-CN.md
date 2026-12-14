@@ -32,13 +32,25 @@
 
 ## 这是什么
 
-PiscesPlayer 是一款带**内置节奏游戏**和 **AI 音乐工具**的 Android 音乐播放器，由 [@pisces312](https://github.com/pisces312) 维护，基于 [@lostf1sh](https://github.com/lostf1sh) 维护的上游开源播放器 [PixelPlayerOSS](https://github.com/PixelPlayerHQ/PixelPlayerOSS)。它专注本地播放、自建音乐库、富有表现力的 Material 3 界面、用户可控的在线查询，并能把任意歌曲变成可玩的节奏谱面。
+PiscesPlayer 是一款以本地播放为主的 Android 音乐播放器，支持**离线提取五线谱**、**卡拉 OK**、**内置节奏游戏**、自建音乐库和可选 AI 音乐工具。由 [@pisces312](https://github.com/pisces312) 维护，基于 [@lostf1sh](https://github.com/lostf1sh) 维护的开源播放器 [PixelPlayerOSS](https://github.com/PixelPlayerHQ/PixelPlayerOSS)。
 
 PiscesPlayer 使用独立包名（`com.pisces312.piscesplayer`）与独立签名，可与上游或 F-Droid 版本的 PixelPlayerOSS 共存安装——见 [Release 构建](#release-构建)。本项目作为独立项目维护，而非持续跟随上游的 fork；与上游的关系及分叉基线见 [PROVENANCE.md](PROVENANCE.md)。
 
 应用默认离线可用；可选在线服务在你于初始设置或设置中开启前保持关闭。
 
 ## 亮点功能
+
+### 五线谱与歌曲工具
+
+- 从歌曲菜单或正在播放页打开「工具」，可以分离人声与伴奏、分析和修正和弦走向，也可以将本地音频转成可编辑的五线谱。
+- **主旋律**用 Spleeter 和 GAME 提取人声旋律，可按和弦生成 MIDI 伴奏。**普通曲目原声**用 Basic Pitch 识别同时响起的音符。**钢琴独奏**用 Transkun V2 识别按键和踏板，生成钢琴双谱表，支持详细版和视奏版。
+- 应用可离线检测录音并推荐制谱模式，也可手动重新检测。支持编辑、保存多个版本、MIDI 试听和 MusicXML 导出。模型按需下载或导入，推理在设备本地完成。
+
+### 卡拉 OK、音乐练习与听歌游戏
+
+- **卡拉 OK**支持同步歌词、分别调节伴奏和原唱参考音量、升降调，以及录音草稿回听、重新混音和导出。
+- **音乐学习**提供支持手拍测速的节拍器，以及来自 Mutopia Project 的 [1,032 首古典 MIDI 乐曲](https://github.com/pisces312/sound-toolkit/releases/tag/assets-classical-v1)。可在应用内下载，也可手动导入 ZIP。
+- **猜歌闯关**用你的曲库出题，猜歌和节奏游戏成绩都可分享为海报。**入梦**可混合多种环境音，作为睡前声景。
 
 ### 🎮 节奏游戏 —— 任意歌曲，一键成谱
 
@@ -93,8 +105,19 @@ PiscesPlayer 使用独立包名（`com.pisces312.piscesplayer`）与独立签名
 | 封面 | 本地封面、专辑封面取色、可选 Deezer 艺术家图片查询 |
 | 元数据 | 按需 MusicBrainz 匹配 recording / release / artist 标识 |
 | 界面 | Jetpack Compose、Material 3、动态取色、亮 / 暗主题、Glance 小组件、动态播放器界面 |
-| 备份 | 偏好、播放列表、收藏、歌词、统计、应用状态的备份 / 恢复 |
+| 备份 | `.pxpl` 备份设置和曲库数据。`.pxpc` 备份分轨、乐谱和和弦版本、节奏谱、卡拉 OK 草稿和古典收藏。 |
 | 更新 | 应用内更新器对接本 fork 的 GitHub Release，可选每日检查 |
+
+## 通过 Sound Toolkit 复用代码
+
+PiscesPlayer 的可复用 Kotlin 代码已迁入独立的 [Sound Toolkit](https://github.com/pisces312/sound-toolkit) 仓库。其他项目可以通过 Gradle 单独使用各模块。
+
+| 许可 | 模块 |
+| --- | --- |
+| Apache-2.0 | `soundscape` PCM 混音、`serendipity`「不期而遇」歌单提示词、`rhythm` 节奏谱生成与判定、`music` MIDI / MusicXML 与手拍测速、`postcard`「远方来信」生成 |
+| GPL-3.0-or-later | `soundscape-noise`、`inference-core`、`inference-onnx`、`car-lyrics`、`car-lyrics-android` |
+
+PiscesPlayer 应用采用 GPL-3.0-or-later。Sound Toolkit 按模块授权，随包或按需下载的资源适用各自的许可。`postcard` 供 Toolkit 使用者独立集成。详见 [Toolkit 模块与构建指南](https://github.com/pisces312/sound-toolkit#modules)和 [PiscesPlayer 依赖许可](docs/DEPENDENCY_LICENSES.md)。
 
 ## 性能与优化
 
@@ -116,6 +139,7 @@ PiscesPlayer 把离线播放与网络查询分开。
 | MusicBrainz | 按需元数据匹配与标识回填 | 仅主动使用时 |
 | LRCLIB | 本地 / 内嵌歌词缺失时在线查找歌词 | 关闭 |
 | Deezer | 补全缺失的艺术家图片并本地缓存 | 关闭 |
+| 功能下载 | 可选推理模型与古典 MIDI 曲库 | 仅主动下载时 |
 
 LRCLIB 与 Deezer 可在首次启动向导中开启，或之后在 `设置 > 音乐管理 > 可选在线服务` 中开启。MusicBrainz 搜索只在你对单曲发起查询时运行。
 
@@ -137,7 +161,7 @@ cd PiscesPlayer
 ```
 
 已有检出更新后，运行 `git submodule update --init --recursive` 同步固定版本的 [Sound Toolkit](https://github.com/pisces312/sound-toolkit) 源码。
-Gradle 通过 `includeBuild` 使用 `tools/sound-toolkit` 下的源码。
+Gradle 通过 `tools/sound-toolkit` 引入 JVM 模块，并通过 `tools/sound-toolkit/android` 引入蓝牙车载歌词模块。
 
 构建 debug APK：
 
@@ -191,11 +215,11 @@ com.pisces312.piscesplayer
 
 Release 由人工从 `main` 切出，以 `X.Y.Z` 发布到 [Releases 页面](https://github.com/pisces312/PiscesPlayer/releases)。没有自动预发布流水线，因此不会发布 `vX.Y.Z-alpha.N` 构建。
 
-安装方式：从 Release 资产下载 APK 侧载；只构建 `arm64-v8a`。
+从 GitHub Release 下载与设备对应的 APK 安装。64 位 ARM 设备用 `arm64-v8a`，32 位 ARM 设备用 `armeabi-v7a`。
 
 Release 使用个人密钥签名，可相互覆盖升级。PiscesPlayer 使用独立包名与签名，无法覆盖安装 PixelPlayerOSS（上游或 F-Droid）反之亦然；两边迁移曲库使用应用内备份与恢复。
 
-F-Droid 上架进行中。上架后的 F-Droid 版由 F-Droid 官方密钥签名：与 GitHub Release 版不能互相覆盖安装，两个渠道之间切换同样用应用内备份与恢复迁移。应用内更新器只跟踪 GitHub Releases。
+PiscesPlayer 的 APK 发布和应用内更新均通过本项目的 GitHub Releases 提供。
 
 ## 支持
 
@@ -260,7 +284,7 @@ JAVA_HOME=/usr/lib/jvm/java-25-openjdk ./gradlew :app:testDebugUnitTest
 
 发版流程：[docs/RELEASE.md](docs/RELEASE.md)
 
-F-Droid 说明（历史构建配方参考；F-Droid 上架进行中）：[docs/FDROID.md](docs/FDROID.md)
+历史 F-Droid 构建说明见 [docs/FDROID.md](docs/FDROID.md)。
 
 隐私政策：[PRIVACY.md](PRIVACY.md)
 
