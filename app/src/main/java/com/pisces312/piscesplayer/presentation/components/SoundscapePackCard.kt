@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pisces312.piscesplayer.R
 import com.pisces312.piscesplayer.data.noise.SOUNDSCAPE_ZIP_URL
+import com.pisces312.piscesplayer.data.noise.SoundscapePackFailureStage
 import com.pisces312.piscesplayer.data.noise.SoundscapePackState
 import com.pisces312.piscesplayer.presentation.viewmodel.SoundscapeStateHolder
 
@@ -90,15 +91,20 @@ fun SoundscapePackCard(
                         CopyDownloadLinkButton(SOUNDSCAPE_ZIP_URL)
                     }
                 }
-                SoundscapePackState.Missing, SoundscapePackState.Failed -> {
+                SoundscapePackState.Missing, is SoundscapePackState.Failed -> {
+                    val failure = current as? SoundscapePackState.Failed
                     Text(
                         text = stringResource(R.string.soundscape_pack_title),
                         style = MaterialTheme.typography.titleSmall,
                     )
                     Text(
                         text = stringResource(
-                            if (current == SoundscapePackState.Failed) R.string.soundscape_pack_failed
-                            else R.string.soundscape_pack_description,
+                            when (failure?.stage) {
+                                null -> R.string.soundscape_pack_description
+                                SoundscapePackFailureStage.DOWNLOAD -> R.string.soundscape_pack_failed_download
+                                SoundscapePackFailureStage.IMPORT -> R.string.soundscape_pack_failed_import
+                                SoundscapePackFailureStage.INSTALL -> R.string.soundscape_pack_failed_install
+                            },
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -111,7 +117,7 @@ fun SoundscapePackCard(
                         Button(onClick = { holder.downloadSoundscapePack() }) {
                             Text(
                                 stringResource(
-                                    if (current == SoundscapePackState.Failed) R.string.stem_retry
+                                    if (failure != null) R.string.stem_retry
                                     else R.string.soundscape_pack_download,
                                 ),
                             )

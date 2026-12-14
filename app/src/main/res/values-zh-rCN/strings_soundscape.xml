@@ -60,7 +60,9 @@
     <string name="soundscape_pack_download">下载声音包</string>
     <string name="soundscape_pack_import">导入 ZIP</string>
     <string name="soundscape_pack_downloading">正在下载声音包…</string>
-    <string name="soundscape_pack_failed">声音包下载失败，请检查网络后重试</string>
+    <string name="soundscape_pack_failed_download">声音包下载失败，请检查网络后重试</string>
+    <string name="soundscape_pack_failed_import">所选 ZIP 与官方声音包校验不符，请重新下载或选择完整的 ZIP 文件</string>
+    <string name="soundscape_pack_failed_install">声音包安装失败，请重试，或在浏览器下载 ZIP 后手动导入</string>
     <string name="soundscape_pack_needs_pack">需下载声音包</string>
     <string name="soundscape_preset_delete_title">删除场景？</string>
     <string name="soundscape_preset_delete_message">删除「%1$s」？当前混音不受影响。</string>

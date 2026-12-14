@@ -88,7 +88,7 @@ class SoundscapePackInstallerTest {
         SoundscapePackInstaller.install(writeZip(*validEntries()), filesDir)
         val root = File(filesDir, SoundscapePackInstaller.EXTRACT_DIR_NAME)
 
-        for (badName in listOf("../evil.ogg", "loops/../../evil.ogg", "/abs.ogg", "loops/evil.exe", "loops\\evil.ogg")) {
+        for (badName in listOf("../evil.ogg", "loops/../../evil.ogg", "..\\evil.ogg", "/abs.ogg", "loops/evil.exe", "C:/evil.ogg")) {
             val badZip = writeZip(*validEntries(), badName to "bad")
             assertThrows(Exception::class.java) {
                 SoundscapePackInstaller.install(badZip, filesDir)
@@ -96,6 +96,23 @@ class SoundscapePackInstallerTest {
             assertEquals(2, SoundscapePackInstaller.readPack(root)!!.size)
         }
         assertTrue(!File(temp.root, "evil.ogg").exists())
+    }
+
+    @Test
+    fun normalizesWindowsBackslashSeparatorsFromDotNetAndExplorerZips() {
+        val filesDir = temp.newFolder("files")
+        val backslashEntries = arrayOf(
+            "soundscape_index.json" to indexJson,
+            "SOUNDSCAPE_LICENSES.md" to "licenses",
+            "loops\\river.ogg" to "ogg-loop",
+            "events\\birds\\01.ogg" to "ogg-1",
+            "events\\birds\\02.ogg" to "ogg-2",
+        )
+        val installed = SoundscapePackInstaller.install(writeZip(*backslashEntries), filesDir)
+        assertEquals(2, installed.size)
+        val root = File(filesDir, SoundscapePackInstaller.EXTRACT_DIR_NAME)
+        assertTrue(File(root, "events/birds/01.ogg").isFile)
+        assertEquals(installed, SoundscapePackInstaller.readPack(root))
     }
 
     @Test

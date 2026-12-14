@@ -40,14 +40,20 @@ internal const val SOUNDSCAPE_ZIP_URL =
 
 /** Pinned `soundscape-pack-v1.zip` identity published in release `assets-soundscape-v1`. */
 internal const val SOUNDSCAPE_ZIP_BYTES = 7_650_531L
-internal const val SOUNDSCAPE_ZIP_SHA256 = "76a413fa9888d1dc38c36bed1a8caf48b8ab6582c84aea3de56fe9e296d4105e"
+internal const val SOUNDSCAPE_ZIP_SHA256 = "9bd817ba50aa85b9e39681ac1488c80ef67ebbf74362a3eecb123ac6de863360"
+
+/** First v1 build whose Windows-created zip used '\' entry separators; normalized safely on install. */
+private const val LEGACY_SOUNDSCAPE_ZIP_SHA256 =
+    "76a413fa9888d1dc38c36bed1a8caf48b8ab6582c84aea3de56fe9e296d4105e"
+
+enum class SoundscapePackFailureStage { DOWNLOAD, IMPORT, INSTALL }
 
 sealed interface SoundscapePackState {
     data object Checking : SoundscapePackState
     data object Missing : SoundscapePackState
     data class Downloading(val progress: Float?) : SoundscapePackState
     data object Ready : SoundscapePackState
-    data object Failed : SoundscapePackState
+    data class Failed(val stage: SoundscapePackFailureStage) : SoundscapePackState
 }
 
 /**
@@ -87,10 +93,14 @@ internal object SoundscapePackInstaller {
                 while (true) {
                     ensureActive()
                     val entry = zip.nextEntry ?: break
-                    val name = entry.name
+                    val rawName = entry.name
                     check(++entryCount <= MAX_ENTRIES) { "Too many entries in soundscape pack" }
+                    // Windows archivers (including .NET Framework ZipFile and Explorer's
+                    // "Send to compressed folder") write '\' separators; normalize them
+                    // before applying the same zip-slip and whitelist checks.
+                    val name = rawName.replace('\\', '/')
                     check(!entry.isDirectory && isSafeEntryName(name) && names.add(name)) {
-                        "Unexpected soundscape zip entry: $name"
+                        "Unexpected soundscape zip entry: $rawName"
                     }
                     val outFile = File(staging, name)
                     check(outFile.canonicalPath.startsWith(staging.canonicalPath + File.separator)) {
@@ -197,7 +207,7 @@ class SoundscapePackManager @Inject constructor(
                     throw cancelled
                 } catch (failure: Exception) {
                     Timber.w(failure, "Could not restore the soundscape pack")
-                    mutableState.value = SoundscapePackState.Failed
+                    mutableState.value = SoundscapePackState.Failed(SoundscapePackFailureStage.INSTALL)
                 }
             }
         }
@@ -205,7 +215,7 @@ class SoundscapePackManager @Inject constructor(
 
     fun resolveFile(relativePath: String): File = File(rootDir, relativePath)
 
-    fun download() = startInstall { archive ->
+    fun download() = startInstall(SoundscapePackFailureStage.DOWNLOAD) { archive ->
         downloadScoreModelArchive(
             client, archive, SOUNDSCAPE_ZIP_URL, SOUNDSCAPE_ZIP_BYTES, SOUNDSCAPE_ZIP_SHA256,
         ) { progress ->
@@ -213,7 +223,7 @@ class SoundscapePackManager @Inject constructor(
         }
     }
 
-    fun importPack(uri: Uri) = startInstall { archive ->
+    fun importPack(uri: Uri) = startInstall(SoundscapePackFailureStage.IMPORT) { archive ->
         val job = currentCoroutineContext()
         val hash = MessageDigest.getInstance("SHA-256")
         requireNotNull(context.contentResolver.openInputStream(uri)).use { input ->
@@ -225,7 +235,8 @@ class SoundscapePackManager @Inject constructor(
             }
         }
         check(archive.length() == SOUNDSCAPE_ZIP_BYTES) { "Unexpected soundscape pack size" }
-        check(hash.digest().joinToString("") { "%02x".format(it) } == SOUNDSCAPE_ZIP_SHA256) {
+        val digest = hash.digest().joinToString("") { "%02x".format(it) }
+        check(digest == SOUNDSCAPE_ZIP_SHA256 || digest == LEGACY_SOUNDSCAPE_ZIP_SHA256) {
             "Soundscape pack checksum mismatch"
         }
     }
@@ -239,16 +250,21 @@ class SoundscapePackManager @Inject constructor(
     }
 
     @Synchronized
-    private fun startInstall(fetch: suspend (File) -> Unit) {
+    private fun startInstall(
+        initialStage: SoundscapePackFailureStage,
+        fetch: suspend (File) -> Unit,
+    ) {
         if (downloadJob?.isCompleted == false || state.value == SoundscapePackState.Ready) return
         mutableState.value = SoundscapePackState.Downloading(null)
         downloadJob = downloads.launch {
+            var stage = initialStage
             try {
                 mutex.withLock {
                     if (state.value != SoundscapePackState.Ready) {
                         val archive = File.createTempFile("soundscape-", ".zip.part", context.cacheDir)
                         try {
                             fetch(archive)
+                            stage = SoundscapePackFailureStage.INSTALL
                             mutableState.value = SoundscapePackState.Downloading(null)
                             val job = currentCoroutineContext()
                             val sounds = SoundscapePackInstaller.install(archive, context.filesDir) {
@@ -267,7 +283,7 @@ class SoundscapePackManager @Inject constructor(
                 throw cancelled
             } catch (failure: Exception) {
                 Timber.w(failure, "Soundscape pack installation failed")
-                mutableState.value = SoundscapePackState.Failed
+                mutableState.value = SoundscapePackState.Failed(stage)
             }
         }
     }

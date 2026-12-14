@@ -60,7 +60,9 @@
     <string name="soundscape_pack_download">Download pack</string>
     <string name="soundscape_pack_import">Import ZIP</string>
     <string name="soundscape_pack_downloading">Downloading soundscape pack…</string>
-    <string name="soundscape_pack_failed">Soundscape pack download failed. Check your network and retry.</string>
+    <string name="soundscape_pack_failed_download">Soundscape pack download failed. Check your network and retry.</string>
+    <string name="soundscape_pack_failed_import">That ZIP did not match the official soundscape pack checksum. Download or select the complete pack ZIP.</string>
+    <string name="soundscape_pack_failed_install">Soundscape pack installation failed. Retry, or download the ZIP in a browser and import it.</string>
     <string name="soundscape_pack_needs_pack">Needs sound pack</string>
     <string name="soundscape_preset_delete_title">Delete scene?</string>
     <string name="soundscape_preset_delete_message">Delete "%1$s"? The current mix is not affected.</string>
