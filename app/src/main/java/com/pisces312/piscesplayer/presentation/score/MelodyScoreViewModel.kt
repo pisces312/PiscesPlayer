@@ -28,8 +28,12 @@ import com.pisces312.piscesplayer.data.score.buildMelodyScore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.pisces312.inference.game.VocalNoteProfile
+import io.github.pisces312.music.score.AccompanimentPattern
 import io.github.pisces312.music.score.MelodyScore
+import io.github.pisces312.music.score.ScoreAudition
 import io.github.pisces312.music.score.writeMelodyMusicXml
+import io.github.pisces312.music.score.writeMelodyScoreMidi
+import java.io.OutputStream
 import javax.inject.Inject
 import kotlin.math.roundToLong
 import kotlinx.coroutines.CancellationException
@@ -490,20 +494,39 @@ internal class MelodyScoreViewModel @Inject constructor(
 
     fun export(uri: Uri, title: String, onResult: (Boolean) -> Unit) {
         val score = (mutableState.value as? MelodyScoreState.Ready)?.takeUnless { it.updating }?.score ?: return
+        runExport(uri, onResult) { output ->
+            output.bufferedWriter().use { writeMelodyMusicXml(title, score, it) }
+        }
+    }
+
+    fun exportMidi(
+        uri: Uri,
+        title: String,
+        includeAccompaniment: Boolean,
+        pattern: AccompanimentPattern,
+        transpose: Int,
+        onResult: (Boolean) -> Unit,
+    ) {
+        val score = (mutableState.value as? MelodyScoreState.Ready)?.takeUnless { it.updating }?.score ?: return
+        if (includeAccompaniment && ScoreAudition.ENSEMBLE !in score.auditions()) return
+        runExport(uri, onResult) { output ->
+            output.write(writeMelodyScoreMidi(title, score, includeAccompaniment, pattern, transpose))
+        }
+    }
+
+    private fun runExport(uri: Uri, onResult: (Boolean) -> Unit, write: (OutputStream) -> Unit) {
         if (mutableExporting.value) return
         mutableExporting.value = true
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).bufferedWriter().use {
-                        writeMelodyMusicXml(title, score, it)
-                    }
+                    requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).use(write)
                 }
                 onResult(true)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                Timber.w(failure, "MusicXML export failed")
+                Timber.w(failure, "Score export failed")
                 onResult(false)
             } finally {
                 mutableExporting.value = false

@@ -21,6 +21,10 @@
     <string name="melody_score_export">Export MusicXML</string>
     <string name="melody_score_exported">MusicXML saved.</string>
     <string name="melody_score_export_failed">Couldn’t save the MusicXML file. Choose a writable location and try again.</string>
+    <string name="melody_score_export_midi">Export MIDI</string>
+    <string name="melody_score_export_midi_ensemble">Export MIDI with backing</string>
+    <string name="melody_score_midi_exported">MIDI saved.</string>
+    <string name="melody_score_midi_export_failed">Couldn’t save the MIDI file. Choose a writable location and try again.</string>
     <string name="melody_score_no_notes">No lead vocal notes were detected.</string>
     <string name="melody_score_estimated_grid">Estimated meter and downbeat</string>
     <string name="melody_score_adjust_grid">Adjust beat grid</string>

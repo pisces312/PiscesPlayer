@@ -235,12 +235,23 @@ internal fun MelodyScoreScreen(
     val originalModelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (supportedSong != null && uri != null) viewModel.installModel(supportedSong, uri)
     }
+    var exportWithAccompaniment by remember(songId) { mutableStateOf(false) }
     val xmlPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/vnd.recordare.musicxml+xml"),
     ) { uri ->
         if (song != null && uri != null) {
             viewModel.export(uri, song.title) { saved ->
                 val message = if (saved) R.string.melody_score_exported else R.string.melody_score_export_failed
+                playerViewModel.sendToast(context.getString(message))
+            }
+        }
+    }
+    val midiPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("audio/midi"),
+    ) { uri ->
+        if (song != null && uri != null) {
+            viewModel.exportMidi(uri, song.title, exportWithAccompaniment, pattern, transpose) { saved ->
+                val message = if (saved) R.string.melody_score_midi_exported else R.string.melody_score_midi_export_failed
                 playerViewModel.sendToast(context.getString(message))
             }
         }
@@ -291,17 +302,34 @@ internal fun MelodyScoreScreen(
                                     text = { Text(stringResource(R.string.melody_score_export)) },
                                     onClick = {
                                         exportMenuOpen = false
-                                        val title = supportedSong.title
-                                            .replace(Regex("""[\p{Cntrl}/\\:*?"<>|]"""), "_").take(80).trim('.', ' ')
-                                        val suffix = when {
-                                            ready.result.notation.sightReading -> "-piano-sight-reading"
-                                            ready.score.piano -> "-piano"
-                                            originalAudio -> "-original"
-                                            else -> ""
-                                        }
-                                        xmlPicker.launch(title.ifBlank { exportTitle } + "$suffix.musicxml")
+                                        xmlPicker.launch(scoreExportFileName(
+                                            supportedSong.title, exportTitle, ready, originalAudio, "musicxml",
+                                        ))
                                     },
                                 )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.melody_score_export_midi)) },
+                                    onClick = {
+                                        exportMenuOpen = false
+                                        exportWithAccompaniment = false
+                                        midiPicker.launch(scoreExportFileName(
+                                            supportedSong.title, exportTitle, ready, originalAudio, "mid",
+                                        ))
+                                    },
+                                )
+                                if (ScoreAudition.ENSEMBLE in ready.score.auditions()) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.melody_score_export_midi_ensemble)) },
+                                        onClick = {
+                                            exportMenuOpen = false
+                                            exportWithAccompaniment = true
+                                            midiPicker.launch(scoreExportFileName(
+                                                supportedSong.title, exportTitle, ready, originalAudio, "mid",
+                                                withAccompaniment = true,
+                                            ))
+                                        },
+                                    )
+                                }
                                 if (ready.score.piano) {
                                     DropdownMenuItem(
                                         text = { Text(stringResource(R.string.piano_retranscribe)) },
@@ -705,3 +733,24 @@ private fun ScoreStatus(content: @Composable () -> Unit) {
 internal fun formatMelodyTime(positionMs: Long): String = String.format(
     Locale.getDefault(), "%d:%02d.%03d", positionMs / 60_000, positionMs / 1_000 % 60, positionMs % 1_000,
 )
+
+private val EXPORT_UNSAFE_CHARS = Regex("""[\p{Cntrl}/\\:*?"<>|]""")
+
+internal fun scoreExportFileName(
+    songTitle: String,
+    fallbackTitle: String,
+    ready: MelodyScoreState.Ready,
+    originalAudio: Boolean,
+    extension: String,
+    withAccompaniment: Boolean = false,
+): String {
+    val base = songTitle.replace(EXPORT_UNSAFE_CHARS, "_").take(80).trim('.', ' ').ifBlank { fallbackTitle }
+    val suffix = when {
+        ready.result.notation.sightReading -> "-piano-sight-reading"
+        ready.score.piano -> "-piano"
+        originalAudio -> "-original"
+        withAccompaniment -> "-ensemble"
+        else -> ""
+    }
+    return "$base$suffix.$extension"
+}

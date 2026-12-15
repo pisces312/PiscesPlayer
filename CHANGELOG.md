@@ -12,6 +12,9 @@ PixelPlayerOSS; versions up to and including 0.4.3 were published under the upst
   distant and close thunder, birdsong, loons, seagulls, night train and lake
   waves). Download it on the Sleep sounds screen or import a verified ZIP;
   three new built-in scenes appear once the pack is installed.
+- Export sheet music directly as Standard MIDI files (`.mid`) with tempo, key and
+  time signatures, separate staff tracks, and pedal events. Lead melodies with
+  chords can also export MIDI with the configured chord backing.
 
 ## [1.1.0] - 2026-12-14
 
