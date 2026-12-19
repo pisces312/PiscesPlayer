@@ -38,6 +38,17 @@ class GameResultShareTest {
     }
 
     @Test
+    fun `practice poster labels skipped notes separately from misses`() {
+        val poster = rhythm.copy(noteCount = 6, score = 650_000)
+            .toShareResult(null, completed = true, newRecord = false, Locale.US, isPractice = true)
+
+        assertEquals(listOf(R.string.rhythm_practice), poster.badges)
+        assertEquals(650_000, poster.score)
+        assertEquals(ShareMetric(R.string.game_share_miss, "0"), poster.details[3])
+        assertEquals(ShareMetric(R.string.game_share_skipped, "2"), poster.details[4])
+    }
+
+    @Test
     fun `miss on a completed run prevents a full combo badge`() {
         val poster = rhythm.copy(maxCombo = 3, counts = mapOf(RhythmJudgement.MISS to 1))
             .toShareResult(null, completed = true, newRecord = true, Locale.US)

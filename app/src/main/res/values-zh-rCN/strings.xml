@@ -565,6 +565,7 @@
     <string name="rhythm_result_title">结算 · %1$s</string>
     <string name="rhythm_result_summary">分数 %1$d · 准确率 %2$s%%</string>
     <string name="rhythm_result_combo">最大连击 %1$d · 音符 %2$d</string>
+    <string name="rhythm_result_practice_combo">最大连击 %1$d · 音符 %2$d · 跳过 %3$d</string>
     <string name="rhythm_result_judgements">Perfect %1$d · Great %2$d · Good %3$d · Miss %4$d</string>
     <string name="rhythm_result_timing">平均误差 %1$s ms · 偏早 %2$d · 偏晚 %3$d</string>
     <string name="rhythm_retry">再来一次</string>

@@ -822,12 +822,11 @@ private fun RhythmHud(
     onSeek: ((Double) -> Unit)?,
 ) {
     @Suppress("UNUSED_EXPRESSION") frameTick
-    val engine = session.engine
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = String.format(Locale.US, "%,d", engine.score),
+                    text = String.format(Locale.US, "%,d", session.score),
                     color = HUD_TEXT,
                     fontSize = 21.sp,
                     fontWeight = FontWeight.Bold,
@@ -846,7 +845,7 @@ private fun RhythmHud(
             Text(
                 text = stringResource(
                     R.string.rhythm_accuracy,
-                    String.format(Locale.US, "%.2f", engine.accuracy * 100),
+                    String.format(Locale.US, "%.2f", session.accuracy * 100),
                 ),
                 color = HUD_TEXT,
                 fontSize = 17.sp,
@@ -1111,7 +1110,7 @@ private fun RhythmResultOverlay(
                     fontSize = 20.sp,
                 )
                 Text(
-                    text = stringResource(R.string.rhythm_result_combo, result.maxCombo, result.noteCount),
+                    text = rhythmResultComboText(result),
                     color = HUD_SECONDARY,
                 )
                 Text(
@@ -1158,6 +1157,16 @@ private fun RhythmResultOverlay(
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun rhythmResultComboText(result: RhythmSessionResult): String {
+    val skipped = result.skippedNoteCount
+    return if (skipped > 0) {
+        stringResource(R.string.rhythm_result_practice_combo, result.maxCombo, result.noteCount, skipped)
+    } else {
+        stringResource(R.string.rhythm_result_combo, result.maxCombo, result.noteCount)
     }
 }
 

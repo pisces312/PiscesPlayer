@@ -8,10 +8,12 @@ package com.pisces312.piscesplayer.presentation.rhythm
 import com.pisces312.piscesplayer.data.rhythm.RhythmEndTiming
 import com.pisces312.piscesplayer.data.rhythm.RhythmSongClock
 import io.github.pisces312.rhythm.RhythmChart
+import io.github.pisces312.rhythm.RhythmJudgement
 import io.github.pisces312.rhythm.RhythmJudgementConfig
 import io.github.pisces312.rhythm.RhythmJudgementEngine
 import io.github.pisces312.rhythm.RhythmJudgementEvent
 import io.github.pisces312.rhythm.RhythmSessionResult
+import kotlin.math.roundToInt
 
 /**
  * One gameplay run: one chart + injected clock + judgement engine.
@@ -44,6 +46,17 @@ class RhythmPlaySession(
         private set
     var engine: RhythmJudgementEngine = buildEngine()
         private set
+
+    val score: Int
+        get() = (engine.score.toDouble() * engine.totalNotes / chart.notes.size).roundToInt()
+
+    val accuracy: Double
+        get() {
+            val skipped = chart.notes.size - engine.totalNotes
+            if (skipped == 0) return engine.accuracy
+            val judged = RhythmJudgement.SCORING.sumOf { engine.counts[it] ?: 0 }
+            return engine.accuracy * judged / (judged + skipped)
+        }
 
     fun keyDown(lane: Int, songTimeMs: Double): RhythmJudgementEvent = engine.hit(lane, songTimeMs)
 
@@ -79,9 +92,9 @@ class RhythmPlaySession(
         engine.finish()
         return RhythmSessionResult(
             difficultyName = chart.difficultyName,
-            noteCount = engine.totalNotes,
-            score = engine.score,
-            accuracy = engine.accuracy,
+            noteCount = chart.notes.size,
+            score = score,
+            accuracy = accuracy,
             maxCombo = engine.maxCombo,
             counts = engine.counts.toMap(),
             errorsMs = engine.errorsMs(),
@@ -91,3 +104,6 @@ class RhythmPlaySession(
 
     private fun buildEngine(): RhythmJudgementEngine = RhythmJudgementEngine(activeNotes, config)
 }
+
+internal val RhythmSessionResult.skippedNoteCount: Int
+    get() = noteCount - RhythmJudgement.SCORING.sumOf { counts[it] ?: 0 }

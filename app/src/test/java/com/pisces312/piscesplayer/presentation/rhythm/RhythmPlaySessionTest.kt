@@ -78,7 +78,15 @@ class RhythmPlaySessionTest {
         assertEquals(listOf(1), session.activeNotes.map { it.id })
         assertTrue(session.tick(clock.nowMs()).isEmpty())
         assertEquals(RhythmJudgement.PERFECT, session.keyDown(lane = 1, songTimeMs = 2000.0).judgement)
-        assertEquals(0, session.settle().counts[RhythmJudgement.MISS])
+        assertEquals(500_000, session.score)
+        assertEquals(0.5, session.accuracy, 1e-9)
+
+        val result = session.settle()
+        assertEquals(2, result.noteCount)
+        assertEquals(500_000, result.score)
+        assertEquals(0.5, result.accuracy, 1e-9)
+        assertEquals(1, result.skippedNoteCount)
+        assertEquals(0, result.counts[RhythmJudgement.MISS])
 
         session.seekTo(0.0)
 
@@ -91,6 +99,20 @@ class RhythmPlaySessionTest {
 
         assertFalse(session.isPractice)
         assertEquals(2, session.engine.totalNotes)
+    }
+
+    @Test
+    fun seekingPastAllNotesAwardsNoPointsEvenWithNoMisses() {
+        val session = session()
+        session.restart()
+        session.seekTo(4000.0)
+
+        val result = session.settle()
+        assertEquals(2, result.noteCount)
+        assertEquals(2, result.skippedNoteCount)
+        assertEquals(0, result.score)
+        assertEquals(0.0, result.accuracy, 1e-9)
+        assertEquals(0, result.counts[RhythmJudgement.MISS])
     }
 
     @Test
@@ -169,5 +191,11 @@ class RhythmPlaySessionTest {
         assertEquals(1, session.engine.totalNotes)
         assertFalse(session.engine.isNotePending(0))
         assertTrue(session.engine.isNotePending(1))
+        session.keyDown(lane = 1, songTimeMs = 2000.0)
+
+        val result = session.settle()
+        assertEquals(1, result.noteCount)
+        assertEquals(0, result.skippedNoteCount)
+        assertEquals(1_000_000, result.score)
     }
 }

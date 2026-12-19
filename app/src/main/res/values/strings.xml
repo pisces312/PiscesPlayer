@@ -567,6 +567,7 @@
     <string name="rhythm_result_title">Result · %1$s</string>
     <string name="rhythm_result_summary">Score %1$d · Accuracy %2$s%%</string>
     <string name="rhythm_result_combo">Max combo %1$d · Notes %2$d</string>
+    <string name="rhythm_result_practice_combo">Max combo %1$d · Notes %2$d · Skipped %3$d</string>
     <string name="rhythm_result_judgements">Perfect %1$d · Great %2$d · Good %3$d · Miss %4$d</string>
     <string name="rhythm_result_timing">Mean error %1$s ms · Early %2$d · Late %3$d</string>
     <string name="rhythm_retry">Retry</string>

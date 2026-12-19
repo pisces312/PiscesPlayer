@@ -14,6 +14,7 @@
     <string name="game_share_great">Great</string>
     <string name="game_share_good">Good</string>
     <string name="game_share_miss">Miss</string>
+    <string name="game_share_skipped">Skipped</string>
     <string name="game_share_tagline">Play a game with your music</string>
     <string name="game_share_scan_to_download">Scan to download for Android</string>
     <string name="game_share_show_qr">Show download QR code</string>
