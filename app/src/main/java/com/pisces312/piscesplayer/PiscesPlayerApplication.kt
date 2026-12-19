@@ -16,6 +16,7 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import com.pisces312.piscesplayer.data.database.DatabaseVersionGuard
 import com.pisces312.piscesplayer.data.diagnostics.AdvancedPerformanceDiagnosticsController
+import com.pisces312.piscesplayer.data.observer.MediaStoreObserver
 import com.pisces312.piscesplayer.data.preferences.UserPreferencesRepository
 import com.pisces312.piscesplayer.data.playlist.M3uSyncCoordinator
 import com.pisces312.piscesplayer.data.repository.ArtistImageRepository
@@ -70,7 +71,7 @@ class PiscesPlayerApplication : Application(), ImageLoaderFactory, Configuration
     lateinit var folderArtworkSettingsCoordinator: dagger.Lazy<FolderArtworkSettingsCoordinator>
 
     @Inject
-    lateinit var syncManager: dagger.Lazy<com.pisces312.piscesplayer.data.worker.SyncManager>
+    lateinit var mediaStoreObserver: dagger.Lazy<MediaStoreObserver>
 
     @Inject
     lateinit var classicalLibraryInitializer: dagger.Lazy<com.pisces312.piscesplayer.data.classical.ClassicalLibraryInitializer>
@@ -182,7 +183,7 @@ class PiscesPlayerApplication : Application(), ImageLoaderFactory, Configuration
 
         ProcessLifecycleOwner.get().lifecycle.addObserver(appLifecycleObserver)
 
-        syncManager.get().start()
+        mediaStoreObserver.get().start()
         playlistRestoreResolver.get().start()
 
         classicalLibraryInitializer.get().start(startupScope)

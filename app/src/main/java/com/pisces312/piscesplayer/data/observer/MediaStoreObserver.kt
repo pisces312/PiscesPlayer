@@ -37,7 +37,7 @@ class MediaStoreObserver @Inject constructor(
     @Volatile
     private var isRegistered: Boolean = false
 
-    init {
+    fun start() {
         ProcessLifecycleOwner.get().lifecycle.addObserver(this)
     }
 

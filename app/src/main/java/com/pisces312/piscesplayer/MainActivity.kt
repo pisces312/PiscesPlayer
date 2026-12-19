@@ -272,6 +272,12 @@ class MainActivity : ComponentActivity() {
         val isTemporarySession = DatabaseVersionGuard.isTemporarySession
 
         lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                syncManager.syncWhileMainActivityResumed()
+            }
+        }
+
+        lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 try {
                     combine(

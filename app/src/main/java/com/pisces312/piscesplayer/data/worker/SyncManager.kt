@@ -6,16 +6,15 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.OneTimeWorkRequest
-import androidx.lifecycle.DefaultLifecycleObserver
-import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.ProcessLifecycleOwner
 import com.pisces312.piscesplayer.data.preferences.UserPreferencesRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
@@ -25,7 +24,6 @@ import kotlinx.coroutines.launch
 import com.pisces312.piscesplayer.data.observer.MediaStoreObserver
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import timber.log.Timber
 import java.util.UUID
@@ -67,9 +65,6 @@ class SyncManager @Inject constructor(
 ) {
     private val workManager = WorkManager.getInstance(context)
     private val sharingScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private var mediaStoreAutoSyncJob: Job? = null
-    private val autoSyncLock = Any()
-    @Volatile
     private var lastForegroundSyncTime = 0L
     @Volatile
     private var currentSyncWorkId: UUID? = null
@@ -109,19 +104,29 @@ class SyncManager @Inject constructor(
                 replay = 0
             )
 
-    private val started = AtomicBoolean(false)
+    private val periodicMaintenanceScheduled = AtomicBoolean(false)
 
     /**
-     * Starts background observation (storage-change auto-sync, app-foreground catch-up)
-     * and schedules periodic maintenance. Called once from PiscesPlayerApplication.onCreate
-     * so the launch site is explicit and greppable instead of hidden in DI construction.
-     * Idempotent — extra calls are no-ops.
+     * Runs automatic local sync triggers while the main UI is in the foreground.
+     * A standalone Quick play activity can also foreground the process.
      */
-    fun start() {
-        if (!started.compareAndSet(false, true)) return
-        observeStorageChanges()
-        observeAppForeground()
-        schedulePeriodicMaintenance()
+    suspend fun syncWhileMainActivityResumed(): Unit = coroutineScope {
+        if (periodicMaintenanceScheduled.compareAndSet(false, true)) {
+            schedulePeriodicMaintenance()
+        }
+        launch { maybeRunForegroundCatchUpSync() }
+        mediaStoreObserver.externalMediaStoreChanges.collectLatest {
+            delay(MEDIASTORE_CHANGE_DEBOUNCE_MS)
+            if (!userPreferencesRepository.initialSetupDoneFlow.first()) {
+                return@collectLatest
+            }
+            Timber.tag(TAG).i("Storage change detected - scheduling local incremental sync")
+            enqueueSyncWork(
+                request = SyncWorker.incrementalSyncWork(runMaintenance = false),
+                policy = ExistingWorkPolicy.KEEP,
+                notifyObserver = false
+            )
+        }
     }
 
     /**
@@ -323,70 +328,27 @@ class SyncManager @Inject constructor(
         }
     }
 
-    private fun observeStorageChanges() {
-        sharingScope.launch {
-            mediaStoreObserver.externalMediaStoreChanges.collect {
-                scheduleLocalAutoSync()
-            }
-        }
-    }
-
-    private fun scheduleLocalAutoSync() {
-        synchronized(autoSyncLock) {
-            mediaStoreAutoSyncJob?.cancel()
-            mediaStoreAutoSyncJob = sharingScope.launch {
-                runLocalAutoSyncAfterDebounce()
-            }
-        }
-    }
-
-    private suspend fun runLocalAutoSyncAfterDebounce() {
-        delay(MEDIASTORE_CHANGE_DEBOUNCE_MS)
-        if (!userPreferencesRepository.initialSetupDoneFlow.first()) {
-            Timber.tag(TAG).d("Skipping storage-change sync: initial setup not finished")
-            return
-        }
-        Timber.tag(TAG).i("Storage change detected - scheduling local incremental sync")
-        enqueueSyncWork(
-            request = SyncWorker.incrementalSyncWork(runMaintenance = false),
-            policy = ExistingWorkPolicy.KEEP,
-            notifyObserver = false
-        )
-    }
-
-    private fun observeAppForeground() {
-        ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
-            override fun onStart(owner: LifecycleOwner) {
-                maybeRunForegroundCatchUpSync()
-            }
-        })
-    }
-
     /**
      * Fast, maintenance-free incremental sync triggered when the app returns to the
-     * foreground. Catches files MediaStore indexed while we were backgrounded (the
-     * ContentObserver is only registered in the foreground). Guarded by an in-memory
-     * cooldown so quick minimize/restore cycles don't pile up redundant work.
+     * main UI. Catches files MediaStore indexed while the main UI was inactive.
      */
-    private fun maybeRunForegroundCatchUpSync() {
+    private suspend fun maybeRunForegroundCatchUpSync() {
         val now = System.currentTimeMillis()
         if (now - lastForegroundSyncTime < FOREGROUND_SYNC_COOLDOWN_MS) {
             Timber.tag(TAG).d("Skipping foreground catch-up sync (cooldown active)")
             return
         }
-        sharingScope.launch {
-            if (!userPreferencesRepository.initialSetupDoneFlow.first()) {
-                Timber.tag(TAG).d("Skipping foreground catch-up sync: initial setup not finished")
-                return@launch
-            }
-            lastForegroundSyncTime = now
-            Timber.tag(TAG).i("Foreground catch-up - scheduling local incremental sync")
-            enqueueSyncWork(
-                request = SyncWorker.incrementalSyncWork(runMaintenance = false),
-                policy = ExistingWorkPolicy.KEEP,
-                notifyObserver = false
-            )
+        if (!userPreferencesRepository.initialSetupDoneFlow.first()) {
+            Timber.tag(TAG).d("Skipping foreground catch-up sync: initial setup not finished")
+            return
         }
+        lastForegroundSyncTime = now
+        Timber.tag(TAG).i("Foreground catch-up - scheduling local incremental sync")
+        enqueueSyncWork(
+            request = SyncWorker.incrementalSyncWork(runMaintenance = false),
+            policy = ExistingWorkPolicy.KEEP,
+            notifyObserver = false
+        )
     }
 
     private fun enqueueSyncWork(
