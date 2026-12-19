@@ -1,7 +1,7 @@
 package com.pisces312.piscesplayer.presentation.rhythm
 
+import com.pisces312.piscesplayer.data.rhythm.RhythmEndTiming
 import com.pisces312.piscesplayer.data.rhythm.RhythmManualSongClock
-import com.pisces312.piscesplayer.data.rhythm.RhythmSongClock
 import io.github.pisces312.rhythm.RhythmChart
 import io.github.pisces312.rhythm.RhythmJudgement
 import io.github.pisces312.rhythm.RhythmNote
@@ -11,29 +11,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RhythmPlaySessionTest {
-
-    /**
-     * End-of-song stand-in for RhythmAudioClock: the output has drained every frame, so
-     * nowMs is pinned at durationMs + offsetMs. The semantics that matter here are the
-     * real clock's: draining the PCM does NOT report finished while playback is still
-     * nominally running — only an explicit pause does (and then, having frozen at the
-     * final frame, finished IS true, matching `!isPlaying && frozenFrame >= frames`).
-     */
-    private class DrainedAudioClock(
-        override val durationMs: Double,
-        override var offsetMs: Double = 0.0,
-    ) : RhythmSongClock {
-        private var playing = false
-        override val isPlaying: Boolean get() = playing
-        override val finished: Boolean get() = !playing
-        override fun nowMs(): Double = durationMs + offsetMs
-        override fun start() { playing = true }
-        override fun pause() { playing = false }
-        override fun resume() { playing = true }
-        override fun restart() { playing = true }
-        override fun stop() { playing = false }
-        override fun release() { playing = false }
-    }
 
     private fun chart() = RhythmChart(
         source = RhythmChart.SOURCE_OSU,
@@ -85,64 +62,58 @@ class RhythmPlaySessionTest {
     }
 
     @Test
-    fun finishFollowsClockDuration() {
+    fun defaultWaitsForAudioOutputAndInputGraceAfterNotesEnd() {
         val clock = RhythmManualSongClock(durationMs = 5000.0)
-        val session = RhythmPlaySession(chart(), clock, leadInMs = 0.0)
-        session.clock.start()
-        assertFalse(session.isFinished(session.clock.nowMs()))
+        val session = RhythmPlaySession(chart(), clock)
+        clock.start()
+
+        clock.setTime(3000.0)
+        assertTrue(session.lastNoteFinished(clock.nowMs()))
+        assertFalse(session.isFinished(clock.nowMs()))
+        assertFalse(session.isFinished(clock.durationMs))
 
         clock.setTime(5000.0)
-
-        assertTrue(session.isFinished(session.clock.nowMs()))
+        assertFalse(session.isFinished(clock.nowMs(), allowAudioEnd = false))
+        assertTrue(session.isFinished(clock.nowMs()))
     }
 
     @Test
     fun negativeOffsetRunSettlesWhenTheAudioDrains() {
-        // The 2026-11-22 freeze, minimised: offset −74 pinned nowMs at durationMs − 74,
-        // so `songTimeMs >= durationMs` was never satisfied and a full-combo run never
-        // settled (score unrecorded, screen stuck, back button trapped). The last note
-        // sits close enough to the end that the note-based condition has not fired
-        // either, isolating the raw-time fallback.
-        val clock = DrainedAudioClock(durationMs = 5000.0, offsetMs = -100.0)
+        val clock = RhythmManualSongClock(durationMs = 5000.0, offsetMs = -100.0)
         val lateNote = RhythmChart(
             source = RhythmChart.SOURCE_OSU,
             difficultyName = "Test",
             notes = listOf(RhythmNote(0, 4800, 0)),
             durationMs = 5000,
         )
-        val session = RhythmPlaySession(lateNote, clock, leadInMs = 0.0)
+        val session = RhythmPlaySession(lateNote, clock, endTiming = RhythmEndTiming.LAST_NOTE)
         clock.start()
+        clock.setTime(5000.0)
 
-        assertTrue(session.isFinished(session.clock.nowMs()))
+        assertFalse(session.lastNoteFinished(clock.nowMs()))
+        assertTrue(session.isFinished(clock.nowMs()))
     }
 
     @Test
-    fun positiveOffsetRunStillSettlesByRawAudioTime() {
-        // Guards the fallback's direction: the offset is removed before the comparison,
-        // not added — a positive offset must not push the raw time below durationMs.
-        val clock = DrainedAudioClock(durationMs = 5000.0, offsetMs = 100.0)
-        val lateNote = RhythmChart(
-            source = RhythmChart.SOURCE_OSU,
-            difficultyName = "Test",
-            notes = listOf(RhythmNote(0, 4800, 0)),
-            durationMs = 5000,
-        )
-        val session = RhythmPlaySession(lateNote, clock, leadInMs = 0.0)
+    fun positiveOffsetDoesNotEndTheRunBeforeTheAudioDrains() {
+        val clock = RhythmManualSongClock(durationMs = 5000.0, offsetMs = 100.0)
+        val session = RhythmPlaySession(chart(), clock)
         clock.start()
+        clock.setTime(4950.0)
 
-        assertTrue(session.isFinished(session.clock.nowMs()))
+        assertFalse(session.isFinished(clock.nowMs()))
+        clock.setTime(5000.0)
+        assertTrue(session.isFinished(clock.nowMs()))
     }
 
     @Test
-    fun runSettlesOnceTheLastNoteLeavesTheWidestJudgementWindow() {
-        // Long outro (30s audio, last note at 2s): the run ends when the last note has
-        // left even the widest (140ms) window — not when the audio file fully drains.
-        val clock = DrainedAudioClock(durationMs = 30_000.0)
-        val session = RhythmPlaySession(chart(), clock, leadInMs = 0.0)
+    fun lastNoteModeSettlesAfterTheInclusiveJudgementWindow() {
+        val clock = RhythmManualSongClock(durationMs = 30_000.0)
+        val session = RhythmPlaySession(chart(), clock, endTiming = RhythmEndTiming.LAST_NOTE)
         clock.start()
 
-        assertFalse(session.isFinished(2139.9))
-        assertTrue(session.isFinished(2140.0))
+        assertFalse(session.isFinished(2140.0))
+        assertTrue(session.isFinished(2140.1))
     }
 
     @Test

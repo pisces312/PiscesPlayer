@@ -16,8 +16,10 @@ import android.content.SharedPreferences
  */
 enum class RhythmUiStyle { CLASSIC, NEON }
 
+enum class RhythmEndTiming { AUDIO_END, LAST_NOTE }
+
 /**
- * Global rhythm-game visual preferences (song-independent), persisted immediately on every write
+ * Global rhythm-game preferences (song-independent), persisted immediately on every write
  * like [RhythmLatencyStore].
  *
  * - [uiStyle]: neon (default) or classic surface.
@@ -44,9 +46,19 @@ class RhythmUiPreferences(context: Context) {
             prefs.edit().putBoolean(KEY_LOW_MOTION, value).apply()
         }
 
+    var endTiming: RhythmEndTiming
+        get() {
+            val stored = prefs.getString(KEY_END_TIMING, null)
+            return RhythmEndTiming.entries.firstOrNull { it.name == stored } ?: RhythmEndTiming.AUDIO_END
+        }
+        set(value) {
+            prefs.edit().putString(KEY_END_TIMING, value.name).apply()
+        }
+
     companion object {
         const val PREFS_NAME = "rhythm_ui"
         const val KEY_UI_STYLE = "ui_style"
         const val KEY_LOW_MOTION = "low_motion"
+        private const val KEY_END_TIMING = "end_timing"
     }
 }

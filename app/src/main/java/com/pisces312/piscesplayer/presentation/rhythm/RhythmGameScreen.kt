@@ -148,6 +148,7 @@ fun RhythmGameScreen(
     var showResultShare by remember { mutableStateOf(false) }
     var paused by remember { mutableStateOf(false) }
     var inputReady by remember { mutableStateOf(false) }
+    var outroPlaying by remember { mutableStateOf(false) }
     var countdown by remember { mutableIntStateOf(3) }
     var frameTick by remember { mutableLongStateOf(0L) }
     // Song time sampled once per frame by the loop; the playfield renders from this so notes,
@@ -164,11 +165,11 @@ fun RhythmGameScreen(
     var missEffects by remember { mutableStateOf<List<RhythmHitEffect>>(emptyList()) }
     var feedbackId by remember { mutableLongStateOf(0L) }
     var effectNowNanos by remember { mutableLongStateOf(System.nanoTime()) }
-    // Global visual style: classic (default) renders the pre-existing surface, neon opts into
-    // the glow/particle variants. Read once on entry — mid-run switching is not a use case.
+    // Global game settings are read once on entry.
     val uiPreferences = remember { RhythmUiPreferences(context.applicationContext) }
     val neonStyle = remember { uiPreferences.uiStyle == RhythmUiStyle.NEON }
     val lowMotion = remember { uiPreferences.lowMotion }
+    val endTiming = remember { uiPreferences.endTiming }
     val touchTracker = remember(session, runId) { RhythmLaneTouchTracker() }
     val inputTimeline = remember(session, runId) { RhythmInputTimeline() }
     // Per-run clock diagnostics: the loop feeds it one sample per frame, the result screen shows
@@ -268,6 +269,7 @@ fun RhythmGameScreen(
                     clock = clock,
                     approachMs = settings.approachMs.toDouble(),
                     leadInMs = settings.leadInMs.toDouble(),
+                    endTiming = endTiming,
                 )
             } catch (e: Exception) {
                 errorMessage = e.message ?: e.javaClass.simpleName
@@ -304,11 +306,16 @@ fun RhythmGameScreen(
         result = null
         paused = false
         inputReady = false
+        outroPlaying = false
         countdown = 3
         runId += 1
     }
 
     fun finishRun(currentSession: RhythmPlaySession, completed: Boolean) {
+        if (result != null) return
+        inputReady = false
+        outroPlaying = false
+        currentSession.clock.stop()
         val sessionResult = currentSession.settle()
         driftReport = driftRecorder.analyze(currentSession.chart.notes)
         completedRun = completed
@@ -347,6 +354,7 @@ fun RhythmGameScreen(
     LaunchedEffect(session, runId) {
         val currentSession = session ?: return@LaunchedEffect
         val runningAudio = audioClock ?: return@LaunchedEffect
+        val activeRunId = runId
         judgementFeedback = null
         hitEffects = emptyList()
         missEffects = emptyList()
@@ -378,6 +386,10 @@ fun RhythmGameScreen(
         var audioEndMs: Long? = null
 
         fun abortPlayback(message: Int) {
+            if (outroPlaying) {
+                finishRun(currentSession, completed = true)
+                return
+            }
             inputReady = false
             runningAudio.stop()
             playbackIssue = message
@@ -385,6 +397,7 @@ fun RhythmGameScreen(
 
         while (isActive) {
             withFrameNanos { }
+            if (result != null || runId != activeRunId) break
             val animationNow = System.nanoTime()
             effectNowNanos = animationNow
             judgementFeedback?.let {
@@ -432,47 +445,48 @@ fun RhythmGameScreen(
                 }
 
                 val now = runningAudio.nowMs()
-                if (!inputReady || now > songMs) lastProgressMs = uptimeMs
-                if (!runningAudio.finished && uptimeMs - lastProgressMs >= PLAYBACK_TIMEOUT_MS) {
+                val audioFinished = runningAudio.finished
+                if (now > songMs || (!inputReady && !outroPlaying)) lastProgressMs = uptimeMs
+                if (!audioFinished && uptimeMs - lastProgressMs >= PLAYBACK_TIMEOUT_MS) {
                     abortPlayback(R.string.rhythm_playback_interrupted)
                     break
                 }
                 songMs = now
                 inputTimeline.record(uptimeMs, now)
-                inputReady = true
+                inputReady = !outroPlaying
                 driftRecorder.recordFrame(runningAudio.diagnosticsSample(), animationNow)
                 frameTick += 1
-                if (runningAudio.finished && audioEndMs == null) audioEndMs = uptimeMs
+                if (audioFinished && audioEndMs == null) audioEndMs = uptimeMs
                 val expiryTime = inputTimeline.songTimeAt(uptimeMs - RhythmInputTimeline.INPUT_GRACE_MS)
                     ?: continue
-                currentSession.tick(expiryTime).forEach(::presentJudgement)
+                if (!outroPlaying) currentSession.tick(expiryTime).forEach(::presentJudgement)
                 val allowAudioEnd = audioEndMs?.let {
                     uptimeMs - it >= RhythmInputTimeline.INPUT_GRACE_MS
                 } ?: false
                 if (currentSession.isFinished(expiryTime, allowAudioEnd)) {
-                    inputReady = false
-                    runningAudio.stop()
                     finishRun(currentSession, completed = true)
                     break
                 }
+                if (!outroPlaying && !audioFinished && currentSession.lastNoteFinished(expiryTime)) {
+                    outroPlaying = true
+                    inputReady = false
+                    touchTracker.clear()
+                }
             } else {
                 pendingRouteSinceMs = null
+                lastProgressMs = SystemClock.uptimeMillis()
             }
         }
     }
 
     /**
-     * Exit path. Force-quitting from the pause menu still settles the run (2026-11-25): every
-     * unplayed tail note becomes a miss exactly like a natural end, so the score is the real
-     * score of what was played and the result screen pops up + records it. The result screen's
-     * own exit then leaves for real. Runs still in the countdown have no score yet and just
-     * leave.
+     * Exiting during play settles the run and counts unplayed notes as misses. Exiting during
+     * the outro settles an already completed run. The countdown and result screen exit directly.
      */
     fun exitGame() {
         val currentSession = session
         if (currentSession != null && result == null && playbackIssue == null && countdown == 0) {
-            currentSession.clock.stop()
-            finishRun(currentSession, completed = false)
+            finishRun(currentSession, completed = outroPlaying)
             return
         }
         session?.clock?.stop()
@@ -638,6 +652,28 @@ fun RhythmGameScreen(
                             nowNanos = effectNowNanos,
                             modifier = Modifier.fillMaxSize(),
                         )
+                    }
+                    if (outroPlaying && !paused) {
+                        Surface(
+                            modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            color = CARD_BACKGROUND,
+                            contentColor = HUD_TEXT,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(start = 16.dp, end = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(text = stringResource(R.string.rhythm_outro_playing))
+                                TextButton(onClick = { finishRun(currentSession, completed = true) }) {
+                                    Text(
+                                        text = stringResource(R.string.rhythm_end_now),
+                                        color = HUD_ACCENT,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

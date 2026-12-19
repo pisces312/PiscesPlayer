@@ -12,8 +12,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -32,9 +35,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.pisces312.piscesplayer.R
 import com.pisces312.piscesplayer.data.rhythm.LatencyRouteKind
+import com.pisces312.piscesplayer.data.rhythm.RhythmEndTiming
 import com.pisces312.piscesplayer.data.rhythm.RhythmLatencyStore
 import com.pisces312.piscesplayer.data.rhythm.RhythmUiPreferences
 import com.pisces312.piscesplayer.data.rhythm.RhythmUiStyle
@@ -108,11 +113,10 @@ internal fun RhythmGameSettingsSheet(
         }
     }
 
-    // Global game visuals (style + low motion). Persisted immediately on every change so the
-    // next gameplay entry renders with the choice even if the process is killed in between.
     val uiPreferences = remember { RhythmUiPreferences(context.applicationContext) }
     var uiStyle by remember { mutableStateOf(uiPreferences.uiStyle) }
     var lowMotion by remember { mutableStateOf(uiPreferences.lowMotion) }
+    var endTiming by remember { mutableStateOf(uiPreferences.endTiming) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -129,6 +133,43 @@ internal fun RhythmGameSettingsSheet(
                 text = stringResource(R.string.rhythm_settings_sheet_title),
                 style = MaterialTheme.typography.titleLarge,
             )
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.selectableGroup().padding(16.dp)) {
+                    Text(
+                        text = stringResource(R.string.rhythm_end_timing),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    RhythmEndTiming.entries.forEach { timing ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .selectable(
+                                    selected = endTiming == timing,
+                                    role = Role.RadioButton,
+                                    onClick = {
+                                        endTiming = timing
+                                        uiPreferences.endTiming = timing
+                                    },
+                                )
+                                .heightIn(min = 48.dp)
+                                .padding(vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = endTiming == timing, onClick = null)
+                            Text(
+                                text = stringResource(
+                                    when (timing) {
+                                        RhythmEndTiming.AUDIO_END -> R.string.rhythm_end_after_music
+                                        RhythmEndTiming.LAST_NOTE -> R.string.rhythm_end_after_notes
+                                    },
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    }
+                }
+            }
             LatencyCard(
                 setting = latencySetting,
                 calibratedOffsetMs = calibratedOffsetMs,

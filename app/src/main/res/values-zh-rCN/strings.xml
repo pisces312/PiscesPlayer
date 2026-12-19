@@ -518,6 +518,11 @@
     <string name="rhythm_quick_no_chart">没有可开始的谱面</string>
     <string name="rhythm_settings_cd">游戏设置</string>
     <string name="rhythm_settings_sheet_title">游戏设置</string>
+    <string name="rhythm_end_timing">结算时机</string>
+    <string name="rhythm_end_after_music">音乐播完后</string>
+    <string name="rhythm_end_after_notes">最后一个音符判定后</string>
+    <string name="rhythm_outro_playing">尾奏播放中</string>
+    <string name="rhythm_end_now">立即结算</string>
     <string name="rhythm_delete_chart_icon">删除已导入谱面</string>
     <string name="rhythm_delete_chart_title">删除谱面</string>
     <string name="rhythm_delete_chart_message">删除已导入的谱面 %1$s 及其最高分？不会影响原始 .osu 文件。</string>

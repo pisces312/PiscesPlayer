@@ -520,6 +520,11 @@
     <string name="rhythm_quick_no_chart">No chart available to play</string>
     <string name="rhythm_settings_cd">Game settings</string>
     <string name="rhythm_settings_sheet_title">Game settings</string>
+    <string name="rhythm_end_timing">When to show results</string>
+    <string name="rhythm_end_after_music">After the music ends</string>
+    <string name="rhythm_end_after_notes">After the last note is judged</string>
+    <string name="rhythm_outro_playing">Outro playing</string>
+    <string name="rhythm_end_now">Show results now</string>
     <string name="rhythm_delete_chart_icon">Delete imported chart</string>
     <string name="rhythm_delete_chart_title">Delete chart</string>
     <string name="rhythm_delete_chart_message">Delete the imported chart %1$s and its best score? The original .osu file is not affected.</string>
