@@ -24,13 +24,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -56,6 +57,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -91,6 +94,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -101,9 +105,8 @@ import timber.log.Timber
 
 /** m:ss.d at 100ms granularity, monospace-width so the HUD time does not wiggle. */
 internal fun formatHudClock(ms: Double): String {
-    val totalSec = (ms / 1000.0).coerceAtLeast(0.0)
-    val minutes = (totalSec / 60).toInt()
-    return String.format(Locale.US, "%d:%04.1f", minutes, totalSec - minutes * 60)
+    val tenths = (ms.coerceAtLeast(0.0) / 100).roundToLong()
+    return String.format(Locale.US, "%d:%02d.%d", tenths / 600, tenths / 10 % 60, tenths % 10)
 }
 
 private val GAME_BACKGROUND = Color(0xFF0D0F17)
@@ -155,6 +158,7 @@ fun RhythmGameScreen(
     // judgement and feedback all agree on a single instant instead of each re-reading the clock.
     var songMs by remember { mutableDoubleStateOf(0.0) }
     var runId by remember { mutableIntStateOf(0) }
+    var seekTargetMs by remember(session, runId) { mutableStateOf<Double?>(null) }
     var shouldResumePlayer by remember { mutableStateOf(false) }
 
     // Judgement feedback is one-shot: an event is shown, then aged out by the frame loop.
@@ -174,7 +178,7 @@ fun RhythmGameScreen(
     val inputTimeline = remember(session, runId) { RhythmInputTimeline() }
     // Per-run clock diagnostics: the loop feeds it one sample per frame, the result screen shows
     // the auto-classified drift, and both pause and result screens can export the raw trace.
-    val driftRecorder = remember(session, runId) { RhythmDriftRecorder() }
+    var driftRecorder by remember(session, runId) { mutableStateOf(RhythmDriftRecorder()) }
     var driftReport by remember { mutableStateOf<RhythmDriftReport?>(null) }
     // Non-null while the pause-screen log viewer dialog is open; holds the full diagnostics text.
     var diagnosticsLogText by remember { mutableStateOf<String?>(null) }
@@ -296,6 +300,7 @@ fun RhythmGameScreen(
         if (next) session?.pause() else if (countdown == 0) session?.resume()
         paused = next
         inputReady = false
+        seekTargetMs = null
         inputTimeline.clear()
         touchTracker.clear()
     }
@@ -317,10 +322,11 @@ fun RhythmGameScreen(
         outroPlaying = false
         currentSession.clock.stop()
         val sessionResult = currentSession.settle()
-        driftReport = driftRecorder.analyze(currentSession.chart.notes)
+        driftReport = driftRecorder.analyze(currentSession.activeNotes)
         completedRun = completed
-        personalBest = null
+        personalBest = if (currentSession.isPractice) false else null
         result = sessionResult
+        if (currentSession.isPractice) return
         scope.launch {
             val newRecord = try {
                 repository.recordScore(chartId, sessionResult.score)
@@ -416,6 +422,23 @@ fun RhythmGameScreen(
                 }
             }
             if (!paused) {
+                seekTargetMs?.let { positionMs ->
+                    seekTargetMs = null
+                    currentSession.seekTo(positionMs)
+                    inputReady = false
+                    outroPlaying = false
+                    inputTimeline.clear()
+                    touchTracker.clear()
+                    judgementFeedback = null
+                    hitEffects = emptyList()
+                    missEffects = emptyList()
+                    songMs = runningAudio.nowMs()
+                    frameTick += 1
+                    audioEndMs = null
+                    pendingRouteSinceMs = null
+                    driftRecorder = RhythmDriftRecorder().apply { start(animationNow) }
+                    driftReport = null
+                }
                 if (runningAudio.playbackFailed || pcmStream?.fill?.failure != null) {
                     abortPlayback(R.string.rhythm_playback_interrupted)
                     break
@@ -500,13 +523,14 @@ fun RhythmGameScreen(
      */
     fun buildDiagnosticsText(): String {
         val currentSession = session ?: return ""
-        val notes = currentSession.chart.notes
-        if (driftReport == null) driftReport = driftRecorder.analyze(notes)
+        val recorder = driftRecorder
+        val notes = currentSession.activeNotes
         val meta = buildString {
             appendLine("capturedAt=" + SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date()))
             appendLine("songId=$songId")
             appendLine("chartId=$chartId")
             appendLine("difficulty=${currentSession.chart.difficultyName}")
+            appendLine("practice=${currentSession.isPractice}")
             appendLine("durationMs=${currentSession.clock.durationMs}")
             appendLine("offsetMs=${currentSession.clock.offsetMs}")
             appendLine("approachMs=${currentSession.approachMs}")
@@ -515,14 +539,14 @@ fun RhythmGameScreen(
             // startup contract (see RhythmStartupTrace).
             append(audioClock?.startupTraceText().orEmpty())
         }
-        return driftRecorder.exportText(meta, notes)
+        return recorder.exportText(meta, notes)
     }
 
     /** Write this run's clock trace + classification to cache and open the share sheet. */
     fun exportDiagnostics() {
         val text = buildDiagnosticsText()
         if (text.isEmpty()) return
-        val notes = session?.chart?.notes ?: return
+        val notes = session?.activeNotes ?: return
         scope.launch {
             val file = withContext(Dispatchers.IO) {
                 runCatching {
@@ -550,9 +574,16 @@ fun RhythmGameScreen(
     }
 
     val currentSession = session
+    val canSeek = countdown == 0 && !paused && result == null &&
+        playbackIssue == null && pcmStream?.fill?.done != false
+    val onSeek: ((Double) -> Unit)? = if (canSeek) {
+        { positionMs -> seekTargetMs = positionMs }
+    } else {
+        null
+    }
     // One judgement path shared by both surfaces: style only changes how the run is drawn.
     val handleLaneDown: (Int, Long) -> Unit = tap@{ lane, eventUptimeMs ->
-        if (inputReady && !paused && result == null && currentSession != null) {
+        if (inputReady && !paused && seekTargetMs == null && result == null && currentSession != null) {
             val uptimeMs = SystemClock.uptimeMillis()
             if (eventUptimeMs < uptimeMs - RhythmInputTimeline.INPUT_GRACE_MS) return@tap
             inputTimeline.record(uptimeMs, currentSession.clock.nowMs())
@@ -598,6 +629,7 @@ fun RhythmGameScreen(
                         paused = paused,
                         frameTick = frameTick,
                         onTogglePause = { setRunPaused(!paused) },
+                        onSeek = onSeek,
                     )
                 } else {
                     RhythmHud(
@@ -607,6 +639,7 @@ fun RhythmGameScreen(
                         paused = paused,
                         frameTick = frameTick,
                         onTogglePause = { setRunPaused(!paused) },
+                        onSeek = onSeek,
                     )
                 }
                 Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
@@ -733,9 +766,11 @@ fun RhythmGameScreen(
         }
 
         result?.let { sessionResult ->
+            val isPractice = currentSession?.isPractice == true
             if (neonStyle) {
                 RhythmNeonResultOverlay(
                     result = sessionResult,
+                    isPractice = isPractice,
                     driftReport = driftReport,
                     onRetry = ::retryRun,
                     onExit = ::exitGame,
@@ -745,6 +780,7 @@ fun RhythmGameScreen(
             } else {
                 RhythmResultOverlay(
                     result = sessionResult,
+                    isPractice = isPractice,
                     driftReport = driftReport,
                     onRetry = ::retryRun,
                     onExit = ::exitGame,
@@ -759,6 +795,7 @@ fun RhythmGameScreen(
                         completed = completedRun,
                         newRecord = personalBest == true,
                         locale = LocalLocale.current.platformLocale,
+                        isPractice = isPractice,
                     ),
                     recordPending = completedRun && personalBest == null,
                     onDismiss = { showResultShare = false },
@@ -769,7 +806,7 @@ fun RhythmGameScreen(
 }
 
 /**
- * Score, difficulty, accuracy and a thin progress bar. No transport controls: pausing is it.
+ * Score, difficulty, accuracy and song position.
  * Below the score row the HUD always shows the two play-time settings that decide whether the
  * notes meet the music: the effective latency offset (chart override or route calibration,
  * live-tweakable on the pause screen) and the lead-in mask.
@@ -782,14 +819,10 @@ private fun RhythmHud(
     paused: Boolean,
     frameTick: Long,
     onTogglePause: () -> Unit,
+    onSeek: ((Double) -> Unit)?,
 ) {
     @Suppress("UNUSED_EXPRESSION") frameTick
     val engine = session.engine
-    val progress = if (session.clock.durationMs > 0.0) {
-        (songMs / session.clock.durationMs).toFloat().coerceIn(0f, 1f)
-    } else {
-        0f
-    }
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
@@ -800,7 +833,11 @@ private fun RhythmHud(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = session.chart.difficultyName.uppercase(),
+                    text = if (session.isPractice) {
+                        stringResource(R.string.rhythm_practice_difficulty, session.chart.difficultyName.uppercase())
+                    } else {
+                        session.chart.difficultyName.uppercase()
+                    },
                     color = HUD_SECONDARY,
                     fontSize = 11.sp,
                     letterSpacing = 1.2.sp,
@@ -824,40 +861,60 @@ private fun RhythmHud(
                 )
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = stringResource(
-                    R.string.rhythm_hud_status,
-                    session.clock.offsetMs.roundToInt(),
-                    leadInMs,
-                ),
-                color = HUD_SECONDARY,
-                fontSize = 11.sp,
-                modifier = Modifier.weight(1f),
-            )
-            // Current song time at 100ms granularity: pinpoints a felt latency to a spot in
-            // the exported trace without waiting for the result screen.
-            Text(
-                text = formatHudClock(songMs) + " / " + formatHudClock(session.clock.durationMs),
-                color = HUD_TEXT,
-                fontSize = 11.sp,
-                fontFamily = FontFamily.Monospace,
-            )
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(2.dp)
-                .background(Color(0xFF303748)),
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(progress)
-                    .fillMaxHeight()
-                    .background(HUD_ACCENT),
-            )
-        }
+        RhythmHudProgress(session, songMs, leadInMs, onSeek, HUD_ACCENT, HUD_TEXT, HUD_SECONDARY)
     }
+}
+
+@Composable
+internal fun RhythmHudProgress(
+    session: RhythmPlaySession,
+    songMs: Double,
+    leadInMs: Int,
+    onSeek: ((Double) -> Unit)?,
+    accent: Color,
+    textColor: Color,
+    secondary: Color,
+) {
+    val durationMs = session.clock.durationMs
+    val enabled = onSeek != null && durationMs > 0.0
+    var previewMs by remember(enabled) { mutableStateOf<Float?>(null) }
+    val positionMs = (songMs - session.clock.offsetMs).coerceIn(0.0, durationMs)
+    val displayedMs = previewMs?.toDouble() ?: positionMs
+    val seekLabel = stringResource(R.string.rhythm_seek)
+    val track = Color(0xFF303748)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = stringResource(R.string.rhythm_hud_status, session.clock.offsetMs.roundToInt(), leadInMs),
+            color = secondary,
+            fontSize = 11.sp,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = formatHudClock(displayedMs) + " / " + formatHudClock(durationMs),
+            color = textColor,
+            fontSize = 11.sp,
+            fontFamily = FontFamily.Monospace,
+        )
+    }
+    Slider(
+        value = displayedMs.toFloat(),
+        onValueChange = { previewMs = it },
+        onValueChangeFinished = {
+            previewMs?.let { onSeek?.invoke(it.toDouble()) }
+            previewMs = null
+        },
+        enabled = enabled,
+        valueRange = 0f..durationMs.toFloat().coerceAtLeast(1f),
+        colors = SliderDefaults.colors(
+            thumbColor = accent,
+            activeTrackColor = accent,
+            inactiveTrackColor = track,
+            disabledThumbColor = secondary,
+            disabledActiveTrackColor = secondary,
+            disabledInactiveTrackColor = track,
+        ),
+        modifier = Modifier.fillMaxWidth().semantics { contentDescription = seekLabel },
+    )
 }
 
 /**
@@ -1007,6 +1064,7 @@ internal fun driftSummary(report: RhythmDriftReport): String = when (report.kind
 @Composable
 private fun RhythmResultOverlay(
     result: RhythmSessionResult,
+    isPractice: Boolean,
     driftReport: RhythmDriftReport?,
     onRetry: () -> Unit,
     onExit: () -> Unit,
@@ -1030,7 +1088,10 @@ private fun RhythmResultOverlay(
                 verticalArrangement = Arrangement.spacedBy(9.dp),
             ) {
                 Text(
-                    text = stringResource(R.string.rhythm_result_title, result.difficultyName),
+                    text = stringResource(
+                        if (isPractice) R.string.rhythm_practice_difficulty else R.string.rhythm_result_title,
+                        result.difficultyName,
+                    ),
                     color = HUD_ACCENT,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,

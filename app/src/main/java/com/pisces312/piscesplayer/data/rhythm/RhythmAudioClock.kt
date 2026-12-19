@@ -15,6 +15,7 @@ import android.os.SystemClock
 import android.util.Log
 import io.github.pisces312.inference.pcm.RhythmPcmAudio
 import java.util.Locale
+import kotlin.math.roundToLong
 
 internal val RHYTHM_AUDIO_ATTRIBUTES: AudioAttributes = AudioAttributes.Builder()
     .setUsage(AudioAttributes.USAGE_GAME)
@@ -55,6 +56,8 @@ class RhythmAudioClock(
     @Volatile var playbackFailed = false
         private set
     private var started = false
+    private val bytesPerFrame = audio.channels * 2
+    private var streamStartFrame = 0L
     private var writeOffsetBytes = 0
     private var cachedRoute: AudioDeviceInfo? = null
     private val routingListener = AudioRouting.OnRoutingChangedListener {
@@ -83,7 +86,17 @@ class RhythmAudioClock(
     private val timestamp = AudioTimestamp()
     @Volatile private var lastSample = RhythmClockSample(0.0, 0.0, Double.NaN, ClockSource.WALL)
 
-    override fun start() {
+    override fun start() = resetStream(frame = 0L, play = true, padTail = false)
+
+    override fun seekTo(positionMs: Double): Double {
+        require(positionMs.isFinite())
+        val frame = (positionMs.coerceIn(0.0, durationMs) * audio.sampleRate / 1000.0)
+            .roundToLong().coerceAtMost(audio.frames)
+        resetStream(frame, play = isPlaying, padTail = true)
+        return frame * 1000.0 / audio.sampleRate
+    }
+
+    private fun resetStream(frame: Long, play: Boolean, padTail: Boolean) {
         synchronized(streamLock) {
             if (released) return
             streamPlaying = false
@@ -92,16 +105,30 @@ class RhythmAudioClock(
             track.pause()
             track.flush()
             track.stop()
-            writeOffsetBytes = 0
+            streamStartFrame = frame
+            writeOffsetBytes = (frame * bytesPerFrame).toInt()
+            val startOffsetBytes = writeOffsetBytes
             // Prime before play(): starting on an empty buffer underruns immediately, so the
             // first audible frame lands tens of ms after the clock anchor and every note jumps.
             primeBuffer()
+            if (padTail && !playbackFailed && writeOffsetBytes >= audio.renderedBytes()) {
+                // A seek near EOF may have too little PCM to meet AudioTrack's start threshold.
+                // Prime the rest with silence; the clock still ends at the last real audio frame.
+                val paddingBytes = track.bufferSizeInFrames * bytesPerFrame -
+                    (writeOffsetBytes - startOffsetBytes)
+                if (paddingBytes > 0) {
+                    val result = track.write(ByteArray(paddingBytes), 0, paddingBytes, AudioTrack.WRITE_NON_BLOCKING)
+                    if (result < 0) reportWriteFailure(result)
+                }
+            }
             val bootNs = SystemClock.elapsedRealtimeNanos()
             startupTrace.reset(bootNs)
             traceWindowStartNs = bootNs
-            estimator.start(bootNs)
-            if (!playbackFailed) playTrack()
-            startupTrace.add(SystemClock.elapsedRealtimeNanos(), "clock.start: primed ${writeOffsetBytes}B, track.play() issued")
+            if (frame == 0L) estimator.start(bootNs) else estimator.resumeFrom(frame.toDouble(), bootNs)
+            started = !play && !playbackFailed
+            if (!play) estimator.pauseAt(frame.toDouble())
+            if (play && !playbackFailed) playTrack()
+            startupTrace.add(SystemClock.elapsedRealtimeNanos(), "clock.start: frame=$frame, primed ${writeOffsetBytes - startOffsetBytes}B, playing=$streamPlaying")
             streamLock.notifyAll()
         }
     }
@@ -158,6 +185,7 @@ class RhythmAudioClock(
             track.pause()
             track.flush()
             track.stop()
+            streamStartFrame = 0L
             writeOffsetBytes = 0
             estimator.pauseAt(0.0)
             streamLock.notifyAll()
@@ -208,9 +236,10 @@ class RhythmAudioClock(
             var timestampMs = Double.NaN
             var source = ClockSource.WALL
             if (track.getTimestamp(timestamp) && timestamp.nanoTime > 0) {
-                timestampMs = timestamp.framePosition.toDouble() / audio.sampleRate * 1000.0
+                val timestampFrame = (streamStartFrame + timestamp.framePosition).toDouble()
+                timestampMs = timestampFrame / audio.sampleRate * 1000.0
                 val accepted = estimator.offerTimestamp(
-                    frame = timestamp.framePosition.toDouble(),
+                    frame = timestampFrame,
                     timestampNs = timestamp.nanoTime,
                     monoNs = System.nanoTime(),
                     bootNs = bootNs,
@@ -221,7 +250,7 @@ class RhythmAudioClock(
             // and it stops advancing on an underrun, so it is what keeps the clock locked to the
             // audio instead of drifting further behind it every second. The estimator ignores it
             // while a precise AudioTimestamp is still fresh.
-            val headFrame = (track.playbackHeadPosition.toLong() and HEAD_MASK).toDouble()
+            val headFrame = (streamStartFrame + (track.playbackHeadPosition.toLong() and HEAD_MASK)).toDouble()
             val headMoved = estimator.offerHeadPosition(headFrame, bootNs)
             if (source == ClockSource.WALL && headMoved) source = ClockSource.HEAD
             val frame = estimator.currentFrame(bootNs)

@@ -27,6 +27,7 @@ internal fun RhythmSessionResult.toShareResult(
     completed: Boolean,
     newRecord: Boolean,
     locale: Locale,
+    isPractice: Boolean = false,
 ): GameResultShare {
     val misses = counts[RhythmJudgement.MISS] ?: 0
     return GameResultShare(
@@ -44,7 +45,9 @@ internal fun RhythmSessionResult.toShareResult(
             ShareMetric(R.string.game_share_miss, String.format(locale, "%,d", misses)),
         ),
         badges = buildList {
-            if (!completed) {
+            if (isPractice) {
+                add(R.string.rhythm_practice)
+            } else if (!completed) {
                 add(R.string.game_share_unfinished)
             } else {
                 if (newRecord) add(R.string.game_share_new_record)

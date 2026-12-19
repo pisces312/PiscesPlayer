@@ -318,7 +318,7 @@ internal fun RhythmPlayfieldNeon(
             }
         }
 
-        for (note in session.chart.notes) {
+        for (note in session.activeNotes) {
             if (!session.engine.isNotePending(note.id)) continue
             val delta = (note.timeMs - now).toFloat()
             if (delta < -goodWindow || delta > session.approachMs) continue

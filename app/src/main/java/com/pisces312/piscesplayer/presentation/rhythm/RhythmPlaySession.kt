@@ -38,6 +38,10 @@ class RhythmPlaySession(
      */
     private val lastNoteEndMs: Double = this.chart.notes.maxOf { it.timeMs } + config.goodMs
 
+    var activeNotes = this.chart.notes
+        private set
+    var isPractice = false
+        private set
     var engine: RhythmJudgementEngine = buildEngine()
         private set
 
@@ -57,8 +61,17 @@ class RhythmPlaySession(
 
     fun resume() = clock.resume()
 
+    fun seekTo(positionMs: Double) {
+        val chartTimeMs = clock.seekTo(positionMs) + clock.offsetMs
+        isPractice = true
+        activeNotes = chart.notes.filter { it.timeMs >= chartTimeMs }
+        engine = buildEngine()
+    }
+
     fun restart() {
         clock.restart()
+        isPractice = false
+        activeNotes = chart.notes
         engine = buildEngine()
     }
 
@@ -76,5 +89,5 @@ class RhythmPlaySession(
         )
     }
 
-    private fun buildEngine(): RhythmJudgementEngine = RhythmJudgementEngine(chart.notes, config)
+    private fun buildEngine(): RhythmJudgementEngine = RhythmJudgementEngine(activeNotes, config)
 }

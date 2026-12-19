@@ -18,6 +18,8 @@ interface RhythmSongClock {
     fun start()
     fun pause()
     fun resume()
+    /** Move to an audio position before applying [offsetMs], and return that position. */
+    fun seekTo(positionMs: Double): Double
     fun restart()
     fun stop()
     fun release()
@@ -41,6 +43,11 @@ class RhythmManualSongClock(
     fun setTime(songTimeMs: Double) {
         require(songTimeMs.isFinite()) { "歌曲时间必须有限" }
         songMs = songTimeMs.coerceIn(0.0, durationMs)
+    }
+
+    override fun seekTo(positionMs: Double): Double {
+        setTime(positionMs)
+        return songMs
     }
 
     override fun start() {

@@ -41,7 +41,6 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,7 +58,6 @@ private val NEON_HUD_SECONDARY = Color(0xFF9DA6BA)
 private val NEON_HUD_ACCENT = Color(0xFF54E8FF)
 private val NEON_CARD_BACKGROUND = Color(0xFF121826)
 private val NEON_DANGER = Color(0xFFFF6B81)
-private val NEON_TRACK = Color(0xFF303748)
 
 /** How long the result numbers roll from zero up to their final value. */
 private const val ROLL_MS = 900.0
@@ -85,8 +83,7 @@ private fun rememberRollout(): Float {
 }
 
 /**
- * Neon HUD: the same information as [RhythmHud] (score, difficulty, accuracy, pause, offset
- * status, clock) with a glowing progress bar.
+ * Neon HUD with the same controls as [RhythmHud].
  */
 @Composable
 internal fun RhythmNeonHud(
@@ -96,14 +93,10 @@ internal fun RhythmNeonHud(
     paused: Boolean,
     frameTick: Long,
     onTogglePause: () -> Unit,
+    onSeek: ((Double) -> Unit)?,
 ) {
     @Suppress("UNUSED_EXPRESSION") frameTick
     val engine = session.engine
-    val progress = if (session.clock.durationMs > 0.0) {
-        (songMs / session.clock.durationMs).toFloat().coerceIn(0f, 1f)
-    } else {
-        0f
-    }
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
@@ -114,7 +107,11 @@ internal fun RhythmNeonHud(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = session.chart.difficultyName.uppercase(),
+                    text = if (session.isPractice) {
+                        stringResource(R.string.rhythm_practice_difficulty, session.chart.difficultyName.uppercase())
+                    } else {
+                        session.chart.difficultyName.uppercase()
+                    },
                     color = NEON_HUD_SECONDARY,
                     fontSize = 11.sp,
                     letterSpacing = 1.2.sp,
@@ -138,52 +135,7 @@ internal fun RhythmNeonHud(
                 )
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = stringResource(
-                    R.string.rhythm_hud_status,
-                    session.clock.offsetMs.roundToInt(),
-                    leadInMs,
-                ),
-                color = NEON_HUD_SECONDARY,
-                fontSize = 11.sp,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = formatHudClock(songMs) + " / " + formatHudClock(session.clock.durationMs),
-                color = NEON_HUD_TEXT,
-                fontSize = 11.sp,
-                fontFamily = FontFamily.Monospace,
-            )
-        }
-        // Glowing progress bar: soft bloom band, bright fill, hot tip.
-        Canvas(modifier = Modifier.fillMaxWidth().height(8.dp)) {
-            val centerY = size.height / 2f
-            val trackHalf = 1.5.dp.toPx()
-            drawRect(
-                color = NEON_TRACK,
-                topLeft = Offset(0f, centerY - trackHalf),
-                size = Size(size.width, trackHalf * 2f),
-            )
-            val filled = size.width * progress
-            drawRect(
-                color = NEON_HUD_ACCENT.copy(alpha = 0.16f),
-                topLeft = Offset(0f, centerY - 3.5.dp.toPx()),
-                size = Size(filled, 7.dp.toPx()),
-            )
-            drawRect(
-                color = NEON_HUD_ACCENT.copy(alpha = 0.85f),
-                topLeft = Offset(0f, centerY - trackHalf),
-                size = Size(filled, trackHalf * 2f),
-            )
-            if (progress > 0f) {
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.85f),
-                    radius = 2.dp.toPx(),
-                    center = Offset(filled, centerY),
-                )
-            }
-        }
+        RhythmHudProgress(session, songMs, leadInMs, onSeek, NEON_HUD_ACCENT, NEON_HUD_TEXT, NEON_HUD_SECONDARY)
     }
 }
 
@@ -275,6 +227,7 @@ internal fun RhythmNeonPauseOverlay(
 @Composable
 internal fun RhythmNeonResultOverlay(
     result: RhythmSessionResult,
+    isPractice: Boolean,
     driftReport: RhythmDriftReport?,
     onRetry: () -> Unit,
     onExit: () -> Unit,
@@ -303,7 +256,10 @@ internal fun RhythmNeonResultOverlay(
                 verticalArrangement = Arrangement.spacedBy(9.dp),
             ) {
                 Text(
-                    text = stringResource(R.string.rhythm_result_title, result.difficultyName),
+                    text = stringResource(
+                        if (isPractice) R.string.rhythm_practice_difficulty else R.string.rhythm_result_title,
+                        result.difficultyName,
+                    ),
                     color = NEON_HUD_ACCENT,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,

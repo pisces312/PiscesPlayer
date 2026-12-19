@@ -62,6 +62,38 @@ class RhythmPlaySessionTest {
     }
 
     @Test
+    fun seekStartsANewPracticeSegmentAtTheCalibratedPosition() {
+        val clock = RhythmManualSongClock(durationMs = 5000.0, offsetMs = 100.0)
+        val session = RhythmPlaySession(chart(), clock)
+        session.restart()
+        session.keyDown(lane = 0, songTimeMs = 1000.0)
+
+        session.seekTo(950.0)
+
+        assertEquals(1050.0, clock.nowMs(), 1e-9)
+        assertTrue(clock.isPlaying)
+        assertTrue(session.isPractice)
+        assertEquals(0, session.engine.score)
+        assertEquals(0, session.engine.combo)
+        assertEquals(listOf(1), session.activeNotes.map { it.id })
+        assertTrue(session.tick(clock.nowMs()).isEmpty())
+        assertEquals(RhythmJudgement.PERFECT, session.keyDown(lane = 1, songTimeMs = 2000.0).judgement)
+        assertEquals(0, session.settle().counts[RhythmJudgement.MISS])
+
+        session.seekTo(0.0)
+
+        assertTrue(session.isPractice)
+        assertTrue(session.engine.isNotePending(0))
+        assertTrue(session.engine.isNotePending(1))
+        assertEquals(0, session.engine.score)
+
+        session.restart()
+
+        assertFalse(session.isPractice)
+        assertEquals(2, session.engine.totalNotes)
+    }
+
+    @Test
     fun defaultWaitsForAudioOutputAndInputGraceAfterNotesEnd() {
         val clock = RhythmManualSongClock(durationMs = 5000.0)
         val session = RhythmPlaySession(chart(), clock)
