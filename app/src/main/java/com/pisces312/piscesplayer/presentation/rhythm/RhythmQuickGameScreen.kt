@@ -52,6 +52,7 @@ import androidx.navigation.NavHostController
 import com.pisces312.piscesplayer.R
 import com.pisces312.piscesplayer.data.model.Song
 import com.pisces312.piscesplayer.data.rhythm.RhythmChartMeta
+import com.pisces312.piscesplayer.data.rhythm.LatencyRouteKind
 import com.pisces312.piscesplayer.data.rhythm.RhythmLatencyStore
 import com.pisces312.piscesplayer.data.rhythm.RhythmRepository
 import com.pisces312.piscesplayer.presentation.navigation.Screen
@@ -181,7 +182,7 @@ private fun RhythmQuickGameContent(
     }
 
     fun start(chart: RhythmChartMeta) {
-        if (fromPlayer && !RhythmLatencyStore.resolve(context).hasRecord) {
+        if (fromPlayer && RhythmLatencyStore.resolve(context).shouldPromptForCalibration) {
             calibratingChartId = chart.chartId
         } else {
             onStart(chart.chartId)
@@ -250,6 +251,13 @@ private fun RhythmQuickGameContent(
                 playerViewModel = playerViewModel,
                 onApplied = { _, _, _ -> onStart(calibrationTarget) },
                 onDismiss = { calibratingChartId = null },
+                onUseDefault = {
+                    val active = RhythmLatencyStore.resolve(context)
+                    if (active.device.kind == LatencyRouteKind.BLUETOOTH && !active.hasRecord) {
+                        RhythmLatencyStore.useDefault(context, active.device)
+                    }
+                    onStart(calibrationTarget)
+                },
             )
         } else if (!(fromPlayer && preparing && phase == null)) {
             RhythmQuickGameCard(

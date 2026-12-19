@@ -184,6 +184,10 @@ internal fun RhythmGameSettingsSheet(
                     RhythmLatencyStore.setManual(context, latencySetting.device, ms)
                     refreshLatency()
                 },
+                onUseDefault = {
+                    RhythmLatencyStore.useDefault(context, latencySetting.device)
+                    refreshLatency()
+                },
                 onForget = { id ->
                     RhythmLatencyStore.forget(context, id)
                     refreshLatency()

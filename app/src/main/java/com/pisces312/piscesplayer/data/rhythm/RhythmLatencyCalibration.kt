@@ -36,6 +36,8 @@ enum class LatencyRouteKind(val wire: String) {
     OTHER("other"),
     ;
 
+    val defaultOffsetMs: Int get() = if (this == BLUETOOTH) -500 else 0
+
     @get:StringRes
     val labelRes: Int
         get() = when (this) {
@@ -75,7 +77,7 @@ data class LatencyDevice(
 )
 
 /** Where the value the game will use came from. */
-enum class LatencySource { CALIBRATED, MANUAL, INHERITED, NONE }
+enum class LatencySource { CALIBRATED, MANUAL, INHERITED, DEFAULT, NONE }
 
 /**
  * One device's setting as the UI and the game read it.
@@ -92,6 +94,8 @@ data class LatencySetting(
     val inheritedFrom: LatencyRouteKind? = null,
 ) {
     val hasRecord: Boolean get() = source != LatencySource.NONE
+    val shouldPromptForCalibration: Boolean
+        get() = device.kind != LatencyRouteKind.SPEAKER && !hasRecord
 }
 
 /**
@@ -128,6 +132,7 @@ object RhythmLatencyStore {
 
     private const val SOURCE_CALIBRATED = "calibrated"
     private const val SOURCE_MANUAL = "manual"
+    private const val SOURCE_DEFAULT = "default"
 
     /** Same clamp as a measurement: one constant for both writers. */
     const val MAX_OFFSET_MS = CalibrationStats.MAX_OFFSET_MS
@@ -153,7 +158,9 @@ object RhythmLatencyStore {
     fun resolve(context: Context, device: LatencyDevice): LatencySetting {
         record(context, device.id)?.let { return it }
         val baseline = if (device.id != device.kind.wire) record(context, device.kind.wire) else null
-        return if (baseline != null) {
+        return if (baseline?.source == LatencySource.DEFAULT) {
+            baseline.copy(device = device)
+        } else if (baseline != null) {
             baseline.copy(
                 device = device,
                 source = LatencySource.INHERITED,
@@ -161,7 +168,7 @@ object RhythmLatencyStore {
             )
         } else {
             LatencySetting(
-                offsetMs = 0,
+                offsetMs = device.kind.defaultOffsetMs,
                 sigmaMs = null,
                 updatedAtMs = 0L,
                 source = LatencySource.NONE,
@@ -191,12 +198,20 @@ object RhythmLatencyStore {
      * number says nothing about a run, while the last measurement is kept for [restoreCalibrated].
      */
     fun setManual(context: Context, device: LatencyDevice, offsetMs: Int) {
+        saveOverride(context, device, offsetMs, SOURCE_MANUAL)
+    }
+
+    fun useDefault(context: Context, device: LatencyDevice) {
+        saveOverride(context, device, device.kind.defaultOffsetMs, SOURCE_DEFAULT)
+    }
+
+    private fun saveOverride(context: Context, device: LatencyDevice, offsetMs: Int, source: String) {
         val clamped = offsetMs.coerceIn(-MAX_OFFSET_MS, MAX_OFFSET_MS)
         prefs(context).edit()
             .putInt(KEY_OFFSET_PREFIX + device.id, clamped)
             .remove(KEY_SIGMA_PREFIX + device.id)
             .putLong(KEY_UPDATED_AT_PREFIX + device.id, System.currentTimeMillis())
-            .putString(KEY_SOURCE_PREFIX + device.id, SOURCE_MANUAL)
+            .putString(KEY_SOURCE_PREFIX + device.id, source)
             .putString(KEY_LABEL_PREFIX + device.id, device.displayName)
             .putString(KEY_KIND_PREFIX + device.id, device.kind.wire)
             .apply()
@@ -346,6 +361,7 @@ object RhythmLatencyStore {
         val source = when (prefs.getString(KEY_SOURCE_PREFIX + id, null)) {
             SOURCE_CALIBRATED -> LatencySource.CALIBRATED
             SOURCE_MANUAL -> LatencySource.MANUAL
+            SOURCE_DEFAULT -> LatencySource.DEFAULT
             // Route-keyed builds wrote only the offset (+sigma): that was a measurement.
             else -> if (sigma != null) LatencySource.CALIBRATED else LatencySource.MANUAL
         }
@@ -358,7 +374,11 @@ object RhythmLatencyStore {
             identifiable = id != kind.wire,
         )
         return LatencySetting(
-            offsetMs = prefs.getInt(offsetKey, 0).coerceIn(-MAX_OFFSET_MS, MAX_OFFSET_MS),
+            offsetMs = if (source == LatencySource.DEFAULT) {
+                kind.defaultOffsetMs
+            } else {
+                prefs.getInt(offsetKey, 0).coerceIn(-MAX_OFFSET_MS, MAX_OFFSET_MS)
+            },
             sigmaMs = sigma,
             updatedAtMs = updatedAt,
             source = source,

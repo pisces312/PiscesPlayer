@@ -40,6 +40,7 @@ class RhythmLatencyStoreTest {
         displayName = "",
         identifiable = false,
     )
+    private val speaker = wired.copy(id = "speaker", kind = LatencyRouteKind.SPEAKER)
 
     @Before
     fun setUp() {
@@ -80,6 +81,38 @@ class RhythmLatencyStoreTest {
         assertEquals(0, setting.offsetMs)
         assertEquals(LatencySource.NONE, setting.source)
         assertFalse(setting.hasRecord)
+    }
+
+    @Test
+    fun `speaker skips the prompt while a new Bluetooth device can calibrate`() {
+        val speakerSetting = RhythmLatencyStore.resolve(context, speaker)
+        assertEquals(0, speakerSetting.offsetMs)
+        assertFalse(speakerSetting.shouldPromptForCalibration)
+
+        val bluetoothSetting = RhythmLatencyStore.resolve(context, btMac)
+        assertEquals(-500, bluetoothSetting.offsetMs)
+        assertTrue(bluetoothSetting.shouldPromptForCalibration)
+    }
+
+    @Test
+    fun `accepting the Bluetooth default saves a choice for just that device`() {
+        RhythmLatencyStore.useDefault(context, btMac)
+
+        val setting = RhythmLatencyStore.resolve(context, btMac)
+        assertEquals(-500, setting.offsetMs)
+        assertEquals(LatencySource.DEFAULT, setting.source)
+        assertFalse(setting.shouldPromptForCalibration)
+        assertTrue(RhythmLatencyStore.resolve(context, btName).shouldPromptForCalibration)
+    }
+
+    @Test
+    fun `choosing the default keeps the previous calibration available`() {
+        RhythmLatencyStore.saveCalibration(context, btMac, -360, 10.0)
+        RhythmLatencyStore.useDefault(context, btMac)
+        assertEquals(-500, RhythmLatencyStore.resolve(context, btMac).offsetMs)
+
+        assertTrue(RhythmLatencyStore.restoreCalibrated(context, btMac))
+        assertEquals(-360, RhythmLatencyStore.resolve(context, btMac).offsetMs)
     }
 
     @Test

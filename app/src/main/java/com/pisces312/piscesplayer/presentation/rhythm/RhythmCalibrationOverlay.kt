@@ -74,6 +74,7 @@ import com.pisces312.piscesplayer.data.rhythm.CalibrationTickSample
 import com.pisces312.piscesplayer.data.rhythm.RhythmAudioClock
 import com.pisces312.piscesplayer.data.rhythm.RhythmCalibrationTrack
 import com.pisces312.piscesplayer.data.rhythm.LatencyDevice
+import com.pisces312.piscesplayer.data.rhythm.LatencyRouteKind
 import com.pisces312.piscesplayer.data.rhythm.RhythmLatencyStore
 import com.pisces312.piscesplayer.data.rhythm.RhythmUiPreferences
 import com.pisces312.piscesplayer.data.rhythm.analyzeCalibration
@@ -127,6 +128,7 @@ internal fun RhythmCalibrationOverlay(
     playerViewModel: PlayerViewModel,
     onApplied: (appliedMs: Int, sigmaMs: Double, device: LatencyDevice) -> Unit,
     onDismiss: () -> Unit,
+    onUseDefault: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -134,11 +136,15 @@ internal fun RhythmCalibrationOverlay(
     val view = LocalView.current
     val topBarGuardPx = with(LocalDensity.current) { TOP_BAR_GUARD.toPx() }
     val anticipatedDevice = remember { RhythmLatencyStore.activeDevice(context) }
+    val useDefault = onUseDefault?.takeIf { anticipatedDevice.kind == LatencyRouteKind.BLUETOOTH }
+    val useDefaultLabel = useDefault?.let {
+        stringResource(R.string.rhythm_latency_use_default, formatOffset(anticipatedDevice.kind.defaultOffsetMs))
+    }
     var measuredDevice by remember { mutableStateOf<LatencyDevice?>(null) }
     val deviceLabel = (measuredDevice ?: anticipatedDevice).displayLabel()
     val lowMotion = remember { RhythmUiPreferences(context).lowMotion }
-    val calibratedAtMs = remember {
-        RhythmLatencyStore.resolve(context, anticipatedDevice).updatedAtMs
+    val calibratedAtMs = remember(currentSigmaMs) {
+        if (currentSigmaMs == null) 0L else RhythmLatencyStore.resolve(context, anticipatedDevice).updatedAtMs
     }
 
     // The shared player must be silent: mixing music into the ticks would corrupt the taps.
@@ -166,8 +172,6 @@ internal fun RhythmCalibrationOverlay(
     var runId by remember { mutableIntStateOf(0) }
     var previewId by remember { mutableIntStateOf(0) }
     var previewing by remember { mutableStateOf(false) }
-    var crossedTick by remember { mutableIntStateOf(-1) }
-    var measuredDone by remember { mutableIntStateOf(0) }
     var stats by remember { mutableStateOf<CalibrationStats?>(null) }
     var measurementIssue by remember { mutableStateOf<Int?>(null) }
 
@@ -176,7 +180,6 @@ internal fun RhythmCalibrationOverlay(
     val tapTimes = remember { mutableListOf<Long>() }
     val tickWalls = remember { arrayOfNulls<Long>(RhythmCalibrationTrack.TICK_COUNT) }
 
-    val pulse = remember { Animatable(1f) }
     val ripple = remember { Animatable(1f) }
 
     fun resetRun() {
@@ -185,8 +188,6 @@ internal fun RhythmCalibrationOverlay(
         clock?.stop()
         tapTimes.clear()
         tickWalls.fill(null)
-        crossedTick = -1
-        measuredDone = 0
         stats = null
         measuredDevice = null
         measurementIssue = null
@@ -251,8 +252,7 @@ internal fun RhythmCalibrationOverlay(
         val running = clock ?: return@LaunchedEffect
         tapTimes.clear()
         tickWalls.fill(null)
-        crossedTick = -1
-        measuredDone = 0
+        var crossedTick = -1
         stats = null
         measuredDevice = null
         measurementIssue = null
@@ -303,22 +303,11 @@ internal fun RhythmCalibrationOverlay(
                 }
                 if (latest != crossedTick) {
                     crossedTick = latest
-                    if (latest >= 0 &&
-                        latest < RhythmCalibrationTrack.LEAD_IN_TICKS &&
-                        !lowMotion
-                    ) {
-                        scope.launch {
-                            pulse.snapTo(0f)
-                            pulse.animateTo(1f, tween(durationMillis = 240))
-                        }
-                    }
                     // Switch to the measured section one beat EARLY: a player tapping "with" the
                     // beat is often slightly ahead of it, and a tap that lands before the first
                     // measured tick would otherwise be dropped. The pad is up a beat before the
                     // first counted tick, so nothing that counts is ever discarded.
                     if (latest >= RhythmCalibrationTrack.LEAD_IN_TICKS - 1) {
-                        measuredDone = (latest - RhythmCalibrationTrack.LEAD_IN_TICKS + 1)
-                            .coerceIn(0, RhythmCalibrationTrack.MEASURED_TICKS)
                         phase = Phase.MEASURE
                     }
                 }
@@ -404,16 +393,9 @@ internal fun RhythmCalibrationOverlay(
                             calibratedAtMs = calibratedAtMs,
                         )
 
-                        Phase.LEAD_IN -> LeadInContent(
-                            beat = (crossedTick + 1)
-                                .coerceIn(1, RhythmCalibrationTrack.LEAD_IN_TICKS),
-                            pulse = if (lowMotion) 1f else pulse.value,
-                        )
+                        Phase.LEAD_IN -> LeadInContent()
 
-                        Phase.MEASURE -> MeasureContent(
-                            done = measuredDone,
-                            ripple = if (lowMotion) 1f else ripple.value,
-                        )
+                        Phase.MEASURE -> MeasureContent(ripple = if (lowMotion) 1f else ripple.value)
 
                         Phase.RESULT -> ResultContent(stats = stats, issue = measurementIssue)
 
@@ -451,17 +433,15 @@ internal fun RhythmCalibrationOverlay(
                                 fontSize = 15.sp,
                             )
                         }
+                        if (useDefault != null && useDefaultLabel != null) {
+                            TextButton(onClick = useDefault, enabled = !previewing) {
+                                Text(text = useDefaultLabel, color = CAL_ACCENT, fontSize = 15.sp)
+                            }
+                        }
                     }
 
                     Phase.LEAD_IN, Phase.MEASURE -> FooterHint(
-                        text = if (phase == Phase.LEAD_IN) {
-                            stringResource(R.string.rhythm_latency_anytime_back)
-                        } else {
-                            stringResource(
-                                R.string.rhythm_latency_measure_footer,
-                                RhythmCalibrationTrack.MEASURED_TICKS,
-                            )
-                        },
+                        text = stringResource(R.string.rhythm_latency_anytime_back),
                     )
 
                     Phase.RESULT -> {
@@ -529,8 +509,8 @@ internal fun RhythmCalibrationOverlay(
                         // The AudioTrack could not even be created; reopening the overlay builds
                         // a fresh one, so there is nothing to retry inside this instance.
                         PrimaryButton(
-                            text = stringResource(R.string.rhythm_latency_cancel),
-                            onClick = onDismiss,
+                            text = useDefaultLabel ?: stringResource(R.string.rhythm_latency_cancel),
+                            onClick = useDefault ?: onDismiss,
                         )
                     }
                 }
@@ -610,28 +590,19 @@ private fun ReadyContent(
             fontSize = 13.sp,
         )
         Spacer(Modifier.height(6.dp))
-        if (neverCalibrated) {
+        Row(verticalAlignment = Alignment.Bottom) {
             Text(
-                text = stringResource(R.string.rhythm_latency_uncalibrated),
-                color = CAL_ACCENT,
-                fontSize = 34.sp,
+                text = formatOffset(offsetMs),
+                color = CAL_TEXT,
+                fontSize = 44.sp,
                 fontWeight = FontWeight.Medium,
             )
-        } else {
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    text = formatOffset(offsetMs),
-                    color = CAL_TEXT,
-                    fontSize = 44.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-                Text(
-                    text = "ms",
-                    color = CAL_MUTED,
-                    fontSize = 18.sp,
-                    modifier = Modifier.padding(start = 6.dp, bottom = 8.dp),
-                )
-            }
+            Text(
+                text = "ms",
+                color = CAL_MUTED,
+                fontSize = 18.sp,
+                modifier = Modifier.padding(start = 6.dp, bottom = 8.dp),
+            )
         }
         Spacer(Modifier.height(6.dp))
         Text(text = meta, color = CAL_MUTED, fontSize = 13.sp)
@@ -648,7 +619,7 @@ private fun ReadyContent(
 }
 
 @Composable
-private fun LeadInContent(beat: Int, pulse: Float) {
+private fun LeadInContent() {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         StepDots(active = 1)
         Box(modifier = Modifier.size(220.dp), contentAlignment = Alignment.Center) {
@@ -664,28 +635,16 @@ private fun LeadInContent(beat: Int, pulse: Float) {
                     radius = radius - 24.dp.toPx(),
                     style = Stroke(1.dp.toPx()),
                 )
-                if (pulse < 1f) {
-                    drawCircle(
-                        color = CAL_ACCENT.copy(alpha = 0.30f * (1f - pulse)),
-                        radius = radius * (0.86f + 0.22f * pulse),
-                        style = Stroke(1.5.dp.toPx()),
-                    )
-                }
             }
             Text(
-                text = beat.toString(),
+                text = stringResource(R.string.rhythm_latency_listen_hint),
                 color = CAL_ACCENT,
-                fontSize = 88.sp,
+                fontSize = 17.sp,
+                textAlign = TextAlign.Center,
                 fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(horizontal = 24.dp),
             )
         }
-        Spacer(Modifier.height(18.dp))
-        Text(
-            text = stringResource(R.string.rhythm_latency_listen_hint),
-            color = CAL_TEXT,
-            fontSize = 17.sp,
-            textAlign = TextAlign.Center,
-        )
         Spacer(Modifier.height(8.dp))
         Text(
             text = stringResource(R.string.rhythm_latency_listen_micro),
@@ -696,24 +655,9 @@ private fun LeadInContent(beat: Int, pulse: Float) {
 }
 
 @Composable
-private fun MeasureContent(done: Int, ripple: Float) {
+private fun MeasureContent(ripple: Float) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         StepDots(active = 2)
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.padding(bottom = 26.dp),
-        ) {
-            repeat(RhythmCalibrationTrack.MEASURED_TICKS) { index ->
-                Box(
-                    modifier = Modifier
-                        .size(9.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (index < done) CAL_ACCENT else CAL_TEXT.copy(alpha = 0.18f),
-                        ),
-                )
-            }
-        }
         Box(modifier = Modifier.size(240.dp), contentAlignment = Alignment.Center) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val radius = size.minDimension / 2

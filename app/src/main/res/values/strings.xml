@@ -557,7 +557,7 @@
     <string name="rhythm_practice_difficulty">Practice · %1$s</string>
     <string name="rhythm_card_play_settings">Delay %1$d ms · Skip %2$d ms · Fall %3$d ms</string>
     <string name="rhythm_bt_warning_title">Bluetooth audio route</string>
-    <string name="rhythm_bt_warning_body">Bluetooth links add a large, route-dependent output latency that notes can only meet through calibration, and the first note is the most sensitive. For the best timing use the built-in speaker or a wired headset.</string>
+    <string name="rhythm_bt_warning_body">Rhythm games use the default Bluetooth offset until you set a device offset. You can calibrate or adjust it in Game settings.</string>
     <string name="rhythm_bt_warning_dismiss">Dismiss</string>
     <string name="rhythm_bt_warning_calibrate">Calibrate</string>
     <string name="rhythm_restart">Restart</string>
@@ -744,6 +744,8 @@
     <string name="rhythm_latency_calibrated_at">Last calibration %1$s ms</string>
     <string name="rhythm_latency_source_calibrated">Calibrated</string>
     <string name="rhythm_latency_source_manual">Manual</string>
+    <string name="rhythm_latency_source_default">Default</string>
+    <string name="rhythm_latency_use_default">Use default (%1$s ms)</string>
     <string name="rhythm_latency_source_inherited">Inherited from %1$s</string>
     <string name="rhythm_latency_manual_title">Manual offset</string>
     <string name="rhythm_latency_manual_unit">ms</string>
@@ -786,11 +788,10 @@
     <string name="rhythm_latency_sigma">±%1$d ms</string>
     <string name="rhythm_latency_measured_today">measured today</string>
     <string name="rhythm_latency_measured_days">measured %1$d days ago</string>
-    <string name="rhythm_latency_ready_hint">Tap along with the beat — don\'t wait to hear it.</string>
+    <string name="rhythm_latency_ready_hint">Listen for the rhythm, then tap in time with the sounds.</string>
     <string name="rhythm_latency_start">Start</string>
     <string name="rhythm_latency_preview">Preview 2 ticks</string>
     <string name="rhythm_latency_anytime_back">You can go back at any time</string>
-    <string name="rhythm_latency_measure_footer">The run ends when all %1$d dots are filled</string>
     <string name="rhythm_latency_listen_hint">Listen to 4 ticks first</string>
     <string name="rhythm_latency_listen_micro">Taps here are ignored</string>
     <string name="rhythm_latency_tap_pad">Tap with the beat</string>
@@ -813,7 +814,7 @@
     <string name="rhythm_settings_lead_in_value">%1$d ms</string>
     <string name="rhythm_settings_lead_in_hint">Hides notes charted in the first moments of the song (default 0 ms, steps of 500 ms). Displayed counts and scoring use only the notes that remain; the chart itself keeps every note.</string>
     <string name="rhythm_settings_delay_override">Latency offset (chart override)</string>
-    <string name="rhythm_settings_delay_override_hint">Leave unset to follow the calibrated route value shown above; the first tap seeds from it so a chart can be nudged relative to its route.</string>
+    <string name="rhythm_settings_delay_override_hint">Leave unset to follow the output device’s offset. The first adjustment starts from that value.</string>
     <string name="rhythm_settings_delay_follow">Following route · %1$s %2$d ms</string>
     <string name="rhythm_settings_delay_follow_reset">Follow route</string>
     <string name="rhythm_settings_approach">Note fall time</string>

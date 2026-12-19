@@ -108,6 +108,7 @@ internal fun LatencyCard(
     onCalibrate: () -> Unit,
     onRestore: () -> Unit,
     onApply: (Int) -> Unit,
+    onUseDefault: () -> Unit,
     onForget: (String) -> Unit,
     onRequestNearby: () -> Unit,
 ) {
@@ -132,7 +133,9 @@ internal fun LatencyCard(
     val jittery = (jitter ?: 0.0) > LATENCY_JITTER_WARN_MS
     val sourceLabel = sourceLabel(setting)
     val sigmaLabel = jitter?.let { stringResource(R.string.rhythm_latency_sigma, it.roundToInt()) }
-    val stampLabel = setting.updatedAtMs.takeIf { it != 0L }?.let { updatedAgoLabel(setting) }
+    val stampLabel = setting.updatedAtMs
+        .takeIf { it != 0L && setting.source != LatencySource.DEFAULT }
+        ?.let { updatedAgoLabel(setting) }
     val meta = listOfNotNull(
         device.displayLabel(),
         sourceLabel,
@@ -195,7 +198,7 @@ internal fun LatencyCard(
 
             CalibrationSection(
                 calibratedOffsetMs = calibratedOffsetMs,
-                manualInEffect = setting.source == LatencySource.MANUAL,
+                canRestore = setting.source == LatencySource.MANUAL || setting.source == LatencySource.DEFAULT,
                 onCalibrate = onCalibrate,
                 onRestore = onRestore,
             )
@@ -246,6 +249,14 @@ internal fun LatencyCard(
                 modifier = Modifier.padding(top = 8.dp),
             )
 
+            if (device.kind == LatencyRouteKind.BLUETOOTH &&
+                setting.hasRecord && setting.source != LatencySource.DEFAULT
+            ) {
+                TextButton(onClick = onUseDefault) {
+                    Text(stringResource(R.string.rhythm_latency_use_default, formatOffset(device.kind.defaultOffsetMs)))
+                }
+            }
+
             if (saved.isNotEmpty()) {
                 SectionDivider()
                 SavedDevicesSection(active = setting, saved = saved, onForget = onForget)
@@ -275,7 +286,7 @@ private fun SectionDivider() {
 @Composable
 private fun CalibrationSection(
     calibratedOffsetMs: Int?,
-    manualInEffect: Boolean,
+    canRestore: Boolean,
     onCalibrate: () -> Unit,
     onRestore: () -> Unit,
 ) {
@@ -331,7 +342,7 @@ private fun CalibrationSection(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    if (manualInEffect && calibratedOffsetMs != null) {
+    if (canRestore && calibratedOffsetMs != null) {
         TextButton(
             onClick = onRestore,
             modifier = Modifier.padding(top = 2.dp),
@@ -440,7 +451,7 @@ private fun sourceLabel(setting: LatencySetting): String = when (setting.source)
         R.string.rhythm_latency_source_inherited,
         stringResource(setting.inheritedFrom?.labelRes ?: setting.device.kind.labelRes),
     )
-    LatencySource.NONE -> stringResource(R.string.rhythm_latency_uncalibrated)
+    LatencySource.DEFAULT, LatencySource.NONE -> stringResource(R.string.rhythm_latency_source_default)
 }
 
 /**
