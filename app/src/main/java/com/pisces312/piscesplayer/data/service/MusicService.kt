@@ -1582,6 +1582,7 @@ class MusicService : MediaSessionService() {
                 durationMs = metadata.extras
                     ?.getLong(MediaItemBuilder.EXTERNAL_EXTRA_DURATION)
                     ?.takeIf { it > 0L },
+                quickPlay = metadata.extras?.getBoolean(MediaItemBuilder.EXTRA_QUICK_PLAY) == true,
             )
         }
         return snapshotItems
@@ -1695,6 +1696,9 @@ class MusicService : MediaSessionService() {
                 snapshotItem.mediaId.startsWith("external:")
             )
             putString(MediaItemBuilder.EXTERNAL_EXTRA_CONTENT_URI, snapshotItem.uri)
+            if (snapshotItem.quickPlay) {
+                putBoolean(MediaItemBuilder.EXTRA_QUICK_PLAY, true)
+            }
             snapshotItem.albumTitle?.takeIf { it.isNotBlank() }?.let {
                 putString(MediaItemBuilder.EXTERNAL_EXTRA_ALBUM, it)
             }
