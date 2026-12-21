@@ -39,4 +39,24 @@
     <string name="chord_analysis_regenerate">重新分析</string>
     <string name="chord_analysis_empty">可在「和弦设置」中分析这首歌。</string>
     <string name="chord_version_summary">%1$s · %2$s</string>
+    <string name="chord_match_find">找同和弦歌曲</string>
+    <string name="chord_match_pick_start">点选起始和弦，将选中连续四个和弦。</string>
+    <string name="chord_match_invalid_start">请选择能连续取到四个明确和弦的位置。</string>
+    <string name="chord_match_searching">正在查找已分析的歌曲…</string>
+    <string name="chord_match_search_failed">查找曲库失败。</string>
+    <string name="chord_match_coverage">已分析 %1$d 首 · 待分析 %2$d 首</string>
+    <string name="chord_match_empty">已分析的歌曲里没有找到这段和弦进行。</string>
+    <string name="chord_match_selected">已选 %1$d / %2$d 首</string>
+    <string name="chord_match_include">将《%1$s》加入歌单</string>
+    <string name="chord_match_preview">试听《%1$s》的命中片段</string>
+    <string name="chord_match_stop_preview">停止试听《%1$s》</string>
+    <string name="chord_match_preview_failed">无法播放这个片段。</string>
+    <string name="chord_match_save_playlist">保存歌单</string>
+    <string name="chord_match_playlist_suggestion">同和弦 · %1$s</string>
+    <string name="chord_match_save_failed">保存歌单失败，请重试。</string>
+    <string name="chord_match_analyze_playlist">补分析本地歌单</string>
+    <string name="chord_match_no_playlists">可在「和弦走向」里逐首分析，也可以先创建一个本地歌单，再一起分析。</string>
+    <string name="chord_match_playlists_failed">读取本地歌单失败。</string>
+    <string name="chord_match_analysis_progress">正在检查歌单歌曲 · %1$d/%2$d</string>
+    <string name="chord_match_analysis_failed">歌单中有 %1$d 首未能分析。</string>
 </resources>

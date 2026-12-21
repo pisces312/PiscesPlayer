@@ -333,7 +333,7 @@ class PlayerViewModel @Inject constructor(
     internal fun setChordTimelineMounted(mounted: Boolean) =
         playbackStateHolder.setChordTimelineMounted(mounted)
 
-    internal fun pauseForScoreMidiPreview() {
+    internal fun pauseForForegroundAudioTool() {
         transitionSchedulerJob?.cancel()
         dualPlayerEngine.pauseForForegroundAudioTool()
     }

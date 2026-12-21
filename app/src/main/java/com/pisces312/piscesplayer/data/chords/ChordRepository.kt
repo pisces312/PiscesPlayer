@@ -37,19 +37,34 @@ internal class ChordRepository @Inject constructor(
     private val separation: StemSeparation,
 ) {
     private val legacy = ChordStore(File(context.noBackupFilesDir, "chord-progressions"))
-    private val store = AnalysisVersionStore(File(context.noBackupFilesDir, "chord-versions"),
+    private val versionDirectory = File(context.noBackupFilesDir, "chord-versions")
+    private val store = AnalysisVersionStore(versionDirectory,
         ChordVersionData::encode, ChordVersionData::decode)
     private val operation = Mutex()
 
     internal suspend fun <T> withCreativeRestore(block: () -> T): T = operation.withLock { block() }
     private val sampleBudget = minOf(6_000_000L, Runtime.getRuntime().maxMemory() / (10 * Float.SIZE_BYTES))
 
-    suspend fun load(song: Song): SongChords = withContext(Dispatchers.IO) {
+    fun supports(song: Song): Boolean = separation.supports(song)
+
+    suspend fun loadSavedTimeline(song: Song): ChordTimeline? = withContext(Dispatchers.IO) {
+        val fileName = chordSourceFileName(song.contentUriString)
+        if (!File(versionDirectory, fileName).isFile && !legacy.contains(fileName)) return@withContext null
+        operation.withLock {
+            val source = source(song)
+            val versions = store.load(fileName, source.stamp())
+            if (versions != null) versions.active?.result?.timeline else legacy.load(source)
+        }
+    }
+
+    suspend fun load(song: Song, analyzeEmpty: Boolean = false): SongChords = withContext(Dispatchers.IO) {
         operation.withLock {
             val source = source(song)
             val saved = loadVersions(source)
-            val versions = saved ?: AnalysisVersions<ChordVersionData>().add(analyze(song, source, ChordAnalysisSettings()))
-                .also { store.save(source.fileName, source.stamp(), it) }
+            val versions = if (saved == null || (analyzeEmpty && saved.active == null)) {
+                AnalysisVersions<ChordVersionData>().add(analyze(song, source, ChordAnalysisSettings()))
+                    .also { store.save(source.fileName, source.stamp(), it) }
+            } else saved
             SongChords(source, versions)
         }
     }

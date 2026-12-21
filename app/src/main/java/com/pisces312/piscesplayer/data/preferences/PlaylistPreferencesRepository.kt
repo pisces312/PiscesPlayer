@@ -95,8 +95,7 @@ class PlaylistPreferencesRepository @Inject constructor(
             aiOriginalSongIds = aiOriginalSongIds,
             aiThinking = aiThinking,
         )
-        localPlaylistDao.upsertPlaylist(newPlaylist.toEntity())
-        localPlaylistDao.replacePlaylistSongs(newPlaylist.id, newPlaylist.songIds)
+        localPlaylistDao.upsertPlaylistWithSongs(newPlaylist.toEntity(), newPlaylist.songIds)
         return newPlaylist
     }
 

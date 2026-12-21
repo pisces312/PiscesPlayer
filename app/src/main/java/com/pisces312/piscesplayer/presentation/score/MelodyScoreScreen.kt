@@ -144,7 +144,7 @@ internal fun MelodyScoreScreen(
         ScoreMidiPlayer(
             context,
             midiScope,
-            pauseOriginal = playerViewModel::pauseForScoreMidiPreview,
+            pauseOriginal = playerViewModel::pauseForForegroundAudioTool,
             onError = { playerViewModel.sendToast(midiError) },
         )
     }

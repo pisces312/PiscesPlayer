@@ -66,7 +66,9 @@ import com.pisces312.piscesplayer.R
 import com.pisces312.piscesplayer.data.chords.ChordAnalysisSettings
 import com.pisces312.piscesplayer.data.chords.ChordAnalysisSource
 import com.pisces312.piscesplayer.data.chords.ChordChangeRate
+import com.pisces312.piscesplayer.data.chords.ChordClip
 import com.pisces312.piscesplayer.data.chords.ChordTimeline
+import com.pisces312.piscesplayer.data.chords.chordClipStartingAt
 import com.pisces312.piscesplayer.presentation.components.AnalysisVersionNameDialog
 import com.pisces312.piscesplayer.presentation.components.AnalysisVersionsDialog
 import com.pisces312.piscesplayer.presentation.components.displayName
@@ -92,6 +94,7 @@ internal fun ChordProgressionScreen(
     LaunchedEffect(current) { if (current != null) openingSong = current }
     LaunchedEffect(songId) { playerViewModel.restoreChordOriginal(songId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val search by viewModel.search.collectAsStateWithLifecycle()
     val trackPlayhead = current != null && state is ChordProgressionState.Ready
     LifecycleStartEffect(trackPlayhead) {
         if (trackPlayhead) playerViewModel.setChordTimelineMounted(true)
@@ -217,6 +220,7 @@ internal fun ChordProgressionScreen(
                                 saveFailed = result.saveFailed,
                                 onJump = { playerViewModel.jumpToChord(songId, it) },
                                 onCorrect = viewModel::correct,
+                                onFindMatches = viewModel::findMatches,
                             )
                         }
                         if (settingsOpen) ChordAnalysisDialog(
@@ -249,6 +253,22 @@ internal fun ChordProgressionScreen(
                 }
             }
         }
+    }
+
+    search?.let { result ->
+        val savedMessage = stringResource(R.string.toast_playlist_created)
+        LaunchedEffect(result.saved) {
+            if (result.saved) {
+                viewModel.closeMatches()
+                playerViewModel.sendToast(savedMessage)
+            }
+        }
+        ChordMatchSheet(
+            state = result,
+            transpose = transpose,
+            viewModel = viewModel,
+            pauseOriginal = playerViewModel::pauseForForegroundAudioTool,
+        )
     }
 }
 
@@ -326,6 +346,7 @@ internal fun ChordProgressionContent(
     saveFailed: Boolean,
     onJump: (Long) -> Unit,
     onCorrect: (Int, Long, ChordSymbol) -> Unit,
+    onFindMatches: ((ChordClip) -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val list = rememberLazyListState()
@@ -334,13 +355,18 @@ internal fun ChordProgressionContent(
         derivedStateOf { if (playingSong) timeline.indexAt(currentPosition()) else -1 }
     }
     var editingIndex by rememberSaveable(timeline) { mutableIntStateOf(-1) }
+    var selecting by rememberSaveable(timeline) { mutableStateOf(false) }
+    var startRow by rememberSaveable(timeline) { mutableIntStateOf(-1) }
+    val selection = remember(timeline, startRow) {
+        if (startRow >= 0) timeline.chordClipStartingAt(startRow) else null
+    }
     val uniqueChords = remember(timeline.segments, transpose) {
         timeline.segments.map { it.symbol }.filter { it != ChordSymbol.NoChord }.distinct()
             .joinToString("   ") { it.transposed(transpose).displayName }
     }
 
-    LaunchedEffect(active) {
-        if (active < 0 || list.isScrollInProgress) return@LaunchedEffect
+    LaunchedEffect(active, selecting) {
+        if (selecting || active < 0 || list.isScrollInProgress) return@LaunchedEffect
         val visible = list.layoutInfo.visibleItemsInfo
         if (visible.none { it.index == active }) list.scrollToItem(active)
     }
@@ -407,10 +433,35 @@ internal fun ChordProgressionContent(
                 color = if (saveFailed) colors.error else colors.onSurfaceVariant,
             )
         }
+        if (onFindMatches != null) {
+            if (selecting) {
+                Text(
+                    text = selection?.symbols?.joinToString(" → ") { it.transposed(transpose).displayName }
+                        ?: stringResource(if (startRow < 0) R.string.chord_match_pick_start else R.string.chord_match_invalid_start),
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Row(Modifier.padding(horizontal = 12.dp)) {
+                    TextButton(enabled = selection != null && !saving, onClick = {
+                        if (selection != null) onFindMatches(selection)
+                    }) { Text(stringResource(R.string.chord_match_find)) }
+                    TextButton(onClick = {
+                        selecting = false
+                        startRow = -1
+                    }) { Text(stringResource(R.string.cancel)) }
+                }
+            } else {
+                TextButton(
+                    onClick = { selecting = true },
+                    enabled = !saving,
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                ) { Text(stringResource(R.string.chord_match_find)) }
+            }
+        }
         HorizontalDivider()
         LazyColumn(state = list, contentPadding = PaddingValues(bottom = 16.dp)) {
             itemsIndexed(timeline.segments, key = { _, segment -> segment.startMs }) { index, segment ->
-                val selected = active == index
+                val selected = if (selecting) selection?.rows?.contains(index) == true else active == index
                 val symbol = segment.symbol.transposed(transpose)
                 val showConfidence = segment.uncertain && !segment.edited
                 val label = if (symbol == ChordSymbol.NoChord) stringResource(R.string.chord_progression_no_chord) else symbol.displayName
@@ -421,7 +472,9 @@ internal fun ChordProgressionContent(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(
-                        modifier = Modifier.weight(1f).clickable(enabled = playingSong) { onJump(segment.startMs) }
+                        modifier = Modifier.weight(1f).clickable(enabled = if (selecting) !saving else playingSong) {
+                            if (selecting) startRow = index else onJump(segment.startMs)
+                        }
                             .padding(start = 20.dp, top = 10.dp, bottom = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -447,10 +500,14 @@ internal fun ChordProgressionContent(
                                 }
                             }
                         }
-                        if (selected) Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = colors.onSecondaryContainer)
+                        if (selected && !selecting) {
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = colors.onSecondaryContainer)
+                        }
                     }
-                    IconButton(enabled = !saving, onClick = { editingIndex = index }) {
-                        Icon(Icons.Rounded.Edit, stringResource(R.string.chord_progression_edit_at, formatChordTime(segment.startMs)))
+                    if (!selecting) {
+                        IconButton(enabled = !saving, onClick = { editingIndex = index }) {
+                            Icon(Icons.Rounded.Edit, stringResource(R.string.chord_progression_edit_at, formatChordTime(segment.startMs)))
+                        }
                     }
                 }
                 HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.55f))
@@ -529,7 +586,7 @@ private fun ChordCorrectionDialog(
     )
 }
 
-private fun formatChordTime(ms: Long): String = String.format(
+internal fun formatChordTime(ms: Long): String = String.format(
     Locale.ROOT, "%d:%02d.%02d", ms / 60_000, ms / 1_000 % 60, ms / 10 % 100,
 )
 

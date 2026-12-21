@@ -11,11 +11,15 @@ import org.json.JSONObject
 
 internal data class ChordSource(val uri: String, val bytes: Long, val modified: Long) {
     val fileName: String
-        get() = MessageDigest.getInstance("SHA-256").digest(uri.toByteArray())
-            .joinToString("") { "%02x".format(it) } + ".json"
+        get() = chordSourceFileName(uri)
 }
 
+internal fun chordSourceFileName(uri: String): String =
+    MessageDigest.getInstance("SHA-256").digest(uri.toByteArray()).toHexString() + ".json"
+
 internal class ChordStore(private val root: File) {
+    fun contains(fileName: String): Boolean = File(root, fileName).isFile
+
     fun load(source: ChordSource): ChordTimeline? = runCatching {
         val data = JSONObject(File(root, source.fileName).readText())
         if (data.getInt("version") != 1 || data.getLong("bytes") != source.bytes ||

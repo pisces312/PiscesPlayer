@@ -5,10 +5,14 @@ import androidx.lifecycle.viewModelScope
 import com.pisces312.piscesplayer.data.analysis.AnalysisVersions
 import com.pisces312.piscesplayer.data.chords.ChordAnalysisSettings
 import com.pisces312.piscesplayer.data.chords.ChordAudioTooLong
+import com.pisces312.piscesplayer.data.chords.ChordClip
+import com.pisces312.piscesplayer.data.chords.ChordMatchRepository
+import com.pisces312.piscesplayer.data.chords.ChordMatchResults
 import com.pisces312.piscesplayer.data.chords.ChordRepository
 import com.pisces312.piscesplayer.data.chords.ChordVersionData
 import com.pisces312.piscesplayer.data.chords.SongChords
 import com.pisces312.piscesplayer.data.model.Song
+import com.pisces312.piscesplayer.data.preferences.PlaylistPreferencesRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.pisces312.music.score.ChordSymbol
 import javax.inject.Inject
@@ -16,6 +20,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
@@ -34,16 +40,37 @@ internal sealed interface ChordProgressionState {
     }
 }
 
+internal data class ChordSearchState(
+    val query: ChordClip,
+    val results: ChordMatchResults? = null,
+    val selected: Set<String> = emptySet(),
+    val searching: Boolean = true,
+    val analysisProgress: Pair<Int, Int>? = null,
+    val searchFailed: Boolean = false,
+    val saving: Boolean = false,
+    val saveFailed: Boolean = false,
+    val saved: Boolean = false,
+)
+
 @HiltViewModel
 internal class ChordProgressionViewModel @Inject constructor(
     private val repository: ChordRepository,
+    private val matches: ChordMatchRepository,
+    private val playlists: PlaylistPreferencesRepository,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow<ChordProgressionState>(ChordProgressionState.Loading)
     val state = mutableState.asStateFlow()
     private var task: Job? = null
     private var song: Song? = null
+    private val mutableSearch = MutableStateFlow<ChordSearchState?>(null)
+    val search = mutableSearch.asStateFlow()
+    private var searchJob: Job? = null
 
     fun load(song: Song) {
+        if (this.song?.contentUriString != song.contentUriString || this.song?.dateModified != song.dateModified) {
+            searchJob?.cancel()
+            mutableSearch.value = null
+        }
         task?.cancel()
         this.song = song
         mutableState.value = ChordProgressionState.Loading
@@ -57,6 +84,80 @@ internal class ChordProgressionViewModel @Inject constructor(
             } catch (error: Exception) {
                 Timber.w(error, "Chord analysis failed")
                 mutableState.value = ChordProgressionState.Failed
+            }
+        }
+    }
+
+    fun findMatches(query: ChordClip) {
+        if (mutableSearch.value != null) return
+        runSearch(ChordSearchState(query))
+    }
+
+    fun refreshMatches(analyzeSongIds: Set<String> = emptySet()) {
+        val previous = mutableSearch.value ?: return
+        if (!previous.searching && !previous.saving) runSearch(previous, analyzeSongIds)
+    }
+
+    private fun runSearch(previous: ChordSearchState, analyzeSongIds: Set<String> = emptySet()) {
+        val anchor = song ?: return
+        mutableSearch.value = previous.copy(searching = true, searchFailed = false, analysisProgress = null)
+        searchJob = viewModelScope.launch {
+            try {
+                val result = matches.search(anchor, previous.query, analyzeSongIds) { completed, total ->
+                    mutableSearch.update { current ->
+                        if (current?.query === previous.query && current.searching) {
+                            current.copy(analysisProgress = completed to total)
+                        } else current
+                    }
+                }
+                val excluded = previous.results?.matches.orEmpty().map { it.song.id }.toSet() - previous.selected
+                mutableSearch.value = previous.copy(
+                    results = result,
+                    selected = result.matches.map { it.song.id }.toSet() - excluded,
+                    searching = false,
+                    searchFailed = false,
+                    saveFailed = false,
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Timber.w(error, "Chord match search failed")
+                mutableSearch.value = previous.copy(searching = false, searchFailed = true)
+            }
+        }
+    }
+
+    suspend fun analysisPlaylists() = playlists.userPlaylistsFlow.first()
+        .filter { it.songIds.isNotEmpty() }
+
+    fun updateMatchSelection(change: (Set<String>) -> Set<String>) {
+        val current = mutableSearch.value ?: return
+        if (!current.searching && !current.saving) {
+            mutableSearch.value = current.copy(selected = change(current.selected), saveFailed = false)
+        }
+    }
+
+    fun closeMatches() {
+        if (mutableSearch.value?.saving == true) return
+        searchJob?.cancel()
+        mutableSearch.value = null
+    }
+
+    fun saveMatchPlaylist(name: String) {
+        val current = mutableSearch.value ?: return
+        if (current.searching || current.saving || current.saved || name.isBlank()) return
+        val ids = current.results?.matches.orEmpty().map { it.song.id }.filter { it in current.selected }
+        if (ids.isEmpty()) return
+        mutableSearch.value = current.copy(saving = true, saveFailed = false)
+        searchJob = viewModelScope.launch {
+            try {
+                playlists.createPlaylist(name = name.trim(), songIds = ids)
+                mutableSearch.value = current.copy(saved = true)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Timber.w(error, "Could not save chord match playlist")
+                mutableSearch.value = current.copy(saveFailed = true)
             }
         }
     }
