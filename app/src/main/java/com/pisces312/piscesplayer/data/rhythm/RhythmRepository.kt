@@ -57,6 +57,7 @@ class RhythmRepository @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
     private val filesRoot: File get() = context.filesDir
+    private val beatGridCache by lazy { RhythmBeatGridCache(context) }
 
     internal val backupStore by lazy { RhythmLibraryStore(File(filesRoot, RhythmLibraryStore.ROOT_DIR)) }
 
@@ -191,26 +192,34 @@ class RhythmRepository @Inject constructor(
         laneStrategy: LaneStrategy = LaneStrategy.BAND_ORDER,
         onProgress: (Float) -> Unit = {},
     ): MasterGenerationResult = withContext(Dispatchers.Default) {
-        val decoded = withContext(Dispatchers.IO) {
-            val pcm = RhythmPcmDecoder.decode(context, uri, checkCancellation = { ensureActive() })
-            ensureActive()
-            val durationMs = pcm.durationMs.roundToInt()
-            if (durationMs > MAX_ANALYSIS_DURATION_MS) {
-                throw RhythmGenerationException(
-                    "Songs longer than ${MAX_ANALYSIS_DURATION_MS / 60_000} minutes are not supported",
+        val analysis = if (RhythmPcmDecoder.isMidi(uri)) {
+            val decoded = withContext(Dispatchers.IO) {
+                val pcm = RhythmPcmDecoder.decode(context, uri, checkCancellation = { ensureActive() })
+                val durationMs = pcm.durationMs.roundToInt()
+                checkMasterDuration(durationMs)
+                DecodedAudio(pcm.toMonoFloat { ensureActive() }, pcm.sampleRate, durationMs)
+            }
+            RhythmChartGenerator.analyze(decoded.mono, decoded.sampleRate, decoded.durationMs, params,
+                onProgress = onProgress, isCancelled = { !isActive })
+        } else {
+            RhythmPcmDecoder.withAnalysisPcm(context, uri) { input ->
+                checkMasterDuration(input.durationMs)
+                beatGridCache.reuse(
+                    input.cacheKey(params),
+                    onAnalyze = { cached ->
+                        val grid = cached ?: input.takeIf { it.timingReduction != 1 }?.computeBeatGrid(params)
+                        val mono = input.mono { ensureActive() }
+                        withContext(Dispatchers.Default) {
+                            RhythmChartGenerator.analyze(
+                                mono, input.pcm.sampleRate, input.durationMs, params, grid,
+                                onProgress = onProgress, isCancelled = { !isActive },
+                            )
+                        }
+                    },
+                    beatGrid = { it.beatGrid },
                 )
             }
-            DecodedAudio(pcm.toMonoFloat { ensureActive() }, pcm.sampleRate, durationMs)
         }
-
-        val analysis = RhythmChartGenerator.analyze(
-            pcmMono = decoded.mono,
-            sampleRate = decoded.sampleRate,
-            durationMs = decoded.durationMs,
-            params = params,
-            onProgress = onProgress,
-            isCancelled = { !isActive },
-        )
         ensureActive()
         val chart = RhythmChartGenerator.renderMaster(analysis, laneStrategy)
         onProgress(1f)
@@ -224,6 +233,14 @@ class RhythmRepository @Inject constructor(
             chart = chart,
             diagnostics = analysis.diagnostics(chart.noteCount()),
         )
+    }
+
+    private fun checkMasterDuration(durationMs: Int) {
+        if (durationMs > MAX_ANALYSIS_DURATION_MS) {
+            throw RhythmGenerationException(
+                "Songs longer than ${MAX_ANALYSIS_DURATION_MS / 60_000} minutes are not supported",
+            )
+        }
     }
 
     /**

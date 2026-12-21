@@ -8,8 +8,11 @@ import com.pisces312.piscesplayer.data.analysis.AnalysisVersions
 import com.pisces312.piscesplayer.data.analysis.AnalysisVersionStore
 import com.pisces312.piscesplayer.data.model.Song
 import io.github.pisces312.inference.pcm.RhythmPcmFile
+import io.github.pisces312.rhythm.RhythmAnalysisParams
+import io.github.pisces312.rhythm.RhythmTimingPoint
 import io.github.pisces312.rhythm.RhythmChartGenerator
 import io.github.pisces312.rhythm.RhythmGenerationException
+import com.pisces312.piscesplayer.data.rhythm.RhythmBeatGridCache
 import com.pisces312.piscesplayer.data.rhythm.RhythmPcmDecoder
 import com.pisces312.piscesplayer.data.stems.StemSeparation
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -44,6 +47,7 @@ internal class ChordRepository @Inject constructor(
     private val store = AnalysisVersionStore(versionDirectory,
         ChordVersionData::encode, ChordVersionData::decode)
     private val operation = Mutex()
+    private val beatGridCache by lazy { RhythmBeatGridCache(context) }
 
     internal suspend fun <T> withCreativeRestore(block: () -> T): T = operation.withLock { block() }
     private val sampleBudget = minOf(6_000_000L, Runtime.getRuntime().maxMemory() / (10 * Float.SIZE_BYTES))
@@ -129,36 +133,48 @@ internal class ChordRepository @Inject constructor(
         } else null
         val backingFile = stems?.accompaniment
         return (backingFile?.let { retainStemFiles(it) }).use {
-            val mix = decode(Uri.parse(song.contentUriString), song.mimeType, checkCancellation)
-            val accompaniment = backingFile?.let {
-                try {
-                    if (it.extension == "mp3") {
-                        val pcm = File.createTempFile("chord-stem-", ".pcm", context.cacheDir)
-                        try {
-                            pcm.outputStream().buffered().use { output ->
-                                decodeStoredMp3(it, requireNotNull(stems).frames, 2, output, checkCancellation)
-                            }
-                            readChordPcm(RhythmPcmFile(pcm, 44_100, 2), sampleBudget, checkCancellation)
-                        } finally {
-                            pcm.delete()
-                        }
-                    } else decode(Uri.fromFile(it), "audio/wav", checkCancellation)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    null
+            RhythmPcmDecoder.withAnalysisPcm(context, Uri.parse(song.contentUriString), song.mimeType) { original ->
+                val mix = readChordPcm(original.pcm, sampleBudget, checkCancellation)
+                val params = RhythmAnalysisParams()
+                val beats = try {
+                    val grid = beatGridCache.reuse(
+                        original.cacheKey(params),
+                        onAnalyze = { it ?: original.computeBeatGrid(params) },
+                        beatGrid = { it },
+                    )
+                    chordBeatBoundaries(grid.timing, mix.durationMs, checkCancellation)
+                } catch (_: RhythmGenerationException) {
+                    withContext(Dispatchers.Default) { estimateChordBeats(mix, checkCancellation) }
                 }
+                val accompaniment = backingFile?.let {
+                    try {
+                        if (it.extension == "mp3") {
+                            val pcm = File.createTempFile("chord-stem-", ".pcm", context.cacheDir)
+                            try {
+                                pcm.outputStream().buffered().use { output ->
+                                    decodeStoredMp3(it, requireNotNull(stems).frames, 2, output, checkCancellation)
+                                }
+                                readChordPcm(RhythmPcmFile(pcm, 44_100, 2), sampleBudget, checkCancellation)
+                            } finally {
+                                pcm.delete()
+                            }
+                        } else decode(Uri.fromFile(it), "audio/wav", checkCancellation)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+                val result = withContext(Dispatchers.Default) {
+                    ChordAnalyzer.analyze(mix.samples, mix.rate, beats, accompaniment, checkCancellation, settings.changeRate)
+                }
+                checkCancellation()
+                check(source(song) == expected)
+                if (result.fromAccompaniment) {
+                    check(separation.observe(song).first().result?.accompaniment == backingFile)
+                }
+                ChordVersionData(result, settings, backingFile?.parentFile?.name?.takeIf { result.fromAccompaniment })
             }
-            val beats = withContext(Dispatchers.Default) { estimateChordBeats(mix, checkCancellation) }
-            val result = withContext(Dispatchers.Default) {
-                ChordAnalyzer.analyze(mix.samples, mix.rate, beats, accompaniment, checkCancellation, settings.changeRate)
-            }
-            checkCancellation()
-            check(source(song) == expected)
-            if (result.fromAccompaniment) {
-                check(separation.observe(song).first().result?.accompaniment == backingFile)
-            }
-            ChordVersionData(result, settings, backingFile?.parentFile?.name?.takeIf { result.fromAccompaniment })
         }
     }
 
@@ -183,13 +199,21 @@ internal fun estimateChordBeats(audio: ChordAudio, checkCancellation: () -> Unit
         return emptyList()
     }
 
+    return chordBeatBoundaries(timing, audio.durationMs, checkCancellation)
+}
+
+private fun chordBeatBoundaries(
+    timing: List<RhythmTimingPoint>,
+    durationMs: Long,
+    checkCancellation: () -> Unit,
+): List<Long> {
     val starts = mutableListOf<Long>()
     timing.forEachIndexed { index, point ->
         val spacing = point.beatMs / if (point.beatMs > 450.0) 2 else 1
         if (!spacing.isFinite() || spacing < 90.0) return@forEachIndexed
         val anchor = point.timeMs.toDouble()
         var next = if (index == 0) ((anchor % spacing) + spacing) % spacing else anchor
-        val end = timing.getOrNull(index + 1)?.timeMs?.toDouble()?.minus(spacing * 0.40) ?: audio.durationMs.toDouble()
+        val end = timing.getOrNull(index + 1)?.timeMs?.toDouble()?.minus(spacing * 0.40) ?: durationMs.toDouble()
         while (next < end) {
             checkCancellation()
             val rounded = next.roundToLong()
