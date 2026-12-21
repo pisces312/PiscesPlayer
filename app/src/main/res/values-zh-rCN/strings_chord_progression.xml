@@ -59,4 +59,18 @@
     <string name="chord_match_playlists_failed">读取本地歌单失败。</string>
     <string name="chord_match_analysis_progress">正在检查歌单歌曲 · %1$d/%2$d</string>
     <string name="chord_match_analysis_failed">歌单中有 %1$d 首未能分析。</string>
+    <string name="chord_library_analyze">分析整个曲库</string>
+    <string name="chord_library_intro">在设备上分析本地歌曲。关闭此窗口后，任务可在应用前台继续，也可以暂停后再续跑。</string>
+    <string name="chord_library_start">开始分析</string>
+    <string name="chord_library_resume">继续分析</string>
+    <string name="chord_library_check_updates">检查更新</string>
+    <string name="chord_library_checking">正在检查哪些歌曲需要分析…</string>
+    <string name="chord_library_running">正在分析本地歌曲…</string>
+    <string name="chord_library_paused">已暂停。已保存的结果可以搜索。</string>
+    <string name="chord_library_finished">曲库检查完成。应用在前台时会补分析新增或变更的音频。</string>
+    <string name="chord_library_check_failed">无法检查曲库。</string>
+    <string name="chord_library_counts">已处理 %1$d/%2$d 首 · %3$d 首可搜索</string>
+    <string name="chord_library_failed_count">有 %1$d 首未能分析。</string>
+    <string name="chord_library_removed_count">有 %1$d 首未保留分析版本。</string>
+    <string name="chord_library_empty">曲库中没有支持分析的本地歌曲。</string>
 </resources>

@@ -1,5 +1,6 @@
 package com.pisces312.piscesplayer.data.chords
 
+import com.pisces312.piscesplayer.data.analysis.analysisSourceStamp
 import io.github.pisces312.music.score.ChordKey
 import io.github.pisces312.music.score.ChordSymbol
 import java.io.File
@@ -12,6 +13,8 @@ import org.json.JSONObject
 internal data class ChordSource(val uri: String, val bytes: Long, val modified: Long) {
     val fileName: String
         get() = chordSourceFileName(uri)
+
+    fun stamp(): String = analysisSourceStamp(uri, bytes, modified)
 }
 
 internal fun chordSourceFileName(uri: String): String =

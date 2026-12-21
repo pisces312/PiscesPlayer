@@ -6,6 +6,7 @@ import com.pisces312.piscesplayer.data.analysis.AnalysisVersions
 import com.pisces312.piscesplayer.data.chords.ChordAnalysisSettings
 import com.pisces312.piscesplayer.data.chords.ChordAudioTooLong
 import com.pisces312.piscesplayer.data.chords.ChordClip
+import com.pisces312.piscesplayer.data.chords.ChordLibraryAnalysis
 import com.pisces312.piscesplayer.data.chords.ChordMatchRepository
 import com.pisces312.piscesplayer.data.chords.ChordMatchResults
 import com.pisces312.piscesplayer.data.chords.ChordRepository
@@ -57,6 +58,7 @@ internal class ChordProgressionViewModel @Inject constructor(
     private val repository: ChordRepository,
     private val matches: ChordMatchRepository,
     private val playlists: PlaylistPreferencesRepository,
+    val libraryAnalysis: ChordLibraryAnalysis,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow<ChordProgressionState>(ChordProgressionState.Loading)
     val state = mutableState.asStateFlow()

@@ -14,6 +14,7 @@ import androidx.work.Configuration
 import androidx.work.WorkManager
 import coil.ImageLoader
 import coil.ImageLoaderFactory
+import com.pisces312.piscesplayer.data.chords.ChordLibraryAnalysis
 import com.pisces312.piscesplayer.data.database.DatabaseVersionGuard
 import com.pisces312.piscesplayer.data.diagnostics.AdvancedPerformanceDiagnosticsController
 import com.pisces312.piscesplayer.data.observer.MediaStoreObserver
@@ -74,6 +75,9 @@ class PiscesPlayerApplication : Application(), ImageLoaderFactory, Configuration
     lateinit var mediaStoreObserver: dagger.Lazy<MediaStoreObserver>
 
     @Inject
+    internal lateinit var chordLibraryAnalysis: dagger.Lazy<ChordLibraryAnalysis>
+
+    @Inject
     lateinit var classicalLibraryInitializer: dagger.Lazy<com.pisces312.piscesplayer.data.classical.ClassicalLibraryInitializer>
 
     @Inject
@@ -105,6 +109,7 @@ class PiscesPlayerApplication : Application(), ImageLoaderFactory, Configuration
             libraryStateHolder.get().restoreAfterTrimIfNeeded()
             m3uSyncCoordinator.get().onAppForeground()
             advancedPerformanceDiagnosticsController.get().onAppForeground()
+            chordLibraryAnalysis.get().setForeground(true)
         }
 
         override fun onResume(owner: LifecycleOwner) {
@@ -114,6 +119,7 @@ class PiscesPlayerApplication : Application(), ImageLoaderFactory, Configuration
 
         override fun onStop(owner: LifecycleOwner) {
             advancedPerformanceDiagnosticsController.get().onAppBackground()
+            chordLibraryAnalysis.get().setForeground(false)
         }
     }
 

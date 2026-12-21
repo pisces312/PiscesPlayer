@@ -29,10 +29,8 @@ internal class ChordMatchRepository @Inject constructor(
         analyzeSongIds: Set<String>,
         onAnalysisProgress: (completed: Int, total: Int) -> Unit,
     ): ChordMatchResults = withContext(Dispatchers.IO) {
-        val songs = music.getAllSongsOnce().filter { song ->
-            song.id != anchor.id && song.contentUriString != anchor.contentUriString &&
-                song.id.toLongOrNull() != null && chords.supports(song)
-        }.distinctBy(Song::id)
+        val songs = music.getAllSongsOnce().chordLibrarySongs(chords::supports)
+            .filter { it.id != anchor.id && it.contentUriString != anchor.contentUriString }
         val matches = mutableListOf<ChordMatch>()
         val analysisTotal = songs.count { it.id in analyzeSongIds }
         var analyzed = 0
@@ -64,3 +62,6 @@ internal class ChordMatchRepository @Inject constructor(
         ChordMatchResults(matches.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.song.title }), analyzed, songs.size, failures)
     }
 }
+
+internal fun List<Song>.chordLibrarySongs(supports: (Song) -> Boolean): List<Song> =
+    filter { it.id.toLongOrNull() != null && supports(it) }.distinctBy(Song::id)

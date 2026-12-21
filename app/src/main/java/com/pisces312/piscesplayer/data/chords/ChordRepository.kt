@@ -4,7 +4,6 @@ import com.pisces312.piscesplayer.data.audio.decodeStoredMp3
 import com.pisces312.piscesplayer.data.stems.retainStemFiles
 import android.content.Context
 import android.net.Uri
-import com.pisces312.piscesplayer.data.analysis.analysisSourceStamp
 import com.pisces312.piscesplayer.data.analysis.AnalysisVersions
 import com.pisces312.piscesplayer.data.analysis.AnalysisVersionStore
 import com.pisces312.piscesplayer.data.model.Song
@@ -31,6 +30,10 @@ import kotlinx.coroutines.withContext
 
 internal class ChordAudioTooLong : IOException("Audio exceeds the chord analysis buffer budget")
 
+internal enum class ChordCacheStatus { AVAILABLE, MISSING, REMOVED }
+
+internal data class ChordCacheEntry(val source: ChordSource, val status: ChordCacheStatus)
+
 @Singleton
 internal class ChordRepository @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -50,10 +53,23 @@ internal class ChordRepository @Inject constructor(
     suspend fun loadSavedTimeline(song: Song): ChordTimeline? = withContext(Dispatchers.IO) {
         val fileName = chordSourceFileName(song.contentUriString)
         if (!File(versionDirectory, fileName).isFile && !legacy.contains(fileName)) return@withContext null
+        // The stores replace files atomically, so matching can read while another song is analyzed.
+        val source = source(song)
+        val versions = store.load(fileName, source.stamp())
+        if (versions != null) versions.active?.result?.timeline else legacy.load(source)
+    }
+
+    suspend fun inspectCache(song: Song): ChordCacheEntry = withContext(Dispatchers.IO) {
         operation.withLock {
             val source = source(song)
-            val versions = store.load(fileName, source.stamp())
-            if (versions != null) versions.active?.result?.timeline else legacy.load(source)
+            val versions = store.load(source.fileName, source.stamp())
+            val status = when {
+                versions?.active != null -> ChordCacheStatus.AVAILABLE
+                versions != null -> ChordCacheStatus.REMOVED
+                legacy.load(source) != null -> ChordCacheStatus.AVAILABLE
+                else -> ChordCacheStatus.MISSING
+            }
+            ChordCacheEntry(source, status)
         }
     }
 
@@ -96,8 +112,6 @@ internal class ChordRepository @Inject constructor(
         val original = runCatching { separation.source(song) }.getOrNull()
         return ChordSource(song.contentUriString, original?.size ?: -1L, original?.modified ?: song.dateModified)
     }
-
-    private fun ChordSource.stamp(): String = analysisSourceStamp(uri, bytes, modified)
 
     private fun loadVersions(source: ChordSource): AnalysisVersions<ChordVersionData>? =
         store.load(source.fileName, source.stamp()) ?: legacy.load(source)?.let { timeline ->

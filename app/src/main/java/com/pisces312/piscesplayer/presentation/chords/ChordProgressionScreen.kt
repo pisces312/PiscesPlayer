@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Remove
@@ -107,6 +108,7 @@ internal fun ChordProgressionScreen(
     var settingsOpen by rememberSaveable(songId) { mutableStateOf(false) }
     var versionsOpen by rememberSaveable(songId) { mutableStateOf(false) }
     var saveOpen by rememberSaveable(songId) { mutableStateOf(false) }
+    var libraryOpen by rememberSaveable(songId) { mutableStateOf(false) }
 
     LaunchedEffect(song?.contentUriString, song?.dateModified) {
         if (song != null && canAnalyze) viewModel.load(song)
@@ -122,6 +124,9 @@ internal fun ChordProgressionScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { libraryOpen = true }) {
+                        Icon(Icons.Rounded.LibraryMusic, stringResource(R.string.chord_library_analyze))
+                    }
                     val playing = current != null && playback.isPlaying
                     IconButton(
                         enabled = canAnalyze,
@@ -268,7 +273,14 @@ internal fun ChordProgressionScreen(
             transpose = transpose,
             viewModel = viewModel,
             pauseOriginal = playerViewModel::pauseForForegroundAudioTool,
+            onOpenLibrary = { libraryOpen = true },
         )
+    }
+    if (libraryOpen) {
+        ChordLibraryAnalysisDialog(viewModel.libraryAnalysis, onDismiss = {
+            libraryOpen = false
+            if (search != null) viewModel.refreshMatches()
+        })
     }
 }
 

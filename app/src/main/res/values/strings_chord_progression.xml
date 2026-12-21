@@ -59,4 +59,18 @@
     <string name="chord_match_playlists_failed">Couldn’t load local playlists.</string>
     <string name="chord_match_analysis_progress">Checking playlist songs · %1$d/%2$d</string>
     <string name="chord_match_analysis_failed">%1$d playlist songs couldn’t be analyzed.</string>
+    <string name="chord_library_analyze">Analyze entire library</string>
+    <string name="chord_library_intro">Analyze local songs on this device. You can close this dialog while the app is open and continue later.</string>
+    <string name="chord_library_start">Start analysis</string>
+    <string name="chord_library_resume">Resume</string>
+    <string name="chord_library_check_updates">Check for changes</string>
+    <string name="chord_library_checking">Checking which songs need analysis…</string>
+    <string name="chord_library_running">Analyzing local songs…</string>
+    <string name="chord_library_paused">Paused. Saved results are available in search.</string>
+    <string name="chord_library_finished">Library check complete. New or changed files will be picked up while the app is open.</string>
+    <string name="chord_library_check_failed">Couldn’t check the library.</string>
+    <string name="chord_library_counts">%1$d/%2$d processed · %3$d ready to search</string>
+    <string name="chord_library_failed_count">Couldn’t analyze %1$d tracks.</string>
+    <string name="chord_library_removed_count">%1$d tracks have no retained analysis version.</string>
+    <string name="chord_library_empty">No supported local songs found.</string>
 </resources>

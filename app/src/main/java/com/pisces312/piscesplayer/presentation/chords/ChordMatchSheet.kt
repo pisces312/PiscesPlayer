@@ -5,6 +5,7 @@ import androidx.annotation.OptIn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -65,6 +66,7 @@ internal fun ChordMatchSheet(
     transpose: Int,
     viewModel: ChordProgressionViewModel,
     pauseOriginal: () -> Unit,
+    onOpenLibrary: () -> Unit,
 ) {
     var preview by remember { mutableStateOf<ChordMatch?>(null) }
     var previewFailed by remember { mutableStateOf(false) }
@@ -127,10 +129,16 @@ internal fun ChordMatchSheet(
                         Text(stringResource(R.string.chord_match_analysis_failed, result.analysisFailures))
                     }
                     if (result.analyzed < result.total) {
-                        TextButton(enabled = !state.saving, onClick = {
-                            preview = null
-                            showPlaylists = true
-                        }) { Text(stringResource(R.string.chord_match_analyze_playlist)) }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(enabled = !state.saving, onClick = {
+                                preview = null
+                                onOpenLibrary()
+                            }) { Text(stringResource(R.string.chord_library_analyze)) }
+                            TextButton(enabled = !state.saving, onClick = {
+                                preview = null
+                                showPlaylists = true
+                            }) { Text(stringResource(R.string.chord_match_analyze_playlist)) }
+                        }
                     }
                     if (result.matches.isEmpty()) {
                         Text(stringResource(R.string.chord_match_empty))
