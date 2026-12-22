@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_top_bar_title">设置</string>
+    <string name="ai_model_downloads">模型下载</string>
+    <string name="hugging_face_endpoint_title">Hugging Face 下载站点</string>
+    <string name="hugging_face_endpoint_description">选择下载 ChordMini 等 Hugging Face 模型时使用的站点。</string>
+    <string name="hugging_face_endpoint_official">官方站 · huggingface.co</string>
+    <string name="hugging_face_endpoint_mirror">HF-Mirror 镜像站 · hf-mirror.com</string>
     <string name="settings_accounts_row_title">账号</string>
     <string name="settings_accounts_row_subtitle">管理 Navidrome 与 Jellyfin 服务</string>
 

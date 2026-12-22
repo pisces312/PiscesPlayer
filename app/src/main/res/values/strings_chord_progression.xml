@@ -86,7 +86,7 @@
     <string name="chord_analysis_mini_description">Best seventh-chord score. Uses the original mix, may miss short changes, and omits slash bass notes.</string>
     <string name="chord_analysis_standard_description">Beat-aligned changes and slash bass where detected.</string>
     <string name="chord_analysis_hpcp_description">Tuning correction and fewer analysis frames. Supports slash bass.</string>
-    <string name="chord_analysis_model_download">First use downloads a 17 MB model from Hugging Face. Audio stays on this device.</string>
+    <string name="chord_analysis_model_download">First use downloads a 17 MB model from the Hugging Face download site selected in AI settings. Audio stays on this device.</string>
     <string name="chord_analysis_model_and_start">Download and analyze</string>
     <string name="chord_analysis_model_downloading">Downloading ChordMini…</string>
     <string name="chord_version_summary_model">%1$s · %2$s</string>

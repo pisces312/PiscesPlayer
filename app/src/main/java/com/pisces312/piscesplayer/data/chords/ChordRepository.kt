@@ -8,6 +8,7 @@ import android.net.Uri
 import com.pisces312.piscesplayer.data.analysis.AnalysisVersions
 import com.pisces312.piscesplayer.data.analysis.AnalysisVersionStore
 import com.pisces312.piscesplayer.data.model.Song
+import com.pisces312.piscesplayer.data.preferences.UserPreferencesRepository
 import com.pisces312.piscesplayer.data.rhythm.RhythmAnalysisPcm
 import io.github.pisces312.inference.pcm.RhythmPcmFile
 import io.github.pisces312.rhythm.RhythmAnalysisParams
@@ -46,6 +47,7 @@ internal class ChordRepository @Inject constructor(
     private val separation: StemSeparation,
     private val inference: InferenceClient,
     client: OkHttpClient,
+    preferences: UserPreferencesRepository,
 ) {
     private val legacy = ChordStore(File(context.noBackupFilesDir, "chord-progressions"))
     private val versionDirectory = File(context.noBackupFilesDir, "chord-versions")
@@ -53,7 +55,7 @@ internal class ChordRepository @Inject constructor(
         ChordVersionData::encode, ChordVersionData::decode)
     private val operation = Mutex()
     private val beatGridCache by lazy { RhythmBeatGridCache(context) }
-    private val chordMiniModel = ChordMiniModelFile(context.noBackupFilesDir, client)
+    private val chordMiniModel = ChordMiniModelFile(context.noBackupFilesDir, client, preferences)
 
     fun hasChordMiniModel() = chordMiniModel.isInstalled()
 

@@ -658,6 +658,16 @@ object SettingsRegistry {
             ),
 
             SettingSpec(
+                id = "hugging_face_endpoint",
+                itemKey = "item_hugging_face_endpoint",
+                titleRes = R.string.hugging_face_endpoint_title,
+                subtitleRes = R.string.hugging_face_endpoint_description,
+                category = SettingsCategory.AI,
+                subscreenRoute = Screen.SettingsCategory.createRoute(SettingsCategory.AI.id),
+                type = SettingType.ACTION,
+                keywordsStatic = listOf("Hugging Face", "huggingface.co", "hf-mirror", "ChordMini", "mirror", "模型下载", "镜像", "网址"),
+            ),
+            SettingSpec(
                 id = "stem_compress_existing",
                 itemKey = "item_stem_compress_existing",
                 titleRes = R.string.stem_compress_existing,

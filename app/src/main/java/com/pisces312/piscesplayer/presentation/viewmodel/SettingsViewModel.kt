@@ -19,6 +19,7 @@ import com.pisces312.piscesplayer.data.preferences.AppLanguage
 import com.pisces312.piscesplayer.data.preferences.AppThemeMode
 import com.pisces312.piscesplayer.data.preferences.CarLyricTitleSettings
 import com.pisces312.piscesplayer.data.preferences.CarouselStyle
+import com.pisces312.piscesplayer.data.preferences.HuggingFaceEndpoint
 import com.pisces312.piscesplayer.data.preferences.LibraryNavigationMode
 import com.pisces312.piscesplayer.data.preferences.ThemePreference
 import com.pisces312.piscesplayer.data.dictionary.JapaneseDictionaryManager
@@ -89,6 +90,7 @@ data class SettingsUiState(
     val externalArtistImagesEnabled: Boolean = false,
     val japaneseRomanizationEnabled: Boolean = false,
     val karaokeCompressNewRecordings: Boolean = true,
+    val huggingFaceEndpoint: HuggingFaceEndpoint = HuggingFaceEndpoint.OFFICIAL,
     val songDeletionEnabled: Boolean = true,
     val blockedDirectories: Set<String> = emptySet(),
     val appRebrandDialogShown: Boolean = false,
@@ -181,6 +183,7 @@ private sealed interface SettingsUiUpdate {
         val carLyricTitle: CarLyricTitleSettings,
         val japaneseRomanizationEnabled: Boolean,
         val karaokeCompressNewRecordings: Boolean,
+        val huggingFaceEndpoint: HuggingFaceEndpoint,
     ) : SettingsUiUpdate
 }
 
@@ -341,7 +344,8 @@ class SettingsViewModel @Inject constructor(
                 userPreferencesRepository.songDeletionEnabledFlow,
                 userPreferencesRepository.carLyricTitleSettingsFlow,
                 userPreferencesRepository.japaneseRomanizationEnabledFlow,
-                userPreferencesRepository.karaokeCompressNewRecordingsFlow
+                userPreferencesRepository.karaokeCompressNewRecordingsFlow,
+                userPreferencesRepository.huggingFaceEndpointFlow,
             ) { values ->
                 val requestedAudioOutputMode = values[4] as AudioOutputMode
                 SettingsUiUpdate.Group2(
@@ -371,7 +375,8 @@ class SettingsViewModel @Inject constructor(
                     songDeletionEnabled = values[16] as Boolean,
                     carLyricTitle = values[17] as CarLyricTitleSettings,
                     japaneseRomanizationEnabled = values[18] as Boolean,
-                    karaokeCompressNewRecordings = values[19] as Boolean
+                    karaokeCompressNewRecordings = values[19] as Boolean,
+                    huggingFaceEndpoint = values[20] as HuggingFaceEndpoint,
                 )
             }.collect { update ->
                 _uiState.update { state ->
@@ -395,7 +400,8 @@ class SettingsViewModel @Inject constructor(
                         songDeletionEnabled = update.songDeletionEnabled,
                         carLyricTitle = update.carLyricTitle,
                         japaneseRomanizationEnabled = update.japaneseRomanizationEnabled,
-                        karaokeCompressNewRecordings = update.karaokeCompressNewRecordings
+                        karaokeCompressNewRecordings = update.karaokeCompressNewRecordings,
+                        huggingFaceEndpoint = update.huggingFaceEndpoint,
                     )
                 }
             }
@@ -729,6 +735,10 @@ class SettingsViewModel @Inject constructor(
 
     fun setKaraokeCompressNewRecordings(enabled: Boolean) {
         viewModelScope.launch { userPreferencesRepository.setKaraokeCompressNewRecordings(enabled) }
+    }
+
+    fun setHuggingFaceEndpoint(endpoint: HuggingFaceEndpoint) {
+        viewModelScope.launch { userPreferencesRepository.setHuggingFaceEndpoint(endpoint) }
     }
 
     fun setLyricsSourcePreference(preference: LyricsSourcePreference) {

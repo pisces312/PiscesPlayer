@@ -183,6 +183,7 @@ import com.pisces312.piscesplayer.data.dictionary.JAPANESE_DICTIONARY_DOWNLOAD_U
 import com.pisces312.piscesplayer.data.dictionary.JapaneseDictionaryManager
 import com.pisces312.piscesplayer.data.model.AudioOutputMode
 import com.pisces312.piscesplayer.data.preferences.AppLanguage
+import com.pisces312.piscesplayer.data.preferences.HuggingFaceEndpoint
 import com.pisces312.piscesplayer.data.preferences.AppThemeMode
 import com.pisces312.piscesplayer.data.preferences.CollagePattern
 import com.pisces312.piscesplayer.data.preferences.CarouselStyle
@@ -1499,6 +1500,22 @@ fun SettingsCategoryScreen(
                         SettingsCategory.AI -> {
                             var showStemModels by rememberSaveable { mutableStateOf(false) }
                             var showStemCompression by rememberSaveable { mutableStateOf(false) }
+                            SettingsSubsection(title = stringResource(R.string.ai_model_downloads)) {
+                                ThemeSelectorItem(
+                                    label = stringResource(R.string.hugging_face_endpoint_title),
+                                    description = stringResource(R.string.hugging_face_endpoint_description),
+                                    options = mapOf(
+                                        HuggingFaceEndpoint.OFFICIAL.storageKey to stringResource(R.string.hugging_face_endpoint_official),
+                                        HuggingFaceEndpoint.HF_MIRROR.storageKey to stringResource(R.string.hugging_face_endpoint_mirror),
+                                    ),
+                                    selectedKey = uiState.huggingFaceEndpoint.storageKey,
+                                    onSelectionChanged = {
+                                        settingsViewModel.setHuggingFaceEndpoint(HuggingFaceEndpoint.fromStorageKey(it))
+                                    },
+                                    leadingIcon = { Icon(Icons.Outlined.Language, null, tint = MaterialTheme.colorScheme.secondary) },
+                                    modifier = Modifier.settingHighlight("item_hugging_face_endpoint", highlightKey),
+                                )
+                            }
                             SettingsSubsection(title = stringResource(R.string.stem_local_separation)) {
                                 SettingsItem(
                                     title = stringResource(R.string.stem_model_manage),

@@ -86,7 +86,7 @@
     <string name="chord_analysis_mini_description">七和弦得分最高。使用原始混音，短换弦可能被合并，无斜杠低音。</string>
     <string name="chord_analysis_standard_description">按拍格定位换弦，可识别部分转位低音。</string>
     <string name="chord_analysis_hpcp_description">校正调音偏差，用较少的采样窗识别和弦，支持转位低音。</string>
-    <string name="chord_analysis_model_download">首次使用从 Hugging Face 下载 17 MB 模型。歌曲音频仅在本机处理。</string>
+    <string name="chord_analysis_model_download">首次使用从 AI 设置中选择的 Hugging Face 站点下载 17 MB 模型。歌曲音频仅在本机处理。</string>
     <string name="chord_analysis_model_and_start">下载并识别</string>
     <string name="chord_analysis_model_downloading">正在下载 ChordMini…</string>
     <string name="chord_version_summary_model">%1$s · %2$s</string>

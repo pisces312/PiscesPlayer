@@ -9,6 +9,11 @@
     <string name="setcat_m3u_sync_now_subtitle" tools:ignore="MissingTranslation">Import and export changes without overwriting conflicts</string>
     <string name="setcat_m3u_sync_result" tools:ignore="MissingTranslation">%1$d changed · %2$d conflicts · %3$d unresolved entries</string>
     <string name="settings_top_bar_title">Settings</string>
+    <string name="ai_model_downloads">Model downloads</string>
+    <string name="hugging_face_endpoint_title">Hugging Face download site</string>
+    <string name="hugging_face_endpoint_description">Choose where to download Hugging Face models such as ChordMini.</string>
+    <string name="hugging_face_endpoint_official">Official · huggingface.co</string>
+    <string name="hugging_face_endpoint_mirror">HF-Mirror · hf-mirror.com</string>
     <string name="settings_accounts_row_title">Accounts</string>
     <string name="settings_accounts_row_subtitle">Manage Navidrome and Jellyfin services</string>
 
