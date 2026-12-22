@@ -1,10 +1,12 @@
 package com.pisces312.piscesplayer.data.chords
 
+import android.content.Context
 import android.content.ContextWrapper
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Debug
+import android.os.PowerManager
 import android.os.Process
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -30,18 +32,33 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class ChordRhythmBenchmark {
+    private var wakeLock: PowerManager.WakeLock? = null
+
+    @After
+    fun releaseWakeLock() {
+        wakeLock?.let { if (it.isHeld) it.release() }
+    }
+
+    private fun keepCpuAwake(context: Context) {
+        wakeLock = context.getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PiscesPlayer:analysis-benchmark")
+            .apply { acquire(5 * 60_000L) }
+    }
+
     @Test
     fun profileSharedFixture() = runBlocking {
         val arguments = InstrumentationRegistry.getArguments()
         val name = arguments.getString("sharedFixture")
         assumeTrue("Supply a sharedFixture in files/analysis-ab", !name.isNullOrBlank())
         val target = InstrumentationRegistry.getInstrumentation().targetContext
+        keepCpuAwake(target)
         val source = File(target.filesDir, "analysis-ab/${requireNotNull(name)}")
         check(source.isFile) { "Missing fixture: $source" }
         val uri = Uri.fromFile(source)
@@ -141,6 +158,7 @@ class ChordRhythmBenchmark {
         val name = arguments.getString("analysisFixture")
         assumeTrue("Supply an analysisFixture in files/analysis-ab", !name.isNullOrBlank())
         val context = InstrumentationRegistry.getInstrumentation().targetContext
+        keepCpuAwake(context)
         val source = File(context.filesDir, "analysis-ab/${requireNotNull(name)}")
         check(source.isFile) { "Missing fixture: $source" }
         val mode = arguments.getString("analysisMode") ?: "chord"
