@@ -20,7 +20,7 @@ class AudioMetadataReaderReleaseDateTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     @Test
-    fun `full date tag is parsed and the file bytes are untouched`() {
+    fun parsesFullDateWithoutWritingFile() {
         val file = tempMp3("ro_full.mp3", dateTag = "1998-05-12")
         val before = file.readBytes()
 
@@ -33,7 +33,7 @@ class AudioMetadataReaderReleaseDateTest {
     }
 
     @Test
-    fun `year-only tag falls back to january first and the file bytes are untouched`() {
+    fun usesJanuaryFirstForYearOnlyTagWithoutWritingFile() {
         val file = tempMp3("ro_year.mp3", dateTag = "1998")
         val before = file.readBytes()
 
@@ -47,7 +47,7 @@ class AudioMetadataReaderReleaseDateTest {
     }
 
     @Test
-    fun `file without date tag yields the checked sentinel and the file bytes are untouched`() {
+    fun returnsCheckedSentinelForMissingDateWithoutWritingFile() {
         val file = tempMp3("ro_nodate.mp3", dateTag = null)
         val before = file.readBytes()
 

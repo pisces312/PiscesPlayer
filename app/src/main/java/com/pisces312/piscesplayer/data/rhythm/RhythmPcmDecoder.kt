@@ -20,7 +20,12 @@ import java.io.File
 import java.io.IOException
 import java.io.OutputStream
 import java.nio.ByteOrder
+import java.security.DigestOutputStream
+import java.security.MessageDigest
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 
 /**
  * Compressed audio -> PCM one-shot decode.
@@ -68,6 +73,29 @@ object RhythmPcmDecoder {
         val (rate, channels) = outputFile.outputStream().buffered().use { output ->
             decodeAudio(context, uri, output, pcm16 = true, checkCancellation)
         }
+        return pcmFile(outputFile, rate, channels)
+    }
+
+    internal suspend fun <T> withAnalysisPcm(
+        context: Context,
+        uri: Uri,
+        mimeType: String? = null,
+        action: suspend (RhythmAnalysisPcm) -> T,
+    ): T = withContext(Dispatchers.IO) {
+        require(!isMidi(uri, mimeType))
+        val scratch = File.createTempFile("rhythm-analysis-", ".pcm", context.cacheDir)
+        try {
+            val digest = MessageDigest.getInstance("SHA-256")
+            val (rate, channels) = scratch.outputStream().buffered().use { output ->
+                decodeAudio(context, uri, DigestOutputStream(output, digest), pcm16 = true, checkCancellation = { ensureActive() })
+            }
+            action(RhythmAnalysisPcm(pcmFile(scratch, rate, channels), digest.digest().toHexString()))
+        } finally {
+            scratch.delete()
+        }
+    }
+
+    private fun pcmFile(outputFile: File, rate: Int, channels: Int): RhythmPcmFile {
         if (channels <= 0 || rate <= 0 || outputFile.length() == 0L || outputFile.length() % (channels * 2) != 0L) {
             throw DecodeException("Audio decode produced invalid PCM")
         }
@@ -143,7 +171,7 @@ object RhythmPcmDecoder {
         }
     }
 
-    private fun isMidi(uri: Uri, mimeType: String?): Boolean {
+    internal fun isMidi(uri: Uri, mimeType: String? = null): Boolean {
         if (mimeType?.contains("midi", ignoreCase = true) == true) return true
         val last = uri.lastPathSegment ?: return uri.scheme == SCHEME_PISCESMIDI
         return last.endsWith(".mid", ignoreCase = true) ||
