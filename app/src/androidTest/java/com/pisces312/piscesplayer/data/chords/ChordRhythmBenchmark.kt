@@ -64,6 +64,10 @@ class ChordRhythmBenchmark {
         val uri = Uri.fromFile(source)
         val params = RhythmAnalysisParams()
         val fixture = pcmFixture(source, arguments)
+        val firstMode = arguments.getString("sharedFirst")
+        val step = arguments.getString("sharedStep")?.toInt()
+        require((firstMode == null && step == null) ||
+            (firstMode in listOf("chord", "master") && step != null && step in 0..1))
         val inputDigest = fixture?.file?.inputStream()?.use { stream ->
             val digest = MessageDigest.getInstance("SHA-256")
             val buffer = ByteArray(64 * 1024)
@@ -76,10 +80,15 @@ class ChordRhythmBenchmark {
         }
         val memory = arguments.getString("analysisMemory") == "true"
         val budget = minOf(6_000_000L, Runtime.getRuntime().maxMemory() / (10 * Float.SIZE_BYTES))
-        val root = Files.createTempDirectory(target.cacheDir.toPath(), "shared-ab-").toFile()
+        val root = if (step == null) {
+            Files.createTempDirectory(target.cacheDir.toPath(), "shared-ab-").toFile()
+        } else {
+            File(target.cacheDir, "analysis-ab-shared/${source.name}/$firstMode")
+        }
+        if (step == 0) root.deleteRecursively()
         val observed = mutableMapOf<String, String>()
         try {
-            for (first in listOf("chord", "master")) {
+            for (first in if (firstMode == null) listOf("chord", "master") else listOf(firstMode)) {
                 val orderRoot = File(root, first)
                 val context = object : ContextWrapper(target) {
                     override fun getCacheDir() = File(orderRoot, "cache").apply { mkdirs() }
@@ -87,8 +96,11 @@ class ChordRhythmBenchmark {
                 }
                 val cache = RhythmBeatGridCache(context)
                 val rhythm = RhythmRepository(context)
-                var evidence: String? = null
+                fun readGrid() = context.cacheDir.walkTopDown()
+                    .filter { it.isFile && it.extension == "json" }.single().readText()
+                var evidence = if (step == 1) readGrid() else null
                 for ((index, mode) in listOf(first, if (first == "chord") "master" else "chord").withIndex()) {
+                    if (step != null && index != step) continue
                     val warm = index == 1
                     val row = JSONObject().put("fixture", name).put("mode", mode).put("first", first)
                         .put("device", Build.MODEL).put("arch", System.getProperty("os.arch"))
@@ -137,8 +149,7 @@ class ChordRhythmBenchmark {
                     } finally {
                         finish?.invoke()
                     }
-                    val files = context.cacheDir.walkTopDown().filter { it.isFile && it.extension == "json" }.toList()
-                    val grid = files.single().readText()
+                    val grid = readGrid()
                     if (warm) check(evidence == grid) else evidence = grid
                     val digest = hash(result)
                     val previous = observed.put(mode, digest)
@@ -148,7 +159,7 @@ class ChordRhythmBenchmark {
                 }
             }
         } finally {
-            root.deleteRecursively()
+            if (step == null) root.deleteRecursively()
         }
     }
 
