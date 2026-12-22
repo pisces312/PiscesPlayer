@@ -34,6 +34,7 @@ internal object ChordAnalyzer {
         accompaniment: ChordAudio? = null,
         checkCancellation: () -> Unit = {},
         changeRate: ChordChangeRate = ChordChangeRate.STANDARD,
+        useHpcp: Boolean = false,
     ): ChordTimeline {
         val audio = ChordAudio(samples, sampleRate)
         val duration = audio.durationMs
@@ -42,8 +43,9 @@ internal object ChordAnalyzer {
         } else {
             (0L until duration step FREE_INTERVAL_MS).toList() + duration
         }
-        val original = Spectrum(audio)
-        val backing = accompaniment?.takeIf { kotlin.math.abs(it.durationMs - duration) <= 100L }?.let(::Spectrum)
+        val original = Spectrum(audio, useHpcp, checkCancellation)
+        val backing = accompaniment?.takeIf { kotlin.math.abs(it.durationMs - duration) <= 100L }
+            ?.let { Spectrum(it, useHpcp, checkCancellation) }
         val evidence = Array(ends.lastIndex) { index ->
             checkCancellation()
             val start = ends[index]
@@ -184,7 +186,7 @@ internal object ChordAnalyzer {
         return ChordSymbol(root, quality, bassNote)
     }
 
-    private fun estimateKey(segments: List<ChordSegment>, duration: Long): ChordKey? {
+    internal fun estimateKey(segments: List<ChordSegment>, duration: Long): ChordKey? {
         val chords = segments.filter { !it.uncertain && it.symbol != ChordSymbol.NoChord }
         if (chords.map { it.symbol.root }.distinct().size < 3) return null
         val profile = FloatArray(12)
@@ -232,7 +234,11 @@ internal object ChordAnalyzer {
         }
     }
 
-    private class Spectrum(private val audio: ChordAudio) {
+    private class Spectrum(
+        private val audio: ChordAudio,
+        private val useHpcp: Boolean = false,
+        checkCancellation: () -> Unit = {},
+    ) {
         private val size = Integer.highestOneBit((audio.rate * 0.32).roundToInt() - 1) * 2
         private val fft = RealFft(size)
         private val window = FloatArray(size) { (0.5 - 0.5 * cos(2 * PI * it / size)).toFloat() }
@@ -242,9 +248,29 @@ internal object ChordAnalyzer {
         private val lowestBin = maxOf(2, (37.0 * size / audio.rate).roundToInt())
         private val highestBin = minOf(magnitudes.lastIndex - 3, (2_200.0 * size / audio.rate).roundToInt())
 
+        private var tuningReal = 0.0
+        private var tuningImag = 0.0
+        private var tuningWeight = 0.0
+        private var collectingTuning = false
+        private val tuning = if (useHpcp) estimateTuning(checkCancellation) else 0.0
+
+        private fun estimateTuning(checkCancellation: () -> Unit): Double {
+            collectingTuning = true
+            val count = (audio.durationMs / 750).toInt().coerceIn(1, 192)
+            repeat(count) { index ->
+                checkCancellation()
+                chromaAt(((index + 0.5) * audio.samples.size / count).roundToInt())
+            }
+            collectingTuning = false
+            return if (kotlin.math.hypot(tuningReal, tuningImag) >= tuningWeight * 0.15) {
+                kotlin.math.atan2(tuningImag, tuningReal) / (2 * PI)
+            } else 0.0
+        }
+
         fun estimate(startMs: Long, endMs: Long, checkCancellation: () -> Unit): Evidence {
             val out = Evidence()
-            val count = ((endMs - startMs) / 52).toInt().coerceAtLeast(1)
+            val intervalMs = if (useHpcp) 105 else 52
+            val count = ((endMs - startMs) / intervalMs).toInt().coerceAtLeast(1)
             repeat(count) { frame ->
                 checkCancellation()
                 val timeMs = startMs + (endMs - startMs) * (frame + 0.5) / count
@@ -283,10 +309,16 @@ internal object ChordAnalyzer {
                 if (midi !in 26 until pitches.size) continue
                 val prominence = peak - (magnitudes[bin - 2] + magnitudes[bin + 2]) * 0.5f
                 if (prominence > peak * 0.30f) {
-                    val tuning = 1f - 0.65f * kotlin.math.abs(pitch - midi)
-                    pitches[midi] = maxOf(pitches[midi], sqrt(prominence) * tuning)
+                    val weight = sqrt(prominence)
+                    if (useHpcp) {
+                        addTunedPeak(pitch, midi, frequency, weight)
+                    } else {
+                        val proximity = 1f - 0.65f * kotlin.math.abs(pitch - midi)
+                        pitches[midi] = maxOf(pitches[midi], weight * proximity)
+                    }
                 }
             }
+            if (collectingTuning) return out
             // Downweight upper partials of a strong lower note, while retaining upper voices.
             for (midi in 26 until pitches.size) {
                 val value = pitches[midi]
@@ -299,6 +331,27 @@ internal object ChordAnalyzer {
                 if (midi < 53) out.bass[pc] = maxOf(out.bass[pc], chroma * (69 - midi) / 36f)
             }
             return out.normalized()
+        }
+
+        private fun addTunedPeak(pitch: Float, midi: Int, frequency: Float, weight: Float) {
+            if (collectingTuning) {
+                if (frequency in 100f..1800f) {
+                    val phase = 2 * PI * (pitch - midi)
+                    tuningReal += weight * cos(phase)
+                    tuningImag += weight * kotlin.math.sin(phase)
+                    tuningWeight += weight
+                }
+                return
+            }
+            val tuned = pitch - tuning
+            val nearest = tuned.roundToInt()
+            for (note in maxOf(26, nearest - 1)..minOf(pitches.lastIndex, nearest + 1)) {
+                val distance = kotlin.math.abs(tuned - note)
+                if (distance < 0.75) {
+                    val kernel = cos(PI * distance / 1.5).toFloat()
+                    pitches[note] = maxOf(pitches[note], weight * kernel * kernel)
+                }
+            }
         }
     }
 }

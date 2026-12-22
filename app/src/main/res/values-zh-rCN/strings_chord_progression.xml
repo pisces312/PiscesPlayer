@@ -29,7 +29,7 @@
     <string name="chord_progression_start_range">%1$s–%2$s 秒</string>
     <string name="chord_progression_save">保存</string>
     <string name="chord_progression_cancel">取消</string>
-    <string name="chord_analysis_settings">和弦设置</string>
+    <string name="chord_analysis_settings">选择和弦识别方法</string>
     <string name="chord_analysis_source">音频来源</string>
     <string name="chord_analysis_auto">自动</string>
     <string name="chord_analysis_mix">仅原曲</string>
@@ -37,8 +37,8 @@
     <string name="chord_analysis_stable">稳定</string>
     <string name="chord_analysis_sensitive">灵敏</string>
     <string name="chord_analysis_regenerate">重新分析</string>
-    <string name="chord_analysis_empty">可在「和弦设置」中分析这首歌。</string>
-    <string name="chord_version_summary">%1$s · %2$s</string>
+    <string name="chord_analysis_empty">选择一种方法识别这首歌的和弦。</string>
+    <string name="chord_version_summary">%1$s · %2$s · %3$s</string>
     <string name="chord_match_find">找同和弦歌曲</string>
     <string name="chord_match_pick_start">点选起始和弦，将选中连续四个和弦。</string>
     <string name="chord_match_invalid_start">请选择能连续取到四个明确和弦的位置。</string>
@@ -73,4 +73,21 @@
     <string name="chord_library_failed_count">有 %1$d 首未能分析。</string>
     <string name="chord_library_removed_count">有 %1$d 首未保留分析版本。</string>
     <string name="chord_library_empty">曲库中没有支持分析的本地歌曲。</string>
+    <string name="chord_analysis_start">识别和弦</string>
+    <string name="chord_analysis_again">重新识别</string>
+    <string name="chord_analysis_benchmark">按 24 段 GuitarSet 录音的大小三和弦准确率排序。耗时为三星 S20 整曲实测中位数。</string>
+    <string name="chord_analysis_draft">%1$s 草稿</string>
+    <string name="chord_analysis_method_mini">ChordMini 2E1D</string>
+    <string name="chord_analysis_method_standard">标准 DSP</string>
+    <string name="chord_analysis_method_hpcp">轻量 HPCP</string>
+    <string name="chord_analysis_mini_metrics" formatted="false">大小三和弦 72.0% · 七和弦 67.0% · 约 2.6 秒</string>
+    <string name="chord_analysis_standard_metrics" formatted="false">大小三和弦 71.9% · 七和弦 57.3% · 约 3.8 秒</string>
+    <string name="chord_analysis_hpcp_metrics" formatted="false">大小三和弦 69.9% · 七和弦 57.4% · 约 3.5 秒</string>
+    <string name="chord_analysis_mini_description">七和弦得分最高。使用原始混音，短换弦可能被合并，无斜杠低音。</string>
+    <string name="chord_analysis_standard_description">按拍格定位换弦，可识别部分转位低音。</string>
+    <string name="chord_analysis_hpcp_description">校正调音偏差，用较少的采样窗识别和弦，支持转位低音。</string>
+    <string name="chord_analysis_model_download">首次使用从 Hugging Face 下载 17 MB 模型。歌曲音频仅在本机处理。</string>
+    <string name="chord_analysis_model_and_start">下载并识别</string>
+    <string name="chord_analysis_model_downloading">正在下载 ChordMini…</string>
+    <string name="chord_version_summary_model">%1$s · %2$s</string>
 </resources>

@@ -17,6 +17,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -34,7 +37,9 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -54,6 +59,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -64,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pisces312.piscesplayer.R
+import com.pisces312.piscesplayer.data.chords.ChordAnalysisMethod
 import com.pisces312.piscesplayer.data.chords.ChordAnalysisSettings
 import com.pisces312.piscesplayer.data.chords.ChordAnalysisSource
 import com.pisces312.piscesplayer.data.chords.ChordChangeRate
@@ -96,6 +103,7 @@ internal fun ChordProgressionScreen(
     LaunchedEffect(songId) { playerViewModel.restoreChordOriginal(songId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val search by viewModel.search.collectAsStateWithLifecycle()
+    val modelDownload by viewModel.modelDownload.collectAsStateWithLifecycle()
     val trackPlayhead = current != null && state is ChordProgressionState.Ready
     LifecycleStartEffect(trackPlayhead) {
         if (trackPlayhead) playerViewModel.setChordTimelineMounted(true)
@@ -106,12 +114,21 @@ internal fun ChordProgressionScreen(
     val canAnalyze = song?.let(playerViewModel.stemSeparation::supports) == true
     var transpose by rememberSaveable(songId) { mutableIntStateOf(0) }
     var settingsOpen by rememberSaveable(songId) { mutableStateOf(false) }
+    var offeredFirstAnalysis by rememberSaveable(songId) { mutableStateOf(false) }
     var versionsOpen by rememberSaveable(songId) { mutableStateOf(false) }
     var saveOpen by rememberSaveable(songId) { mutableStateOf(false) }
     var libraryOpen by rememberSaveable(songId) { mutableStateOf(false) }
 
     LaunchedEffect(song?.contentUriString, song?.dateModified) {
         if (song != null && canAnalyze) viewModel.load(song)
+    }
+
+    LaunchedEffect(song?.contentUriString, state) {
+        val ready = state as? ChordProgressionState.Ready
+        if (canAnalyze && ready != null && ready.result == null && !ready.analyzing && !offeredFirstAnalysis) {
+            offeredFirstAnalysis = true
+            settingsOpen = true
+        }
     }
 
     Scaffold(
@@ -183,8 +200,9 @@ internal fun ChordProgressionScreen(
                             modifier = Modifier.padding(horizontal = 12.dp),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            TextButton(enabled = !busy, onClick = { settingsOpen = true }) {
-                                Text(stringResource(R.string.chord_analysis_settings))
+                            TextButton(enabled = !busy && result.draft == null, onClick = { settingsOpen = true }) {
+                                Text(stringResource(if (chordData == null) R.string.chord_analysis_start
+                                    else R.string.chord_analysis_again))
                             }
                             if (active != null) {
                                 TextButton(
@@ -196,13 +214,36 @@ internal fun ChordProgressionScreen(
                                 }
                             }
                         }
-                        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        if (busy) {
+                            val download = modelDownload
+                            if (download != null && result.analyzing) {
+                                LinearProgressIndicator(progress = { download }, modifier = Modifier.fillMaxWidth())
+                                Text(
+                                    stringResource(R.string.chord_analysis_model_downloading),
+                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            } else LinearProgressIndicator(Modifier.fillMaxWidth())
+                        }
+                        result.analysisFailure?.let { failure ->
+                            Text(
+                                stringResource(if (failure == ChordAnalysisFailure.AUDIO_TOO_LONG)
+                                    R.string.chord_progression_audio_too_long else R.string.chord_progression_failed),
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
                         if (result.analyzing) {
                             TextButton(onClick = viewModel::cancelAnalysis, modifier = Modifier.padding(horizontal = 12.dp)) {
                                 Text(stringResource(R.string.stem_cancel))
                             }
                         }
                         if (result.draft != null) {
+                            Text(
+                                stringResource(R.string.chord_analysis_draft, stringResource(result.draft.settings.method.title())),
+                                modifier = Modifier.padding(horizontal = 20.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
                             FlowRow(Modifier.padding(horizontal = 12.dp)) {
                                 TextButton(enabled = !busy, onClick = { saveOpen = true }) {
                                     Text(stringResource(R.string.score_version_save_new))
@@ -229,11 +270,12 @@ internal fun ChordProgressionScreen(
                             )
                         }
                         if (settingsOpen) ChordAnalysisDialog(
-                            initial = chordData?.settings ?: ChordAnalysisSettings(),
+                            initial = chordData?.settings ?: ChordAnalysisSettings(method = ChordAnalysisMethod.CHORD_MINI),
+                            hasChordMiniModel = viewModel.hasChordMiniModel(),
                             onDismiss = { settingsOpen = false },
-                            onApply = {
+                            onApply = { settings, name ->
                                 settingsOpen = false
-                                viewModel.regenerate(it)
+                                viewModel.regenerate(settings, name)
                             },
                         )
                         if (versionsOpen && active != null) AnalysisVersionsDialog(
@@ -241,13 +283,20 @@ internal fun ChordProgressionScreen(
                             details = { entry ->
                                 val source = stringResource(if (entry.timeline.fromAccompaniment)
                                     R.string.chord_progression_stems else R.string.chord_progression_mix)
-                                stringResource(R.string.chord_version_summary, source, stringResource(entry.settings.changeRate.label()))
+                                val method = stringResource(entry.settings.method.title())
+                                if (entry.settings.method == ChordAnalysisMethod.CHORD_MINI) {
+                                    stringResource(R.string.chord_version_summary_model, method, source)
+                                } else stringResource(
+                                    R.string.chord_version_summary, method, source,
+                                    stringResource(entry.settings.changeRate.label()),
+                                )
                             },
                             onDismiss = { versionsOpen = false },
                             onChange = viewModel::changeVersions,
                         )
                         if (saveOpen && result.draft != null) AnalysisVersionNameDialog(
                             title = R.string.score_version_save_new,
+                            initialName = stringResource(result.draft.settings.method.title()),
                             onDismiss = { saveOpen = false },
                             onSave = {
                                 saveOpen = false
@@ -287,46 +336,96 @@ internal fun ChordProgressionScreen(
 @Composable
 private fun ChordAnalysisDialog(
     initial: ChordAnalysisSettings,
+    hasChordMiniModel: Boolean,
     onDismiss: () -> Unit,
-    onApply: (ChordAnalysisSettings) -> Unit,
+    onApply: (ChordAnalysisSettings, String) -> Unit,
 ) {
     var source by rememberSaveable { mutableStateOf(initial.source) }
     var rate by rememberSaveable { mutableStateOf(initial.changeRate) }
+    var method by rememberSaveable { mutableStateOf(initial.method) }
+    val usingModel = method == ChordAnalysisMethod.CHORD_MINI
+    val needsDownload = usingModel && !hasChordMiniModel
+    val names = ChordAnalysisMethod.entries.associateWith { stringResource(it.title()) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.chord_analysis_settings)) },
         text = {
-            Column {
-                Text(stringResource(R.string.chord_analysis_source))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (option in ChordAnalysisSource.entries) {
-                        FilterChip(
-                            selected = source == option,
-                            onClick = { source = option },
-                            label = { Text(stringResource(if (option == ChordAnalysisSource.AUTO)
-                                R.string.chord_analysis_auto else R.string.chord_analysis_mix)) },
-                        )
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.chord_analysis_benchmark), style = MaterialTheme.typography.bodySmall)
+                Column(Modifier.selectableGroup()) {
+                    for (option in ChordAnalysisMethod.entries) {
+                        ListItem(
+                            modifier = Modifier.selectable(
+                                selected = method == option,
+                                role = Role.RadioButton,
+                                onClick = { method = option },
+                            ),
+                            leadingContent = { RadioButton(selected = method == option, onClick = null) },
+                            supportingContent = {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(stringResource(option.metrics()))
+                                    Text(stringResource(option.description()))
+                                }
+                            },
+                        ) { Text(names.getValue(option)) }
                     }
                 }
-                Text(stringResource(R.string.chord_analysis_changes))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (option in ChordChangeRate.entries) {
-                        FilterChip(
-                            selected = option == rate,
-                            onClick = { rate = option },
-                            label = { Text(stringResource(option.label())) },
-                        )
+                if (usingModel) {
+                    if (needsDownload) Text(stringResource(R.string.chord_analysis_model_download))
+                } else {
+                    Text(stringResource(R.string.chord_analysis_source))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (option in ChordAnalysisSource.entries) {
+                            FilterChip(
+                                selected = source == option,
+                                onClick = { source = option },
+                                label = { Text(stringResource(if (option == ChordAnalysisSource.AUTO)
+                                    R.string.chord_analysis_auto else R.string.chord_analysis_mix)) },
+                            )
+                        }
+                    }
+                    Text(stringResource(R.string.chord_analysis_changes))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (option in ChordChangeRate.entries) {
+                            FilterChip(
+                                selected = option == rate,
+                                onClick = { rate = option },
+                                label = { Text(stringResource(option.label())) },
+                            )
+                        }
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onApply(ChordAnalysisSettings(source, rate)) }) {
-                Text(stringResource(R.string.chord_analysis_regenerate))
+            TextButton(onClick = {
+                val settings = if (usingModel) ChordAnalysisSettings(ChordAnalysisSource.MIX, method = method)
+                    else ChordAnalysisSettings(source, rate, method)
+                onApply(settings, names.getValue(method))
+            }) {
+                Text(stringResource(if (needsDownload) R.string.chord_analysis_model_and_start else R.string.chord_analysis_start))
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.stem_cancel)) } },
     )
+}
+
+private fun ChordAnalysisMethod.title(): Int = when (this) {
+    ChordAnalysisMethod.CHORD_MINI -> R.string.chord_analysis_method_mini
+    ChordAnalysisMethod.STANDARD -> R.string.chord_analysis_method_standard
+    ChordAnalysisMethod.HPCP -> R.string.chord_analysis_method_hpcp
+}
+
+private fun ChordAnalysisMethod.metrics(): Int = when (this) {
+    ChordAnalysisMethod.CHORD_MINI -> R.string.chord_analysis_mini_metrics
+    ChordAnalysisMethod.STANDARD -> R.string.chord_analysis_standard_metrics
+    ChordAnalysisMethod.HPCP -> R.string.chord_analysis_hpcp_metrics
+}
+
+private fun ChordAnalysisMethod.description(): Int = when (this) {
+    ChordAnalysisMethod.CHORD_MINI -> R.string.chord_analysis_mini_description
+    ChordAnalysisMethod.STANDARD -> R.string.chord_analysis_standard_description
+    ChordAnalysisMethod.HPCP -> R.string.chord_analysis_hpcp_description
 }
 
 private fun ChordChangeRate.label(): Int = when (this) {

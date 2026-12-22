@@ -26,6 +26,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
+internal enum class ChordAnalysisFailure { AUDIO_TOO_LONG, ANALYSIS_FAILED }
+
 internal sealed interface ChordProgressionState {
     data object Loading : ChordProgressionState
     data object Failed : ChordProgressionState
@@ -36,6 +38,7 @@ internal sealed interface ChordProgressionState {
         val analyzing: Boolean = false,
         val saving: Boolean = false,
         val saveFailed: Boolean = false,
+        val analysisFailure: ChordAnalysisFailure? = null,
     ) : ChordProgressionState {
         val result get() = draft ?: chords.versions.active?.result
     }
@@ -62,6 +65,8 @@ internal class ChordProgressionViewModel @Inject constructor(
 ) : ViewModel() {
     private val mutableState = MutableStateFlow<ChordProgressionState>(ChordProgressionState.Loading)
     val state = mutableState.asStateFlow()
+    private val mutableModelDownload = MutableStateFlow<Float?>(null)
+    val modelDownload = mutableModelDownload.asStateFlow()
     private var task: Job? = null
     private var song: Song? = null
     private val mutableSearch = MutableStateFlow<ChordSearchState?>(null)
@@ -78,7 +83,7 @@ internal class ChordProgressionViewModel @Inject constructor(
         mutableState.value = ChordProgressionState.Loading
         task = viewModelScope.launch {
             try {
-                mutableState.value = ChordProgressionState.Ready(repository.load(song))
+                mutableState.value = ChordProgressionState.Ready(repository.open(song))
             } catch (_: ChordAudioTooLong) {
                 mutableState.value = ChordProgressionState.AudioTooLong
             } catch (cancelled: CancellationException) {
@@ -164,12 +169,23 @@ internal class ChordProgressionViewModel @Inject constructor(
         }
     }
 
-    fun regenerate(settings: ChordAnalysisSettings) {
+    fun hasChordMiniModel() = repository.hasChordMiniModel()
+
+    fun regenerate(settings: ChordAnalysisSettings, firstVersionName: String) {
         val ready = mutableState.value as? ChordProgressionState.Ready ?: return
         val song = song ?: return
         runTask(ready, analyzing = true) {
-            val draft = repository.generate(song, ready.chords.source, settings)
-            ready.copy(draft = draft, saveFailed = false)
+            val result = repository.generate(song, ready.chords.source, settings) {
+                mutableModelDownload.value = it
+            }
+            if (ready.chords.versions.active == null) {
+                val saved = repository.changeVersions(song, ready.chords.source) {
+                    it.add(result, firstVersionName)
+                }
+                ChordProgressionState.Ready(saved)
+            } else {
+                ready.copy(draft = result, saveFailed = false, analysisFailure = null)
+            }
         }
     }
 
@@ -218,7 +234,7 @@ internal class ChordProgressionViewModel @Inject constructor(
         action: suspend () -> ChordProgressionState.Ready,
     ) {
         if (task?.isCompleted == false) return
-        val busy = ready.copy(analyzing = analyzing, saving = !analyzing, saveFailed = false)
+        val busy = ready.copy(analyzing = analyzing, saving = !analyzing, saveFailed = false, analysisFailure = null)
         mutableState.value = busy
         task = viewModelScope.launch {
             try {
@@ -229,7 +245,12 @@ internal class ChordProgressionViewModel @Inject constructor(
                 throw cancelled
             } catch (error: Exception) {
                 Timber.w(error, "Chord version operation failed")
-                if (mutableState.value === busy) mutableState.value = ready.copy(saveFailed = true)
+                if (mutableState.value === busy) {
+                    mutableState.value = if (analyzing) ready.copy(
+                        analysisFailure = if (error is ChordAudioTooLong) ChordAnalysisFailure.AUDIO_TOO_LONG
+                        else ChordAnalysisFailure.ANALYSIS_FAILED,
+                    ) else ready.copy(saveFailed = true)
+                }
             }
         }
     }

@@ -13,6 +13,7 @@ internal object EngineTask {
     const val GAME_VOCAL = 4
     const val GAME_BENCHMARK = 5
     const val PIANO_SOLO = 6
+    const val CHORD_MINI = 7
 }
 
 internal val transkunInputs = listOf("encoder.onnx", "projection.onnx", "attributes.onnx", "mel.f32", "windows.f32")

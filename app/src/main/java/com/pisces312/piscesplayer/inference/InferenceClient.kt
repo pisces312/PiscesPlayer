@@ -7,6 +7,7 @@ import android.content.ServiceConnection
 import android.os.Bundle
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
+import com.pisces312.piscesplayer.data.chords.decodeChordTimeline
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -26,6 +27,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONObject
 
 internal class InferenceEngineConnectionFailed(message: String) : IOException(message)
 
@@ -67,6 +69,11 @@ internal class InferenceClient @Inject constructor(
         val notes = output.inputStream().buffered().let(::DataInputStream).use { it.readNotes() }
         GameInference(notes, result.getLong("loadMs"), result.getLong("inferenceMs"), result.getInt("windowCount"),
             result.getBoolean("fixedSampling"), result.getLong("engineBaselinePss"), result.getLong("enginePeakPss"))
+    }
+
+    suspend fun chordMini(pcm: RhythmPcmFile, model: File) = readResult { output ->
+        execute(EngineTask.CHORD_MINI, pcm.parameters(), listOf(pcm.file, model), listOf(output))
+        decodeChordTimeline(JSONObject(output.readText()))
     }
 
     suspend fun pianoSolo(clips: List<FloatArray>): Boolean? = readResult { input ->

@@ -3,12 +3,14 @@ package com.pisces312.piscesplayer.data.chords
 import com.pisces312.piscesplayer.data.analysis.AnalysisVersions
 import org.json.JSONObject
 
+internal enum class ChordAnalysisMethod { CHORD_MINI, STANDARD, HPCP }
 internal enum class ChordAnalysisSource { AUTO, MIX }
 internal enum class ChordChangeRate(val cost: Float) { STABLE(0.64f), STANDARD(0.32f), SENSITIVE(0.16f) }
 
 internal data class ChordAnalysisSettings(
     val source: ChordAnalysisSource = ChordAnalysisSource.AUTO,
     val changeRate: ChordChangeRate = ChordChangeRate.STANDARD,
+    val method: ChordAnalysisMethod = ChordAnalysisMethod.STANDARD,
 )
 
 internal data class ChordVersionData(
@@ -19,6 +21,7 @@ internal data class ChordVersionData(
     fun encode(): JSONObject = encodeChordTimeline(timeline)
         .put("sourceOption", settings.source.name)
         .put("changeRate", settings.changeRate.name)
+        .put("method", settings.method.name)
         .put("stemGeneration", stemGeneration.orEmpty())
 
     companion object {
@@ -27,6 +30,8 @@ internal data class ChordVersionData(
             ChordAnalysisSettings(
                 ChordAnalysisSource.valueOf(data.getString("sourceOption")),
                 ChordChangeRate.valueOf(data.getString("changeRate")),
+                ChordAnalysisMethod.entries.firstOrNull { it.name == data.optString("method") }
+                    ?: ChordAnalysisMethod.STANDARD,
             ),
             data.getString("stemGeneration").ifEmpty { null },
         )

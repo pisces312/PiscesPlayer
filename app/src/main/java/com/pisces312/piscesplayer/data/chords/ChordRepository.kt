@@ -1,6 +1,7 @@
 package com.pisces312.piscesplayer.data.chords
 
 import com.pisces312.piscesplayer.data.audio.decodeStoredMp3
+import com.pisces312.piscesplayer.inference.InferenceClient
 import com.pisces312.piscesplayer.data.stems.retainStemFiles
 import android.content.Context
 import android.net.Uri
@@ -31,6 +32,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
 
 internal class ChordAudioTooLong : IOException("Audio exceeds the chord analysis buffer budget")
 
@@ -42,6 +44,8 @@ internal data class ChordCacheEntry(val source: ChordSource, val status: ChordCa
 internal class ChordRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val separation: StemSeparation,
+    private val inference: InferenceClient,
+    client: OkHttpClient,
 ) {
     private val legacy = ChordStore(File(context.noBackupFilesDir, "chord-progressions"))
     private val versionDirectory = File(context.noBackupFilesDir, "chord-versions")
@@ -49,6 +53,9 @@ internal class ChordRepository @Inject constructor(
         ChordVersionData::encode, ChordVersionData::decode)
     private val operation = Mutex()
     private val beatGridCache by lazy { RhythmBeatGridCache(context) }
+    private val chordMiniModel = ChordMiniModelFile(context.noBackupFilesDir, client)
+
+    fun hasChordMiniModel() = chordMiniModel.isInstalled()
 
     internal suspend fun <T> withCreativeRestore(block: () -> T): T = operation.withLock { block() }
     private val sampleBudget = minOf(6_000_000L, Runtime.getRuntime().maxMemory() / (10 * Float.SIZE_BYTES))
@@ -78,6 +85,13 @@ internal class ChordRepository @Inject constructor(
         }
     }
 
+    suspend fun open(song: Song): SongChords = withContext(Dispatchers.IO) {
+        operation.withLock {
+            val source = source(song)
+            SongChords(source, loadVersions(source) ?: AnalysisVersions())
+        }
+    }
+
     suspend fun load(song: Song, analyzeEmpty: Boolean = false): SongChords = withContext(Dispatchers.IO) {
         operation.withLock {
             val source = source(song)
@@ -90,13 +104,46 @@ internal class ChordRepository @Inject constructor(
         }
     }
 
-    suspend fun generate(song: Song, source: ChordSource, settings: ChordAnalysisSettings): ChordVersionData =
-        withContext(Dispatchers.IO) {
-            operation.withLock {
-                check(source(song) == source)
+    suspend fun generate(
+        song: Song,
+        source: ChordSource,
+        settings: ChordAnalysisSettings,
+        onModelDownload: (Float?) -> Unit,
+    ): ChordVersionData = withContext(Dispatchers.IO) {
+        operation.withLock {
+            check(source(song) == source)
+            if (settings.method == ChordAnalysisMethod.CHORD_MINI) {
+                analyzeChordMini(song, source, onModelDownload)
+            } else {
                 analyze(song, source, settings)
             }
         }
+    }
+
+    private suspend fun analyzeChordMini(
+        song: Song,
+        expected: ChordSource,
+        onModelDownload: (Float?) -> Unit,
+    ): ChordVersionData {
+        if (song.duration > CHORD_MINI_MAX_DURATION_MS) throw ChordAudioTooLong()
+        val model = chordMiniModel.getOrDownload(onModelDownload)
+        val pcmFile = File.createTempFile("chord-mini-", ".pcm", context.cacheDir)
+        try {
+            val job = currentCoroutineContext()
+            val pcm = RhythmPcmDecoder.decodeToFile(context, Uri.parse(song.contentUriString), song.mimeType, pcmFile) {
+                job.ensureActive()
+            }
+            if (pcm.frames > pcm.sampleRate * CHORD_MINI_MAX_DURATION_MS / 1000) throw ChordAudioTooLong()
+            val result = inference.chordMini(pcm, model)
+            job.ensureActive()
+            check(source(song) == expected)
+            return ChordVersionData(result, ChordAnalysisSettings(
+                source = ChordAnalysisSource.MIX, method = ChordAnalysisMethod.CHORD_MINI,
+            ))
+        } finally {
+            pcmFile.delete()
+        }
+    }
 
     suspend fun changeVersions(
         song: Song,
@@ -157,7 +204,10 @@ internal class ChordRepository @Inject constructor(
                     }
                 }
                 val result = withContext(Dispatchers.Default) {
-                    ChordAnalyzer.analyze(mix.samples, mix.rate, beats, accompaniment, checkCancellation, settings.changeRate)
+                    ChordAnalyzer.analyze(
+                        mix.samples, mix.rate, beats, accompaniment, checkCancellation, settings.changeRate,
+                        useHpcp = settings.method == ChordAnalysisMethod.HPCP,
+                    )
                 }
                 checkCancellation()
                 check(source(song) == expected)

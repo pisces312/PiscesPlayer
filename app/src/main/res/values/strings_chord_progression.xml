@@ -29,7 +29,7 @@
     <string name="chord_progression_start_range">%1$s–%2$s s</string>
     <string name="chord_progression_save">Save</string>
     <string name="chord_progression_cancel">Cancel</string>
-    <string name="chord_analysis_settings">Chord settings</string>
+    <string name="chord_analysis_settings">Choose chord analysis method</string>
     <string name="chord_analysis_source">Audio source</string>
     <string name="chord_analysis_auto">Automatic</string>
     <string name="chord_analysis_mix">Original only</string>
@@ -37,8 +37,8 @@
     <string name="chord_analysis_stable">Stable</string>
     <string name="chord_analysis_sensitive">Sensitive</string>
     <string name="chord_analysis_regenerate">Analyze draft</string>
-    <string name="chord_analysis_empty">Use Chord settings to analyze this song.</string>
-    <string name="chord_version_summary">%1$s · %2$s</string>
+    <string name="chord_analysis_empty">Choose an analysis method to identify chords for this song.</string>
+    <string name="chord_version_summary">%1$s · %2$s · %3$s</string>
     <string name="chord_match_find">Find matching songs</string>
     <string name="chord_match_pick_start">Tap the first chord of a four-chord progression.</string>
     <string name="chord_match_invalid_start">Choose a start with four consecutive confirmed chords.</string>
@@ -73,4 +73,21 @@
     <string name="chord_library_failed_count">Couldn’t analyze %1$d tracks.</string>
     <string name="chord_library_removed_count">%1$d tracks have no retained analysis version.</string>
     <string name="chord_library_empty">No supported local songs found.</string>
+    <string name="chord_analysis_start">Analyze chords</string>
+    <string name="chord_analysis_again">Analyze again</string>
+    <string name="chord_analysis_benchmark">Sorted by major/minor accuracy on 24 GuitarSet recordings. Times are median full-song results on a Galaxy S20.</string>
+    <string name="chord_analysis_draft">%1$s draft</string>
+    <string name="chord_analysis_method_mini">ChordMini 2E1D</string>
+    <string name="chord_analysis_method_standard">Standard DSP</string>
+    <string name="chord_analysis_method_hpcp">Lightweight HPCP</string>
+    <string name="chord_analysis_mini_metrics" formatted="false">Major/minor 72.0% · Sevenths 67.0% · ~2.6 s</string>
+    <string name="chord_analysis_standard_metrics" formatted="false">Major/minor 71.9% · Sevenths 57.3% · ~3.8 s</string>
+    <string name="chord_analysis_hpcp_metrics" formatted="false">Major/minor 69.9% · Sevenths 57.4% · ~3.5 s</string>
+    <string name="chord_analysis_mini_description">Best seventh-chord score. Uses the original mix, may miss short changes, and omits slash bass notes.</string>
+    <string name="chord_analysis_standard_description">Beat-aligned changes and slash bass where detected.</string>
+    <string name="chord_analysis_hpcp_description">Tuning correction and fewer analysis frames. Supports slash bass.</string>
+    <string name="chord_analysis_model_download">First use downloads a 17 MB model from Hugging Face. Audio stays on this device.</string>
+    <string name="chord_analysis_model_and_start">Download and analyze</string>
+    <string name="chord_analysis_model_downloading">Downloading ChordMini…</string>
+    <string name="chord_version_summary_model">%1$s · %2$s</string>
 </resources>

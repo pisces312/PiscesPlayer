@@ -1,14 +1,47 @@
 package com.pisces312.piscesplayer.data.chords
 
 import com.google.common.truth.Truth.assertThat
+import com.pisces312.piscesplayer.data.analysis.AnalysisVersionStore
+import com.pisces312.piscesplayer.data.analysis.AnalysisVersions
+import com.pisces312.piscesplayer.inference.chordMiniSymbol
 import io.github.pisces312.music.score.ChordSymbol
 import java.nio.file.Files
 import kotlin.math.PI
 import kotlin.math.pow
 import kotlin.math.sin
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Path
 
 class ChordProgressionTest {
+    @Test
+    fun `old catalogs default to standard and different methods survive reopening`(@TempDir directory: Path) {
+        val standard = ChordVersionData(timeline())
+        val oldRecord = standard.encode().apply { remove("method") }
+        assertThat(ChordVersionData.decode(oldRecord)).isEqualTo(standard)
+
+        val mini = standard.copy(settings = ChordAnalysisSettings(
+            source = ChordAnalysisSource.MIX, method = ChordAnalysisMethod.CHORD_MINI,
+        ))
+        val hpcp = standard.copy(settings = ChordAnalysisSettings(method = ChordAnalysisMethod.HPCP))
+        val versions = AnalysisVersions<ChordVersionData>().add(standard).add(mini).add(hpcp)
+        val fileName = "track.json"
+        val source = "test-track"
+        val store = AnalysisVersionStore(directory.toFile(), ChordVersionData::encode, ChordVersionData::decode)
+        store.save(fileName, source, versions.select(versions.entries[1].id))
+        val reopened = requireNotNull(store.load(fileName, source))
+        assertThat(reopened.entries.map { it.result }).containsExactly(hpcp, mini, standard).inOrder()
+        assertThat(reopened.active?.result).isEqualTo(mini)
+    }
+
+    @Test
+    fun `model chord spellings map to the supported player vocabulary`() {
+        assertThat(chordMiniSymbol("A#:hdim7").displayName).isEqualTo("B♭m7♭5")
+        assertThat(chordMiniSymbol("Eb:maj6").displayName).isEqualTo("E♭6")
+        assertThat(chordMiniSymbol("C#:minmaj7").displayName).isEqualTo("C♯m")
+        assertThat(chordMiniSymbol("X")).isEqualTo(ChordSymbol.NoChord)
+    }
+
     @Test
     fun `playhead switches at the exact start and clears at song end`() {
         val timeline = timeline()

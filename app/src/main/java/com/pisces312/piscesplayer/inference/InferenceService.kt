@@ -7,6 +7,7 @@ import android.os.Debug
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import android.util.Log
+import com.pisces312.piscesplayer.data.chords.encodeChordTimeline
 import io.github.pisces312.inference.game.VocalNoteProfile
 import io.github.pisces312.inference.game.gameModelNames
 import io.github.pisces312.inference.game.inferGame
@@ -177,6 +178,15 @@ class InferenceService : Service() {
                     putBoolean("fixedSampling", result.fixedSampling)
                     putLong("engineBaselinePss", result.engineBaselinePssKiB)
                     putLong("enginePeakPss", result.enginePeakPssKiB)
+                }
+                EngineTask.CHORD_MINI -> {
+                    val plan = assets.open("models/chord-mini/cqt-plan.bin").use { it.readBytes() }
+                    val vocabulary = assets.open("models/chord-mini/vocab.txt").bufferedReader().use { it.readLines() }
+                    val model = input(1, "chordnet.onnx")
+                    val timeline = source().use {
+                        inferChordMini(it.channel, rate, channels, plan, vocabulary, model, check)
+                    }
+                    output(0) { it.write(encodeChordTimeline(timeline).toString().toByteArray(Charsets.UTF_8)) }
                 }
                 EngineTask.PIANO_SOLO -> {
                     val clips = DataInputStream(ParcelFileDescriptor.AutoCloseInputStream(inputs[0]).buffered())
