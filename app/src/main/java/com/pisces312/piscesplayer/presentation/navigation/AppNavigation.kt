@@ -81,6 +81,7 @@ import com.pisces312.piscesplayer.presentation.metronome.MetronomeScreen
 import com.pisces312.piscesplayer.presentation.rhythm.MusicGameHubScreen
 import com.pisces312.piscesplayer.presentation.karaoke.KaraokePickerScreen
 import com.pisces312.piscesplayer.presentation.chords.ChordProgressionScreen
+import com.pisces312.piscesplayer.presentation.chords.MedleyScreen
 import com.pisces312.piscesplayer.presentation.score.MelodyScoreScreen
 import com.pisces312.piscesplayer.presentation.score.ScoreRequest
 import com.pisces312.piscesplayer.presentation.score.ScoreChoiceDialog
@@ -845,6 +846,19 @@ fun AppNavigation(
             ) { entry ->
                 ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {
                     ChordProgressionScreen(
+                        songId = requireNotNull(entry.arguments?.getString("songId")),
+                        playerViewModel = playerViewModel,
+                        viewModel = hiltViewModel(),
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+            }
+            composable(
+                route = Screen.Medley.route,
+                arguments = listOf(navArgument("songId") { type = NavType.StringType }),
+            ) { entry ->
+                ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {
+                    MedleyScreen(
                         songId = requireNotNull(entry.arguments?.getString("songId")),
                         playerViewModel = playerViewModel,
                         viewModel = hiltViewModel(),

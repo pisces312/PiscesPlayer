@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="medley_title">歌曲串烧</string>
+    <string name="medley_saved_list">已保存的串烧</string>
+    <string name="medley_no_saved">还没有保存的串烧。</string>
+    <string name="medley_clip_count">%1$d 个片段</string>
+    <string name="medley_new">新建串烧</string>
+    <string name="medley_clips">串烧片段</string>
+    <string name="medley_add_song">添加歌曲</string>
+    <string name="medley_search_songs">搜索本地歌曲</string>
+    <string name="medley_load_songs_failed">无法读取本地歌曲。</string>
+    <string name="medley_no_songs">没有符合条件的本地歌曲。</string>
+    <string name="medley_analyzing">正在寻找主循环…</string>
+    <string name="medley_song_unavailable">无法读取这首歌曲或其时长。</string>
+    <string name="medley_missing">有 %1$d 个片段的歌曲已不可用。</string>
+    <string name="medley_main_loop">主循环 · 出现 %1$d 次</string>
+    <string name="medley_no_loop">没有找到明确的循环，可以手动设置起止点。</string>
+    <string name="medley_choose_loop">候选循环</string>
+    <string name="medley_loop_option">%1$s · 出现 %2$d 次</string>
+    <string name="medley_loop_selected">%1$s · 出现 %2$d 次 · 已选</string>
+    <string name="medley_start_seconds">开始（秒）</string>
+    <string name="medley_end_seconds">结束（秒）</string>
+    <string name="medley_invalid_range">请把结束点设在起点之后、歌曲范围内。</string>
+    <string name="medley_use_clip">使用此片段</string>
+    <string name="medley_edit_clip">编辑《%1$s》的片段</string>
+    <string name="medley_remove_clip">移除《%1$s》的片段</string>
+    <string name="medley_add_clip">添加《%1$s》的片段</string>
+    <string name="medley_drag">拖动排序《%1$s》的片段</string>
+    <string name="medley_move_up">上移</string>
+    <string name="medley_move_down">下移</string>
+    <string name="medley_suggestions">匹配片段</string>
+    <string name="medley_no_matches">已分析的歌曲中没有匹配片段，可以手动添加歌曲。</string>
+    <string name="medley_refresh">刷新匹配</string>
+    <string name="medley_preview_clip">循环试听</string>
+    <string name="medley_preview_sequence">试听串烧</string>
+    <string name="medley_preview_join">试听接点</string>
+    <string name="medley_stop">停止试听</string>
+    <string name="medley_save_title">保存串烧</string>
+    <string name="medley_name">串烧名称</string>
+    <string name="medley_saved">已保存串烧。</string>
+    <string name="medley_save_failed">无法保存串烧。</string>
+</resources>

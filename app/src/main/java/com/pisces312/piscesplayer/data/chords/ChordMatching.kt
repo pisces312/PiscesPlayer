@@ -43,7 +43,7 @@ private fun ChordTimeline.chordClips(): Sequence<ChordClip> {
 private fun List<ChordSymbol>.relativePattern(): List<ChordSymbol> =
     map { it.forMatching().transposed(-first().root) }
 
-private fun ChordSymbol.forMatching(): ChordSymbol {
+internal fun ChordSymbol.forMatching(): ChordSymbol {
     val family = when (quality) {
         ChordQuality.DOMINANT_SEVENTH, ChordQuality.MAJOR_SEVENTH,
         ChordQuality.SIXTH, ChordQuality.ADD_NINTH -> ChordQuality.MAJOR

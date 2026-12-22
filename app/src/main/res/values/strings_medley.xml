@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="medley_title">Song Medley</string>
+    <string name="medley_saved_list">Saved medleys</string>
+    <string name="medley_no_saved">No saved medleys yet.</string>
+    <string name="medley_clip_count">Clips: %1$d</string>
+    <string name="medley_new">New medley</string>
+    <string name="medley_clips">Medley clips</string>
+    <string name="medley_add_song">Add song</string>
+    <string name="medley_search_songs">Search local songs</string>
+    <string name="medley_load_songs_failed">Could not load local songs.</string>
+    <string name="medley_no_songs">No matching local songs.</string>
+    <string name="medley_analyzing">Finding the main loop…</string>
+    <string name="medley_song_unavailable">Could not read this song or its duration.</string>
+    <string name="medley_missing">Unavailable clips: %1$d</string>
+    <string name="medley_main_loop">Main loop · %1$d occurrences</string>
+    <string name="medley_no_loop">No clear repeat found. You can set the clip boundaries.</string>
+    <string name="medley_choose_loop">Suggested loops</string>
+    <string name="medley_loop_option">%1$s · %2$d occurrences</string>
+    <string name="medley_loop_selected">%1$s · %2$d occurrences · selected</string>
+    <string name="medley_start_seconds">Start (s)</string>
+    <string name="medley_end_seconds">End (s)</string>
+    <string name="medley_invalid_range">Set an end after the start within the song.</string>
+    <string name="medley_use_clip">Use clip</string>
+    <string name="medley_edit_clip">Edit clip from %1$s</string>
+    <string name="medley_remove_clip">Remove clip from %1$s</string>
+    <string name="medley_add_clip">Add clip from %1$s</string>
+    <string name="medley_drag">Reorder clip from %1$s</string>
+    <string name="medley_move_up">Move up</string>
+    <string name="medley_move_down">Move down</string>
+    <string name="medley_suggestions">Matching clips</string>
+    <string name="medley_no_matches">No matches in analyzed songs. You can add a song manually.</string>
+    <string name="medley_refresh">Refresh matches</string>
+    <string name="medley_preview_clip">Loop preview</string>
+    <string name="medley_preview_sequence">Preview medley</string>
+    <string name="medley_preview_join">Preview transition</string>
+    <string name="medley_stop">Stop preview</string>
+    <string name="medley_save_title">Save medley</string>
+    <string name="medley_name">Medley name</string>
+    <string name="medley_saved">Medley saved.</string>
+    <string name="medley_save_failed">Could not save this medley.</string>
+</resources>
