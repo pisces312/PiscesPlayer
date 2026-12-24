@@ -11,7 +11,7 @@
     <string name="voice_cue_sound_summary">Play a short chime when the wake phrase is heard. Speak after the chime ends.</string>
     <string name="voice_listening_title">I\'m listening, say a command</string>
     <string name="voice_cue_wait_subtitle">Speak after the chime</string>
-    <string name="voice_command_examples">Next · Previous · Pause · Restart</string>
+    <string name="voice_command_examples">Next · Pause · Replay · Shuffle</string>
     <string name="voice_command_executed">Command accepted</string>
     <string name="voice_no_command">Didn\'t catch a command</string>
     <string name="voice_turn_resumed">Playback resumed</string>
@@ -19,11 +19,28 @@
     <string name="voice_cancel_command">Cancel voice command</string>
     <string name="voice_cmd_next">Next track</string>
     <string name="voice_cmd_previous">Previous track</string>
-    <string name="voice_cmd_pause">Pause playback</string>
+    <string name="voice_cmd_pause">Pause</string>
     <string name="voice_cmd_stop">Stop playback</string>
-    <string name="voice_cmd_restart">Restart track</string>
+    <string name="voice_cmd_restart">Replay track</string>
     <string name="voice_cmd_shuffle">Shuffle play</string>
-    <string name="voice_cmd_play">Resume playback</string>
+    <string name="voice_cmd_play">Play</string>
+    <string name="voice_commands_title">Supported commands</string>
+    <string name="voice_commands_summary">下一首、暂停、停止播放、停止、上一首、重放、从头开始、随机播放、开始播放、播放</string>
+    <string name="voice_cmd_group_next_phrases" translatable="false">下一首</string>
+    <string name="voice_cmd_group_next_desc">Next track; resumes playing afterward only if music was playing before wake</string>
+    <string name="voice_cmd_group_previous_phrases" translatable="false">上一首</string>
+    <string name="voice_cmd_group_previous_desc">Previous track; resumes afterward under the same condition</string>
+    <string name="voice_cmd_group_pause_phrases" translatable="false">暂停 / 暂停播放</string>
+    <string name="voice_cmd_group_pause_desc">Pause and keep the current playback position</string>
+    <string name="voice_cmd_group_stop_phrases" translatable="false">停止播放 / 停止</string>
+    <string name="voice_cmd_group_stop_desc">Pause and jump back to the beginning of the current track</string>
+    <string name="voice_cmd_group_restart_phrases" translatable="false">重放 / 重播 / 从头开始</string>
+    <string name="voice_cmd_group_restart_desc">Return to the start of the current track and play immediately</string>
+    <string name="voice_cmd_group_shuffle_phrases" translatable="false">随机播放</string>
+    <string name="voice_cmd_group_shuffle_desc">Keep the current song anchored, shuffle the rest of the queue and play on</string>
+    <string name="voice_cmd_group_play_phrases" translatable="false">开始播放 / 播放 / 继续播放</string>
+    <string name="voice_cmd_group_play_desc">Resume or start playing the current track</string>
+    <string name="voice_commands_note">Say the wake phrase, wait for the chime, then speak within 4 seconds. Negations like 「不要播放」「别播放」「不要暂停」「不要停止」 are ignored and will not trigger an action.</string>
     <string name="voice_enable">Enable offline voice assistant</string>
     <string name="voice_preparing">Preparing voice assistant</string>
     <string name="voice_standby">Listening for %1$s. Tap to turn off.</string>

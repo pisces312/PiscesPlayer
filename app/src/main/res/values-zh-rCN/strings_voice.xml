@@ -11,7 +11,7 @@
     <string name="voice_cue_sound_summary">识别到唤醒词时播放短提示音，提示音结束后再说出指令。</string>
     <string name="voice_listening_title">我在听，请说指令</string>
     <string name="voice_cue_wait_subtitle">提示音后可说出</string>
-    <string name="voice_command_examples">下一首 · 上一首 · 暂停 · 重播</string>
+    <string name="voice_command_examples">下一首 · 暂停 · 重放 · 随机播放</string>
     <string name="voice_command_executed">已执行指令</string>
     <string name="voice_no_command">未听到指令</string>
     <string name="voice_turn_resumed">已恢复播放</string>
@@ -19,11 +19,28 @@
     <string name="voice_cancel_command">取消语音指令</string>
     <string name="voice_cmd_next">下一首</string>
     <string name="voice_cmd_previous">上一首</string>
-    <string name="voice_cmd_pause">暂停播放</string>
+    <string name="voice_cmd_pause">暂停</string>
     <string name="voice_cmd_stop">停止播放</string>
-    <string name="voice_cmd_restart">重头播放</string>
+    <string name="voice_cmd_restart">重放</string>
     <string name="voice_cmd_shuffle">随机播放</string>
-    <string name="voice_cmd_play">继续播放</string>
+    <string name="voice_cmd_play">播放</string>
+    <string name="voice_commands_title">支持的指令</string>
+    <string name="voice_commands_summary">下一首、暂停、停止播放、停止、上一首、重放、从头开始、随机播放、开始播放、播放</string>
+    <string name="voice_cmd_group_next_phrases" translatable="false">下一首</string>
+    <string name="voice_cmd_group_next_desc">切到下一首；唤醒前正在放歌则切完继续放，原本暂停则切完保持暂停</string>
+    <string name="voice_cmd_group_previous_phrases" translatable="false">上一首</string>
+    <string name="voice_cmd_group_previous_desc">切到上一首；是否继续播放同上</string>
+    <string name="voice_cmd_group_pause_phrases" translatable="false">暂停 / 暂停播放</string>
+    <string name="voice_cmd_group_pause_desc">停住并保留当前播放进度</string>
+    <string name="voice_cmd_group_stop_phrases" translatable="false">停止播放 / 停止</string>
+    <string name="voice_cmd_group_stop_desc">停住并跳回当前歌曲开头</string>
+    <string name="voice_cmd_group_restart_phrases" translatable="false">重放 / 重播 / 从头开始</string>
+    <string name="voice_cmd_group_restart_desc">回到当前歌曲开头并立即播放</string>
+    <string name="voice_cmd_group_shuffle_phrases" translatable="false">随机播放</string>
+    <string name="voice_cmd_group_shuffle_desc">保持当前歌曲不变，打乱其余队列顺序并继续播放</string>
+    <string name="voice_cmd_group_play_phrases" translatable="false">开始播放 / 播放 / 继续播放</string>
+    <string name="voice_cmd_group_play_desc">继续或开始播放当前歌曲</string>
+    <string name="voice_commands_note">用法：先喊唤醒词，等提示音响完再说指令，提示音落下后 4 秒内有效。说「不要播放」「别播放」「不要暂停」「不要停止」会被当作否定词忽略，不会触发指令。</string>
     <string name="voice_enable">开启离线语音助手</string>
     <string name="voice_preparing">正在准备语音助手</string>
     <string name="voice_standby">正在等待「%1$s」，点按关闭</string>

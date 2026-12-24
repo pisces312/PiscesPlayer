@@ -3,9 +3,11 @@ x ià y ì sh ǒu @NEXT
 sh àng y ī sh ǒu @PREVIOUS
 sh àng y ì sh ǒu @PREVIOUS
 z àn t íng #0.48 @PAUSE
+z àn t íng b ō f àng #0.48 @PAUSE
 t íng zh ǐ #0.52 @STOP
 t íng zh ǐ b ō f àng @STOP
 ch óng f àng #0.48 @RESTART
+ch óng b ō #0.48 @RESTART
 c óng t óu k āi sh ǐ @RESTART
 s uí j ī b ō f àng @SHUFFLE
 k āi sh ǐ b ō f àng @PLAY

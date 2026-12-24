@@ -466,6 +466,20 @@ object SettingsRegistry {
                 onToggle = { viewModel, checked -> viewModel.setOfflineVoiceCueSound(checked) },
             ),
             SettingSpec(
+                id = "playback_voice_commands",
+                itemKey = "item_playback_voice_commands",
+                titleRes = R.string.voice_commands_title,
+                subtitleRes = R.string.voice_commands_summary,
+                category = SettingsCategory.PLAYBACK,
+                subscreenRoute = Screen.SettingsCategory.createRoute("playback"),
+                type = SettingType.NAVIGABLE_CARD,
+                keywordsStatic = listOf(
+                    "voice commands", "playback commands", "指令", "支持的指令",
+                    "下一首", "上一首", "暂停", "暂停播放", "停止", "停止播放",
+                    "重放", "重播", "从头开始", "随机播放", "开始播放", "播放", "继续播放",
+                ),
+            ),
+            SettingSpec(
                 id = "playback_replaygain",
                 itemKey = "item_playback_replaygain",
                 titleRes = R.string.setcat_replaygain_enable_title,

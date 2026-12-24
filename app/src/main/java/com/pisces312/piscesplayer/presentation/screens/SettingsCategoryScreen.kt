@@ -207,6 +207,7 @@ import com.pisces312.piscesplayer.presentation.viewmodel.LyricsRefreshProgress
 import com.pisces312.piscesplayer.presentation.viewmodel.M3uSyncViewModel
 import com.pisces312.piscesplayer.presentation.viewmodel.PlayerViewModel
 import com.pisces312.piscesplayer.presentation.viewmodel.SettingsViewModel
+import com.pisces312.piscesplayer.presentation.voice.VoiceCommandsSetting
 import com.pisces312.piscesplayer.presentation.voice.VoiceWakePhraseSetting
 import com.pisces312.piscesplayer.ui.theme.RoundedSans
 import com.pisces312.piscesplayer.utils.AppLogCollector
@@ -1082,6 +1083,9 @@ fun SettingsCategoryScreen(
                                     phrase = uiState.offlineWakePhrase,
                                     onSave = settingsViewModel::setOfflineWakePhrase,
                                     modifier = Modifier.settingHighlight("item_playback_voice_wake_phrase", highlightKey),
+                                )
+                                VoiceCommandsSetting(
+                                    modifier = Modifier.settingHighlight("item_playback_voice_commands", highlightKey),
                                 )
                                 voiceModelAction()
                             }
