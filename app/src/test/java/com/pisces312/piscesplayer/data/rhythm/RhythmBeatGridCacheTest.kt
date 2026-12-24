@@ -23,6 +23,18 @@ class RhythmBeatGridCacheTest {
     )
 
     @Test
+    fun `a library pass reads a shared grid without adding one per song`() = runTest {
+        val cache = RhythmBeatGridCache(directory)
+        assertThat(cache.reuse(key, { grid }, { it }, saveOnMiss = false)).isEqualTo(grid)
+        assertThat(directory.list().orEmpty().asList()).isEmpty()
+
+        cache.reuse(key, { grid }, { it })
+        val reused = cache.reuse(key, { it ?: error("Shared grid not reused") }, { it }, saveOnMiss = false)
+        assertThat(reused).isEqualTo(grid)
+        assertThat(directory.list().orEmpty().asList()).containsExactly(key.fileName)
+    }
+
+    @Test
     fun `either path can publish a grid and the other reads its saved timing`() = runTest {
         val masterCache = RhythmBeatGridCache(directory)
         val chordsCache = RhythmBeatGridCache(directory)

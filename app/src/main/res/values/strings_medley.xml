@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="medley_title">Song Medley</string>
+    <string name="medley_chord_method">Preferred chord method</string>
+    <string name="medley_chord_method_active">Active version</string>
+    <string name="medley_chord_method_description">Use this method for loop selection and suggestions when available. Otherwise, use the song’s active version. Existing clip times stay as set.</string>
+    <string name="medley_apply">Apply</string>
     <string name="medley_saved_list">Saved medleys</string>
     <string name="medley_no_saved">No saved medleys yet.</string>
     <string name="medley_clip_count">Clips: %1$d</string>

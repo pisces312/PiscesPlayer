@@ -8,6 +8,7 @@ import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import com.pisces312.piscesplayer.data.chords.encodeChordTimeline
+import com.pisces312.piscesplayer.data.chords.ChordMiniSmoothing
 import io.github.pisces312.inference.game.VocalNoteProfile
 import io.github.pisces312.inference.game.gameModelNames
 import io.github.pisces312.inference.game.inferGame
@@ -23,6 +24,7 @@ import java.io.DataOutputStream
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -60,14 +62,23 @@ class InferenceService : Service() {
                 try {
                     val check = { ensureActive() }
                     serial.withLock {
-                        val scratch = Files.createTempDirectory(cacheDir.toPath(), "inference-").toFile()
-                        try {
-                            val result = execute(task, parameters, inputs, outputs, scratch, callback, check)
-                            check()
-                            callback.finished(result)
+                        val prefix = if (task == EngineTask.CHORD_MINI) {
+                            if (chordScratchScanned.compareAndSet(false, true)) {
+                                val cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
+                                cacheDir.listFiles { file ->
+                                    file.isDirectory && file.name.matches(chordScratchName) && file.lastModified() in 1 until cutoff
+                                }?.forEach { it.deleteRecursively() }
+                            }
+                            "chord-mini-engine-"
+                        } else "inference-"
+                        val scratch = Files.createTempDirectory(cacheDir.toPath(), prefix).toFile()
+                        val result = try {
+                            execute(task, parameters, inputs, outputs, scratch, callback, check)
                         } finally {
                             scratch.deleteRecursively()
                         }
+                        check()
+                        callback.finished(result)
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -184,7 +195,8 @@ class InferenceService : Service() {
                     val vocabulary = assets.open("models/chord-mini/vocab.txt").bufferedReader().use { it.readLines() }
                     val model = input(1, "chordnet.onnx")
                     val timeline = source().use {
-                        inferChordMini(it.channel, rate, channels, plan, vocabulary, model, check)
+                        val smoothing = ChordMiniSmoothing.fromFrames(parameters.getInt("smoothingFrames"))
+                        inferChordMini(it.channel, rate, channels, plan, vocabulary, model, smoothing, check)
                     }
                     output(0) { it.write(encodeChordTimeline(timeline).toString().toByteArray(Charsets.UTF_8)) }
                 }
@@ -197,6 +209,11 @@ class InferenceService : Service() {
                 else -> error("Unknown inference task")
             }
         }
+    }
+
+    private companion object {
+        val chordScratchScanned = AtomicBoolean()
+        val chordScratchName = Regex("chord-mini-engine-[0-9]+")
     }
 }
 

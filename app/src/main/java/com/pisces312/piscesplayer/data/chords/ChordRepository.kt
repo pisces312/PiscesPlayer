@@ -64,26 +64,52 @@ internal class ChordRepository @Inject constructor(
 
     fun supports(song: Song): Boolean = separation.supports(song)
 
-    suspend fun loadSavedTimeline(song: Song): ChordTimeline? = withContext(Dispatchers.IO) {
+    suspend fun loadSavedTimeline(song: Song, preferred: ChordAnalysisMethod? = null): ChordTimeline? = withContext(Dispatchers.IO) {
         val fileName = chordSourceFileName(song.contentUriString)
         if (!File(versionDirectory, fileName).isFile && !legacy.contains(fileName)) return@withContext null
         // The stores replace files atomically, so matching can read while another song is analyzed.
         val source = source(song)
         val versions = store.load(fileName, source.stamp())
-        if (versions != null) versions.active?.result?.timeline else legacy.load(source)
+        if (versions != null) versions.timelineFor(preferred) else legacy.load(source)
     }
 
-    suspend fun inspectCache(song: Song): ChordCacheEntry = withContext(Dispatchers.IO) {
+    suspend fun inspectCache(song: Song, method: ChordAnalysisMethod): ChordCacheEntry = withContext(Dispatchers.IO) {
         operation.withLock {
             val source = source(song)
-            val versions = store.load(source.fileName, source.stamp())
-            val status = when {
-                versions?.active != null -> ChordCacheStatus.AVAILABLE
-                versions != null -> ChordCacheStatus.REMOVED
-                legacy.load(source) != null -> ChordCacheStatus.AVAILABLE
-                else -> ChordCacheStatus.MISSING
-            }
+            val saved = store.load(source.fileName, source.stamp())
+            val status = if (saved == null && method == ChordAnalysisMethod.STANDARD && legacy.load(source) != null) {
+                ChordCacheStatus.AVAILABLE
+            } else cacheStatus(saved, method)
             ChordCacheEntry(source, status)
+        }
+    }
+
+    suspend fun prepareChordMini(onDownload: (Float?) -> Unit): File = withContext(Dispatchers.IO) {
+        operation.withLock { chordMiniModel.getOrDownload(onDownload) }
+    }
+
+    suspend fun generateForLibrary(
+        song: Song,
+        expected: ChordSource,
+        method: ChordAnalysisMethod,
+        model: File?,
+    ): ChordCacheStatus = withContext(Dispatchers.IO) {
+        operation.withLock {
+            val source = source(song)
+            check(source == expected)
+            val saved = loadVersions(source)
+            val status = cacheStatus(saved, method)
+            if (status != ChordCacheStatus.MISSING) return@withLock status
+            val settings = ChordAnalysisSettings(method = method)
+            val result = if (method == ChordAnalysisMethod.CHORD_MINI) {
+                analyzeChordMini(song, source, settings, requireNotNull(model))
+            } else {
+                analyze(song, source, settings, saveBeatGrid = false)
+            }
+            val next = (saved ?: AnalysisVersions()).add(result)
+            currentCoroutineContext().ensureActive()
+            store.save(source.fileName, source.stamp(), saved?.activeId?.let(next::select) ?: next)
+            ChordCacheStatus.AVAILABLE
         }
     }
 
@@ -115,7 +141,8 @@ internal class ChordRepository @Inject constructor(
         operation.withLock {
             check(source(song) == source)
             if (settings.method == ChordAnalysisMethod.CHORD_MINI) {
-                analyzeChordMini(song, source, onModelDownload)
+                if (song.duration > CHORD_MINI_MAX_DURATION_MS) throw ChordAudioTooLong()
+                analyzeChordMini(song, source, settings, chordMiniModel.getOrDownload(onModelDownload))
             } else {
                 analyze(song, source, settings)
             }
@@ -125,23 +152,21 @@ internal class ChordRepository @Inject constructor(
     private suspend fun analyzeChordMini(
         song: Song,
         expected: ChordSource,
-        onModelDownload: (Float?) -> Unit,
+        settings: ChordAnalysisSettings,
+        model: File,
     ): ChordVersionData {
         if (song.duration > CHORD_MINI_MAX_DURATION_MS) throw ChordAudioTooLong()
-        val model = chordMiniModel.getOrDownload(onModelDownload)
-        val pcmFile = File.createTempFile("chord-mini-", ".pcm", context.cacheDir)
+        val pcmFile = File.createTempFile("chord-mini-", ".pcm", analysisCache)
         try {
             val job = currentCoroutineContext()
             val pcm = RhythmPcmDecoder.decodeToFile(context, Uri.parse(song.contentUriString), song.mimeType, pcmFile) {
                 job.ensureActive()
             }
             if (pcm.frames > pcm.sampleRate * CHORD_MINI_MAX_DURATION_MS / 1000) throw ChordAudioTooLong()
-            val result = inference.chordMini(pcm, model)
+            val result = inference.chordMini(pcm, model, settings.miniSmoothing)
             job.ensureActive()
             check(source(song) == expected)
-            return ChordVersionData(result, ChordAnalysisSettings(
-                source = ChordAnalysisSource.MIX, method = ChordAnalysisMethod.CHORD_MINI,
-            ))
+            return ChordVersionData(result, settings.copy(source = ChordAnalysisSource.MIX))
         } finally {
             pcmFile.delete()
         }
@@ -174,7 +199,12 @@ internal class ChordRepository @Inject constructor(
             }
         }
 
-    private suspend fun analyze(song: Song, expected: ChordSource, settings: ChordAnalysisSettings): ChordVersionData {
+    private suspend fun analyze(
+        song: Song,
+        expected: ChordSource,
+        settings: ChordAnalysisSettings,
+        saveBeatGrid: Boolean = true,
+    ): ChordVersionData {
         val job = currentCoroutineContext()
         val checkCancellation = { job.ensureActive() }
         if (song.duration > 0 && song.duration / 1_000 > sampleBudget / 8_000) throw ChordAudioTooLong()
@@ -183,13 +213,16 @@ internal class ChordRepository @Inject constructor(
         } else null
         val backingFile = stems?.accompaniment
         return (backingFile?.let { retainStemFiles(it) }).use {
-            RhythmPcmDecoder.withAnalysisPcm(context, Uri.parse(song.contentUriString), song.mimeType) { original ->
+            RhythmPcmDecoder.withAnalysisPcm(
+                context, Uri.parse(song.contentUriString), song.mimeType,
+                scratchDirectory = analysisCache, scratchPrefix = "chord-analysis-",
+            ) { original ->
                 val mix = readChordPcm(original.pcm, sampleBudget, checkCancellation)
-                val beats = estimateSharedChordBeats(original, mix, beatGridCache, checkCancellation)
+                val beats = estimateSharedChordBeats(original, mix, beatGridCache, saveBeatGrid, checkCancellation)
                 val accompaniment = backingFile?.let {
                     try {
                         if (it.extension == "mp3") {
-                            val pcm = File.createTempFile("chord-stem-", ".pcm", context.cacheDir)
+                            val pcm = File.createTempFile("chord-stem-", ".pcm", analysisCache)
                             try {
                                 pcm.outputStream().buffered().use { output ->
                                     decodeStoredMp3(it, requireNotNull(stems).frames, 2, output, checkCancellation)
@@ -222,7 +255,7 @@ internal class ChordRepository @Inject constructor(
     }
 
     private fun decode(uri: Uri, mimeType: String?, checkCancellation: () -> Unit): ChordAudio {
-        val file = File.createTempFile("chord-audio-", ".pcm", context.cacheDir)
+        val file = File.createTempFile("chord-audio-", ".pcm", analysisCache)
         try {
             val pcm = RhythmPcmDecoder.decodeToFile(context, uri, mimeType, file, checkCancellation)
             return readChordPcm(pcm, sampleBudget, checkCancellation)
@@ -230,12 +263,30 @@ internal class ChordRepository @Inject constructor(
             file.delete()
         }
     }
+
+    private val analysisCache by lazy {
+        context.cacheDir.also { directory ->
+            val temporaryName = Regex("chord-(?:(?:analysis|audio|mini|stem)-[0-9]+\\.pcm|mini-result-[0-9]+\\.tmp)")
+            val cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
+            directory.listFiles { file -> file.name.matches(temporaryName) && file.isFile && file.lastModified() in 1 until cutoff }
+                ?.forEach { it.delete() }
+        }
+    }
 }
+
+internal fun cacheStatus(versions: AnalysisVersions<ChordVersionData>?, method: ChordAnalysisMethod): ChordCacheStatus =
+    when {
+        versions == null -> ChordCacheStatus.MISSING
+        versions.entries.isEmpty() -> ChordCacheStatus.REMOVED
+        versions.entries.any { it.result.settings.method == method } -> ChordCacheStatus.AVAILABLE
+        else -> ChordCacheStatus.MISSING
+    }
 
 internal suspend fun estimateSharedChordBeats(
     original: RhythmAnalysisPcm,
     mix: ChordAudio,
     cache: RhythmBeatGridCache,
+    saveBeatGrid: Boolean = true,
     checkCancellation: () -> Unit,
 ): List<Long> {
     val params = RhythmAnalysisParams()
@@ -244,6 +295,7 @@ internal suspend fun estimateSharedChordBeats(
             original.cacheKey(params),
             onAnalyze = { it ?: original.computeBeatGrid(params) },
             beatGrid = { it },
+            saveOnMiss = saveBeatGrid,
         )
         chordBeatBoundaries(grid.timing, mix.durationMs, checkCancellation)
     } catch (_: RhythmGenerationException) {

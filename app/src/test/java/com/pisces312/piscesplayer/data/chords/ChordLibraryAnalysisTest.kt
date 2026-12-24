@@ -3,14 +3,13 @@ package com.pisces312.piscesplayer.data.chords
 import android.content.Context
 import android.content.SharedPreferences
 import com.google.common.truth.Truth.assertThat
-import com.pisces312.piscesplayer.data.analysis.AnalysisVersions
 import com.pisces312.piscesplayer.data.model.Song
 import com.pisces312.piscesplayer.data.observer.MediaStoreObserver
 import com.pisces312.piscesplayer.data.repository.MusicRepository
-import io.github.pisces312.music.score.ChordSymbol
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -61,6 +60,59 @@ class ChordLibraryAnalysisTest {
     }
 
     @Test
+    fun `each method resumes its own results and failures and prepares Mini once per pass`() = runTest {
+        val fixture = Fixture(backgroundScope)
+        val first = song(1)
+        val second = song(2)
+        fixture.library.value = listOf(first, second)
+        fixture.failures += second.id
+        val analysis = fixture.analysis()
+        analysis.setForeground(true)
+        analysis.startOrRefresh(ChordAnalysisMethod.STANDARD)
+        runCurrent()
+        assertThat(analysis.state.value.progress).isEqualTo(ChordLibraryProgress(2, ready = 1, failed = 1))
+
+        fixture.failures.clear()
+        analysis.startOrRefresh(ChordAnalysisMethod.CHORD_MINI)
+        runCurrent()
+        assertThat(analysis.state.value.method).isEqualTo(ChordAnalysisMethod.CHORD_MINI)
+        assertThat(analysis.state.value.progress).isEqualTo(ChordLibraryProgress(2, ready = 2))
+        assertThat(fixture.modelPreparations).isEqualTo(1)
+
+        val restarted = fixture.analysis()
+        restarted.setForeground(true)
+        runCurrent()
+        assertThat(restarted.state.value.method).isEqualTo(ChordAnalysisMethod.CHORD_MINI)
+        assertThat(fixture.modelPreparations).isEqualTo(1)
+        assertThat(fixture.attempted).containsExactly(first.id, second.id, first.id, second.id).inOrder()
+
+        restarted.startOrRefresh(ChordAnalysisMethod.STANDARD)
+        runCurrent()
+        assertThat(restarted.state.value.progress).isEqualTo(ChordLibraryProgress(2, ready = 2))
+        assertThat(fixture.attempted).containsExactly(first.id, second.id, first.id, second.id, second.id).inOrder()
+    }
+
+    @Test
+    fun `a model download failure leaves the whole batch pending for retry`() = runTest {
+        val fixture = Fixture(backgroundScope)
+        val first = song(1)
+        fixture.library.value = listOf(first)
+        fixture.modelFailure = true
+        val analysis = fixture.analysis()
+        analysis.setForeground(true)
+        analysis.startOrRefresh(ChordAnalysisMethod.CHORD_MINI)
+        runCurrent()
+        assertThat(analysis.state.value.phase).isEqualTo(ChordLibraryPhase.MODEL_FAILED)
+        assertThat(fixture.attempted).isEmpty()
+
+        fixture.modelFailure = false
+        analysis.startOrRefresh()
+        runCurrent()
+        assertThat(analysis.state.value.progress).isEqualTo(ChordLibraryProgress(1, ready = 1))
+        assertThat(fixture.attempted).containsExactly(first.id)
+    }
+
+    @Test
     fun `library events analyze new and changed sources while leaving old results and failures alone`() = runTest {
         val fixture = Fixture(backgroundScope)
         val first = song(1)
@@ -106,7 +158,9 @@ class ChordLibraryAnalysisTest {
         val failures = mutableSetOf<String>()
         val removed = mutableSetOf<String>()
         val modified = mutableMapOf<String, Long>()
-        private val analyzed = mutableSetOf<ChordSource>()
+        var modelPreparations = 0
+        var modelFailure = false
+        private val analyzed = mutableSetOf<Pair<ChordSource, ChordAnalysisMethod>>()
         private val values = mutableMapOf<String, String>()
         private val context = mockk<Context>()
         private val chords = mockk<ChordRepository>()
@@ -125,25 +179,28 @@ class ChordLibraryAnalysisTest {
             every { music.getAudioFiles() } returns library
             every { mediaStore.mediaStoreChanges } returns changes
             every { chords.supports(any()) } returns true
-            coEvery { chords.inspectCache(any()) } coAnswers {
+            coEvery { chords.inspectCache(any(), any()) } coAnswers {
                 val song = firstArg<Song>()
                 val source = source(song)
                 val status = when {
-                    source in analyzed -> ChordCacheStatus.AVAILABLE
+                    (source to secondArg<ChordAnalysisMethod>()) in analyzed -> ChordCacheStatus.AVAILABLE
                     song.id in removed -> ChordCacheStatus.REMOVED
                     else -> ChordCacheStatus.MISSING
                 }
                 ChordCacheEntry(source, status)
             }
-            coEvery { chords.load(any(), any()) } coAnswers {
+            coEvery { chords.prepareChordMini(any()) } coAnswers {
+                modelPreparations++
+                if (modelFailure) throw IOException("Model unavailable")
+                File("chordnet.onnx")
+            }
+            coEvery { chords.generateForLibrary(any(), any(), any(), any()) } coAnswers {
                 val song = firstArg<Song>()
                 attempted += song.id
                 if (song.id in blocked) awaitCancellation()
                 if (song.id in failures) throw IOException("Unreadable audio")
-                val source = source(song)
-                analyzed += source
-                val timeline = ChordTimeline(1_000L, listOf(ChordSegment(0L, ChordSymbol(0))))
-                SongChords(source, AnalysisVersions<ChordVersionData>().add(ChordVersionData(timeline)))
+                analyzed += secondArg<ChordSource>() to thirdArg<ChordAnalysisMethod>()
+                ChordCacheStatus.AVAILABLE
             }
         }
 

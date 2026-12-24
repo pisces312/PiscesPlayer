@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="medley_title">歌曲串烧</string>
+    <string name="medley_chord_method">优先和弦分析方式</string>
+    <string name="medley_chord_method_active">当前选中的版本</string>
+    <string name="medley_chord_method_description">查找循环段和推荐片段时优先采用此方式，缺少结果时使用歌曲当前选中的版本。已选片段保留原时间。</string>
+    <string name="medley_apply">应用</string>
     <string name="medley_saved_list">已保存的串烧</string>
     <string name="medley_no_saved">还没有保存的串烧。</string>
     <string name="medley_clip_count">%1$d 个片段</string>

@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import com.pisces312.piscesplayer.data.chords.decodeChordTimeline
+import com.pisces312.piscesplayer.data.chords.ChordMiniSmoothing
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -71,10 +72,12 @@ internal class InferenceClient @Inject constructor(
             result.getBoolean("fixedSampling"), result.getLong("engineBaselinePss"), result.getLong("enginePeakPss"))
     }
 
-    suspend fun chordMini(pcm: RhythmPcmFile, model: File) = readResult { output ->
-        execute(EngineTask.CHORD_MINI, pcm.parameters(), listOf(pcm.file, model), listOf(output))
-        decodeChordTimeline(JSONObject(output.readText()))
-    }
+    suspend fun chordMini(pcm: RhythmPcmFile, model: File, smoothing: ChordMiniSmoothing) =
+        readResult(prefix = "chord-mini-result-") { output ->
+            val params = pcm.parameters().apply { putInt("smoothingFrames", smoothing.frames) }
+            execute(EngineTask.CHORD_MINI, params, listOf(pcm.file, model), listOf(output))
+            decodeChordTimeline(JSONObject(output.readText()))
+        }
 
     suspend fun pianoSolo(clips: List<FloatArray>): Boolean? = readResult { input ->
         DataOutputStream(input.outputStream().buffered()).use { stream ->
@@ -84,8 +87,8 @@ internal class InferenceClient @Inject constructor(
         if (result.containsKey("piano")) result.getBoolean("piano") else null
     }
 
-    private suspend fun <T> readResult(block: suspend (File) -> T): T {
-        val file = File.createTempFile("inference-", ".tmp", context.cacheDir)
+    private suspend fun <T> readResult(prefix: String = "inference-", block: suspend (File) -> T): T {
+        val file = File.createTempFile(prefix, ".tmp", context.cacheDir)
         try {
             return block(file)
         } finally {

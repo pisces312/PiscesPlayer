@@ -89,5 +89,10 @@
     <string name="chord_analysis_model_download">首次使用从 AI 设置中选择的 Hugging Face 站点下载 17 MB 模型。歌曲音频仅在本机处理。</string>
     <string name="chord_analysis_model_and_start">下载并识别</string>
     <string name="chord_analysis_model_downloading">正在下载 ChordMini…</string>
-    <string name="chord_version_summary_model">%1$s · %2$s</string>
+    <string name="chord_version_summary_model">%1$s · %2$s · %3$s</string>
+    <string name="chord_mini_smoothing">和弦平滑</string>
+    <string name="chord_mini_smoothing_raw">关闭（1 帧）</string>
+    <string name="chord_mini_smoothing_light">轻度（5 帧）</string>
+    <string name="chord_mini_smoothing_standard">标准（9 帧）</string>
+    <string name="chord_library_model_failed">ChordMini 模型下载失败。请检查 AI 设置中的下载站点，再试一次。</string>
 </resources>

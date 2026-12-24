@@ -171,6 +171,25 @@ internal class ChordProgressionViewModel @Inject constructor(
 
     fun hasChordMiniModel() = repository.hasChordMiniModel()
 
+    fun refreshVersions() {
+        val ready = mutableState.value as? ChordProgressionState.Ready ?: return
+        val currentSong = song ?: return
+        if (task?.isCompleted == false) return
+        viewModelScope.launch {
+            try {
+                val latest = repository.open(currentSong)
+                if (mutableState.value === ready && song == currentSong) {
+                    mutableState.value = if (latest.source == ready.chords.source) ready.copy(chords = latest)
+                        else ChordProgressionState.Ready(latest)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Timber.w(error, "Could not refresh chord versions")
+            }
+        }
+    }
+
     fun regenerate(settings: ChordAnalysisSettings, firstVersionName: String) {
         val ready = mutableState.value as? ChordProgressionState.Ready ?: return
         val song = song ?: return

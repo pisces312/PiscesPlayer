@@ -23,6 +23,11 @@ internal class ChordMiniModelFile(
     fun isInstalled() = file.isFile && file.length() == MODEL_BYTES
 
     suspend fun getOrDownload(onDownload: (Float?) -> Unit): File {
+        val stalePart = Regex("chordnet-[0-9]+\\.part")
+        val cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(1)
+        directory.listFiles { candidate ->
+            candidate.name.matches(stalePart) && candidate.isFile && candidate.lastModified() in 1 until cutoff
+        }?.forEach { it.delete() }
         if (isInstalled()) return file
         val endpoint = preferences.huggingFaceEndpointFlow.first()
         val url = "${endpoint.baseUrl}/$MODEL_PATH"

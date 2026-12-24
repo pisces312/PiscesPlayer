@@ -89,5 +89,10 @@
     <string name="chord_analysis_model_download">First use downloads a 17 MB model from the Hugging Face download site selected in AI settings. Audio stays on this device.</string>
     <string name="chord_analysis_model_and_start">Download and analyze</string>
     <string name="chord_analysis_model_downloading">Downloading ChordMini…</string>
-    <string name="chord_version_summary_model">%1$s · %2$s</string>
+    <string name="chord_version_summary_model">%1$s · %2$s · %3$s</string>
+    <string name="chord_mini_smoothing">Chord smoothing</string>
+    <string name="chord_mini_smoothing_raw">Off (1 frame)</string>
+    <string name="chord_mini_smoothing_light">Light (5 frames)</string>
+    <string name="chord_mini_smoothing_standard">Standard (9 frames)</string>
+    <string name="chord_library_model_failed">Couldn’t download the ChordMini model. Check the download site in AI settings and try again.</string>
 </resources>

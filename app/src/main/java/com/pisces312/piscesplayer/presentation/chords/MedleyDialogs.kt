@@ -3,6 +3,7 @@ package com.pisces312.piscesplayer.presentation.chords
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -13,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -33,11 +35,43 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pisces312.piscesplayer.R
+import com.pisces312.piscesplayer.data.chords.ChordAnalysisMethod
 import com.pisces312.piscesplayer.data.chords.MedleyRange
 import com.pisces312.piscesplayer.data.chords.SavedMedley
 import com.pisces312.piscesplayer.data.model.Song
 import kotlinx.coroutines.CancellationException
 import timber.log.Timber
+
+@Composable
+internal fun MedleyMethodDialog(
+    preferred: ChordAnalysisMethod?,
+    onSelect: (ChordAnalysisMethod?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var method by rememberSaveable(preferred) { mutableStateOf(preferred) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.medley_chord_method)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.medley_chord_method_description))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (option in listOf(null) + ChordAnalysisMethod.entries) {
+                        FilterChip(
+                            selected = method == option,
+                            onClick = { method = option },
+                            label = { Text(stringResource(option?.title() ?: R.string.medley_chord_method_active)) },
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSelect(method) }) { Text(stringResource(R.string.medley_apply)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.stem_cancel)) } },
+    )
+}
 
 @Composable
 internal fun MedleySavedDialog(

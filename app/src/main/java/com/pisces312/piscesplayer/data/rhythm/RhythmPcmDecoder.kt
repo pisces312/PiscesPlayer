@@ -80,10 +80,12 @@ object RhythmPcmDecoder {
         context: Context,
         uri: Uri,
         mimeType: String? = null,
+        scratchDirectory: File = context.cacheDir,
+        scratchPrefix: String = "rhythm-analysis-",
         action: suspend (RhythmAnalysisPcm) -> T,
     ): T = withContext(Dispatchers.IO) {
         require(!isMidi(uri, mimeType))
-        val scratch = File.createTempFile("rhythm-analysis-", ".pcm", context.cacheDir)
+        val scratch = File.createTempFile(scratchPrefix, ".pcm", scratchDirectory)
         try {
             val digest = MessageDigest.getInstance("SHA-256")
             val (rate, channels) = scratch.outputStream().buffered().use { output ->

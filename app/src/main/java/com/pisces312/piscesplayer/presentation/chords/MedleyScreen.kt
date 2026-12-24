@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -98,6 +99,7 @@ internal fun MedleyScreen(
     var savedOpen by rememberSaveable { mutableStateOf(false) }
     var pickerOpen by rememberSaveable { mutableStateOf(false) }
     var libraryOpen by rememberSaveable { mutableStateOf(false) }
+    var methodOpen by rememberSaveable { mutableStateOf(false) }
     var saveOpen by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state.message) {
         val message = state.message ?: return@LaunchedEffect
@@ -140,6 +142,9 @@ internal fun MedleyScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { methodOpen = true }, enabled = !state.loading && !state.saving) {
+                        Icon(Icons.Rounded.Tune, stringResource(R.string.medley_chord_method))
+                    }
                     IconButton(onClick = { savedOpen = true }, enabled = !state.saving) {
                         Icon(Icons.Rounded.LibraryMusic, stringResource(R.string.medley_saved_list))
                     }
@@ -347,6 +352,14 @@ internal fun MedleyScreen(
         libraryOpen = false
         viewModel.refreshSuggestions()
     })
+    if (methodOpen) MedleyMethodDialog(
+        preferred = state.preferredMethod,
+        onSelect = {
+            methodOpen = false
+            viewModel.setPreferredMethod(it)
+        },
+        onDismiss = { methodOpen = false },
+    )
     if (saveOpen) MedleyNameDialog(
         initial = state.project?.name ?: state.clips.firstOrNull()?.song?.title.orEmpty(),
         saving = state.saving,

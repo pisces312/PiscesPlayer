@@ -3,6 +3,7 @@ package com.pisces312.piscesplayer.presentation.chords
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pisces312.piscesplayer.R
+import com.pisces312.piscesplayer.data.chords.ChordAnalysisMethod
 import com.pisces312.piscesplayer.data.chords.ChordLibraryAnalysis
 import com.pisces312.piscesplayer.data.chords.MedleyClip
 import com.pisces312.piscesplayer.data.chords.MedleyLoop
@@ -48,6 +49,7 @@ internal data class MedleyUiState(
     val unavailableCount: Int = 0,
     val saving: Boolean = false,
     val message: Int? = null,
+    val preferredMethod: ChordAnalysisMethod? = null,
 )
 
 @HiltViewModel
@@ -78,7 +80,7 @@ internal class MedleyViewModel @Inject constructor(
 
     fun openSeed() {
         val song = boundSong ?: return
-        startOpening {
+        startOpening(mutableState.value.preferredMethod) {
             val editor = prepareEditor(song, null)
             if (editor == null) {
                 mutableState.update { it.copy(loading = false, openingError = true) }
@@ -96,7 +98,7 @@ internal class MedleyViewModel @Inject constructor(
     }
 
     fun openSaved(project: SavedMedley) {
-        startOpening {
+        startOpening(project.preferredMethod) {
             val songs = repository.songs().associateBy(Song::contentUriString)
             val clips = project.clips.mapNotNull { clip ->
                 val song = songs[clip.uri] ?: return@mapNotNull null
@@ -115,12 +117,12 @@ internal class MedleyViewModel @Inject constructor(
         }
     }
 
-    private fun startOpening(load: suspend () -> Unit) {
+    private fun startOpening(preferred: ChordAnalysisMethod?, load: suspend () -> Unit) {
         if (mutableState.value.saving) return
         openingJob?.cancel()
         searchJob?.cancel()
         closeEditor()
-        mutableState.update { MedleyUiState(saved = it.saved) }
+        mutableState.update { MedleyUiState(saved = it.saved, preferredMethod = preferred) }
         openingJob = viewModelScope.launch {
             try {
                 load()
@@ -152,7 +154,7 @@ internal class MedleyViewModel @Inject constructor(
 
     private suspend fun prepareEditor(song: Song, range: MedleyRange?): MedleyEditor? {
         val timeline = try {
-            repository.timeline(song)
+            repository.timeline(song, mutableState.value.preferredMethod)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -223,13 +225,16 @@ internal class MedleyViewModel @Inject constructor(
     }
 
     fun refreshSuggestions() {
-        val reference = mutableState.value.reference ?: return
+        val current = mutableState.value
+        val reference = current.reference ?: return
         searchJob?.cancel()
         mutableState.update { it.copy(searching = true, suggestions = null, searchFailed = false) }
         searchJob = viewModelScope.launch {
             try {
-                val timeline = repository.savedTimeline(reference.song)
-                val result = timeline?.let { repository.suggestions(reference.song, it, reference.range) }
+                val timeline = repository.savedTimeline(reference.song, current.preferredMethod)
+                val result = timeline?.let {
+                    repository.suggestions(reference.song, it, reference.range, current.preferredMethod)
+                }
                 mutableState.update { it.copy(searching = false, suggestions = result) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -240,6 +245,14 @@ internal class MedleyViewModel @Inject constructor(
         }
     }
 
+    fun setPreferredMethod(method: ChordAnalysisMethod?) {
+        val current = mutableState.value
+        if (current.loading || current.saving || current.preferredMethod == method) return
+        closeEditor()
+        mutableState.update { it.copy(preferredMethod = method, mainLoop = null, hasManualOpening = false) }
+        refreshSuggestions()
+    }
+
     fun save(name: String) {
         val current = mutableState.value
         val title = name.trim()
@@ -247,7 +260,7 @@ internal class MedleyViewModel @Inject constructor(
         mutableState.update { it.copy(saving = true, message = null) }
         viewModelScope.launch {
             try {
-                val project = repository.save(current.project?.id, title, current.clips)
+                val project = repository.save(current.project?.id, title, current.clips, current.preferredMethod)
                 mutableState.update {
                     it.copy(
                         saving = false, project = project, unavailableCount = 0, message = R.string.medley_saved,

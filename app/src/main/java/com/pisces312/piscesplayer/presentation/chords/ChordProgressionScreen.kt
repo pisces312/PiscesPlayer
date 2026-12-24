@@ -71,10 +71,12 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pisces312.piscesplayer.R
 import com.pisces312.piscesplayer.data.chords.ChordAnalysisMethod
+import com.pisces312.piscesplayer.data.chords.ChordMiniSmoothing
 import com.pisces312.piscesplayer.data.chords.ChordAnalysisSettings
 import com.pisces312.piscesplayer.data.chords.ChordAnalysisSource
 import com.pisces312.piscesplayer.data.chords.ChordChangeRate
 import com.pisces312.piscesplayer.data.chords.ChordClip
+import com.pisces312.piscesplayer.data.chords.ChordLibraryPhase
 import com.pisces312.piscesplayer.data.chords.ChordTimeline
 import com.pisces312.piscesplayer.data.chords.chordClipStartingAt
 import com.pisces312.piscesplayer.presentation.components.AnalysisVersionNameDialog
@@ -104,6 +106,7 @@ internal fun ChordProgressionScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val search by viewModel.search.collectAsStateWithLifecycle()
     val modelDownload by viewModel.modelDownload.collectAsStateWithLifecycle()
+    val library by viewModel.libraryAnalysis.state.collectAsStateWithLifecycle()
     val trackPlayhead = current != null && state is ChordProgressionState.Ready
     LifecycleStartEffect(trackPlayhead) {
         if (trackPlayhead) playerViewModel.setChordTimelineMounted(true)
@@ -121,6 +124,9 @@ internal fun ChordProgressionScreen(
 
     LaunchedEffect(song?.contentUriString, song?.dateModified) {
         if (song != null && canAnalyze) viewModel.load(song)
+    }
+    LaunchedEffect(library.phase) {
+        if (library.phase == ChordLibraryPhase.COMPLETE) viewModel.refreshVersions()
     }
 
     LaunchedEffect(song?.contentUriString, state) {
@@ -207,7 +213,10 @@ internal fun ChordProgressionScreen(
                             if (active != null) {
                                 TextButton(
                                     enabled = !busy && result.draft == null,
-                                    onClick = { versionsOpen = true },
+                                    onClick = {
+                                        viewModel.refreshVersions()
+                                        versionsOpen = true
+                                    },
                                     modifier = Modifier.widthIn(max = 216.dp),
                                 ) {
                                     Text(stringResource(R.string.score_version_active_name, active.displayName()), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -285,7 +294,8 @@ internal fun ChordProgressionScreen(
                                     R.string.chord_progression_stems else R.string.chord_progression_mix)
                                 val method = stringResource(entry.settings.method.title())
                                 if (entry.settings.method == ChordAnalysisMethod.CHORD_MINI) {
-                                    stringResource(R.string.chord_version_summary_model, method, source)
+                                    stringResource(R.string.chord_version_summary_model, method, source,
+                                        stringResource(entry.settings.miniSmoothing.label()))
                                 } else stringResource(
                                     R.string.chord_version_summary, method, source,
                                     stringResource(entry.settings.changeRate.label()),
@@ -328,6 +338,7 @@ internal fun ChordProgressionScreen(
     if (libraryOpen) {
         ChordLibraryAnalysisDialog(viewModel.libraryAnalysis, onDismiss = {
             libraryOpen = false
+            viewModel.refreshVersions()
             if (search != null) viewModel.refreshMatches()
         })
     }
@@ -343,6 +354,7 @@ private fun ChordAnalysisDialog(
     var source by rememberSaveable { mutableStateOf(initial.source) }
     var rate by rememberSaveable { mutableStateOf(initial.changeRate) }
     var method by rememberSaveable { mutableStateOf(initial.method) }
+    var smoothing by rememberSaveable { mutableStateOf(initial.miniSmoothing) }
     val usingModel = method == ChordAnalysisMethod.CHORD_MINI
     val needsDownload = usingModel && !hasChordMiniModel
     val names = ChordAnalysisMethod.entries.associateWith { stringResource(it.title()) }
@@ -371,6 +383,16 @@ private fun ChordAnalysisDialog(
                     }
                 }
                 if (usingModel) {
+                    Text(stringResource(R.string.chord_mini_smoothing))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (option in ChordMiniSmoothing.entries) {
+                            FilterChip(
+                                selected = smoothing == option,
+                                onClick = { smoothing = option },
+                                label = { Text(stringResource(option.label())) },
+                            )
+                        }
+                    }
                     if (needsDownload) Text(stringResource(R.string.chord_analysis_model_download))
                 } else {
                     Text(stringResource(R.string.chord_analysis_source))
@@ -399,7 +421,9 @@ private fun ChordAnalysisDialog(
         },
         confirmButton = {
             TextButton(onClick = {
-                val settings = if (usingModel) ChordAnalysisSettings(ChordAnalysisSource.MIX, method = method)
+                val settings = if (usingModel) ChordAnalysisSettings(
+                    ChordAnalysisSource.MIX, method = method, miniSmoothing = smoothing,
+                )
                     else ChordAnalysisSettings(source, rate, method)
                 onApply(settings, names.getValue(method))
             }) {
@@ -410,7 +434,13 @@ private fun ChordAnalysisDialog(
     )
 }
 
-private fun ChordAnalysisMethod.title(): Int = when (this) {
+private fun ChordMiniSmoothing.label(): Int = when (this) {
+    ChordMiniSmoothing.RAW -> R.string.chord_mini_smoothing_raw
+    ChordMiniSmoothing.LIGHT -> R.string.chord_mini_smoothing_light
+    ChordMiniSmoothing.STANDARD -> R.string.chord_mini_smoothing_standard
+}
+
+internal fun ChordAnalysisMethod.title(): Int = when (this) {
     ChordAnalysisMethod.CHORD_MINI -> R.string.chord_analysis_method_mini
     ChordAnalysisMethod.STANDARD -> R.string.chord_analysis_method_standard
     ChordAnalysisMethod.HPCP -> R.string.chord_analysis_method_hpcp

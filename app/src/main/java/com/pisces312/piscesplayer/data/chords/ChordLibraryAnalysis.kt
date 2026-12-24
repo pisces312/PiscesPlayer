@@ -27,7 +27,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
-internal enum class ChordLibraryPhase { IDLE, CHECKING, ANALYZING, PAUSED, COMPLETE, FAILED }
+internal enum class ChordLibraryPhase { IDLE, CHECKING, DOWNLOADING, ANALYZING, PAUSED, COMPLETE, FAILED, MODEL_FAILED }
 
 internal data class ChordLibraryProgress(
     val total: Int,
@@ -42,6 +42,8 @@ internal data class ChordLibraryState(
     val phase: ChordLibraryPhase,
     val progress: ChordLibraryProgress? = null,
     val currentTitle: String? = null,
+    val method: ChordAnalysisMethod = ChordAnalysisMethod.STANDARD,
+    val modelDownload: Float? = null,
 )
 
 @Singleton
@@ -54,7 +56,7 @@ internal class ChordLibraryAnalysis @Inject constructor(
     @AppScope scope: CoroutineScope,
 ) {
     private enum class Mode { IDLE, ACTIVE, PAUSED }
-    private data class Request(val mode: Mode, val revision: Long = 0L)
+    private data class Request(val mode: Mode, val method: ChordAnalysisMethod, val revision: Long = 0L)
 
     private val preferences = context.getSharedPreferences("chord-library-analysis", Context.MODE_PRIVATE)
     private val initialMode = when (preferences.getString("mode", null)) {
@@ -62,19 +64,26 @@ internal class ChordLibraryAnalysis @Inject constructor(
         Mode.PAUSED.name -> Mode.PAUSED
         else -> Mode.IDLE
     }
-    private val requests = MutableStateFlow(Request(initialMode))
+    private val initialMethod = preferences.getString("method", null).let { name ->
+        ChordAnalysisMethod.entries.firstOrNull { it.name == name } ?: ChordAnalysisMethod.STANDARD
+    }
+    private val requests = MutableStateFlow(Request(initialMode, initialMethod))
     private val foreground = MutableStateFlow(false)
-    private val mutableState = MutableStateFlow(ChordLibraryState(initialMode.phase()))
+    private val mutableState = MutableStateFlow(ChordLibraryState(initialMode.phase(), method = initialMethod))
+    private var lastStartedRevision = 0L
     val state = mutableState.asStateFlow()
 
     init {
         scope.launch {
             combine(foreground, requests) { visible, request -> visible to request }
                 .collectLatest { (visible, request) ->
+                    if (mutableState.value.method != request.method) {
+                        mutableState.value = ChordLibraryState(request.mode.phase(), method = request.method)
+                    }
                     if (request.mode != Mode.ACTIVE) {
-                        mutableState.update { it.copy(phase = request.mode.phase(), currentTitle = null) }
+                        mutableState.update { it.copy(phase = request.mode.phase(), currentTitle = null, modelDownload = null) }
                     } else if (visible) {
-                        observeLibrary()
+                        observeLibrary(request)
                     }
                 }
         }
@@ -84,17 +93,20 @@ internal class ChordLibraryAnalysis @Inject constructor(
         foreground.value = visible
     }
 
-    fun startOrRefresh() = request(Mode.ACTIVE)
+    fun needsModelDownload(method: ChordAnalysisMethod) =
+        method == ChordAnalysisMethod.CHORD_MINI && !chords.get().hasChordMiniModel()
 
-    fun pause() = request(Mode.PAUSED)
+    fun startOrRefresh(method: ChordAnalysisMethod = requests.value.method) = request(Mode.ACTIVE, method)
 
-    private fun request(mode: Mode) {
+    fun pause() = request(Mode.PAUSED, requests.value.method)
+
+    private fun request(mode: Mode, method: ChordAnalysisMethod) {
         val current = requests.value
-        if (current.mode != mode) preferences.edit().putString("mode", mode.name).apply()
-        requests.value = Request(mode, current.revision + 1)
+        preferences.edit().putString("mode", mode.name).putString("method", method.name).apply()
+        requests.value = Request(mode, method, current.revision + 1)
     }
 
-    private suspend fun observeLibrary() {
+    private suspend fun observeLibrary(request: Request) {
         try {
             val repository = chords.get()
             val songs = music.get().getAudioFiles().map { it.chordLibrarySongs(repository::supports) }
@@ -103,7 +115,11 @@ internal class ChordLibraryAnalysis @Inject constructor(
             mutableState.update { it.copy(phase = ChordLibraryPhase.CHECKING, currentTitle = null) }
             combine(songs, changes) { tracks, _ -> tracks }
                 .conflate()
-                .collect { analyze(it, repository) }
+                .collect {
+                    val retryFailures = request.revision != lastStartedRevision
+                    lastStartedRevision = request.revision
+                    analyze(it, repository, request.method, retryFailures)
+                }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -112,14 +128,19 @@ internal class ChordLibraryAnalysis @Inject constructor(
         }
     }
 
-    private suspend fun analyze(songs: List<Song>, repository: ChordRepository) {
+    private suspend fun analyze(
+        songs: List<Song>,
+        repository: ChordRepository,
+        method: ChordAnalysisMethod,
+        retryFailures: Boolean,
+    ) {
         mutableState.update { it.copy(phase = ChordLibraryPhase.CHECKING, currentTitle = null) }
         var progress = ChordLibraryProgress(songs.size)
         val pending = mutableListOf<Pair<Song, ChordSource>>()
         for (song in songs) {
             currentCoroutineContext().ensureActive()
             val entry = try {
-                repository.inspectCache(song)
+                repository.inspectCache(song, method)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -130,33 +151,56 @@ internal class ChordLibraryAnalysis @Inject constructor(
             when (entry.status) {
                 ChordCacheStatus.AVAILABLE -> progress = progress.copy(ready = progress.ready + 1)
                 ChordCacheStatus.REMOVED -> progress = progress.copy(removed = progress.removed + 1)
-                ChordCacheStatus.MISSING -> if (preferences.getString(entry.source.fileName, null) == entry.source.stamp()) {
+                ChordCacheStatus.MISSING -> if (
+                    !retryFailures && preferences.getString(failureKey(method, entry.source), null) == entry.source.stamp()
+                ) {
                     progress = progress.copy(failed = progress.failed + 1)
                 } else {
                     pending += song to entry.source
                 }
             }
         }
+        val model = if (method == ChordAnalysisMethod.CHORD_MINI && pending.isNotEmpty()) {
+            try {
+                repository.prepareChordMini { fraction ->
+                    if (fraction != null) {
+                        mutableState.value = ChordLibraryState(ChordLibraryPhase.DOWNLOADING, progress,
+                            method = method, modelDownload = fraction)
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Timber.w(error, "Could not prepare ChordMini for the library")
+                mutableState.value = ChordLibraryState(ChordLibraryPhase.MODEL_FAILED, progress, method = method)
+                return
+            }
+        } else null
         for ((song, source) in pending) {
             currentCoroutineContext().ensureActive()
-            mutableState.value = ChordLibraryState(ChordLibraryPhase.ANALYZING, progress, song.title)
+            mutableState.value = ChordLibraryState(ChordLibraryPhase.ANALYZING, progress, song.title, method)
+            val key = failureKey(method, source)
             try {
-                val result = repository.load(song)
-                progress = if (result.versions.active != null) progress.copy(ready = progress.ready + 1)
+                val result = repository.generateForLibrary(song, source, method, model)
+                progress = if (result == ChordCacheStatus.AVAILABLE) progress.copy(ready = progress.ready + 1)
                     else progress.copy(removed = progress.removed + 1)
-                if (preferences.contains(source.fileName)) preferences.edit().remove(source.fileName).apply()
+                if (preferences.contains(key)) preferences.edit().remove(key).apply()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 currentCoroutineContext().ensureActive()
                 Timber.w(error, "Could not analyze a song for the chord library")
-                preferences.edit().putString(source.fileName, source.stamp()).apply()
+                preferences.edit().putString(key, source.stamp()).apply()
                 progress = progress.copy(failed = progress.failed + 1)
             }
             mutableState.update { it.copy(progress = progress) }
         }
-        mutableState.value = ChordLibraryState(ChordLibraryPhase.COMPLETE, progress)
+        mutableState.value = ChordLibraryState(ChordLibraryPhase.COMPLETE, progress, method = method)
     }
+
+    // Keep the original Standard DSP failure keys for existing installations.
+    private fun failureKey(method: ChordAnalysisMethod, source: ChordSource) =
+        if (method == ChordAnalysisMethod.STANDARD) source.fileName else "${method.name}/${source.fileName}"
 
     private fun Mode.phase(): ChordLibraryPhase = when (this) {
         Mode.IDLE -> ChordLibraryPhase.IDLE

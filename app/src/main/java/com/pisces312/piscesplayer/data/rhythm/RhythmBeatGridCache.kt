@@ -39,6 +39,7 @@ internal class RhythmBeatGridCache(private val directory: File) {
         key: RhythmBeatGridKey,
         onAnalyze: suspend (RhythmBeatGrid?) -> T,
         beatGrid: (T) -> RhythmBeatGrid,
+        saveOnMiss: Boolean = true,
     ): T {
         val name = key.fileName
         val mutex = locks[name[0].digitToInt(16)]
@@ -46,7 +47,7 @@ internal class RhythmBeatGridCache(private val directory: File) {
             val file = File(directory, name)
             val cached = withContext(Dispatchers.IO) { read(file) }
             val result = onAnalyze(cached)
-            if (cached == null) withContext(Dispatchers.IO) {
+            if (cached == null && saveOnMiss) withContext(Dispatchers.IO) {
                 ensureActive()
                 try {
                     write(file, beatGrid(result))

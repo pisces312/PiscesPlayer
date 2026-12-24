@@ -33,6 +33,7 @@ internal data class SavedMedley(
     val id: String,
     val name: String,
     val clips: List<SavedMedleyClip>,
+    val preferredMethod: ChordAnalysisMethod? = null,
 )
 
 internal class MedleyRepository @Inject constructor(
@@ -45,15 +46,18 @@ internal class MedleyRepository @Inject constructor(
     suspend fun songs() = music.getAllSongsOnce().filter(chords::supports)
         .distinctBy(Song::contentUriString)
 
-    suspend fun timeline(song: Song): ChordTimeline? =
-        chords.load(song, analyzeEmpty = true).versions.active?.result?.timeline
+    suspend fun timeline(song: Song, preferred: ChordAnalysisMethod?): ChordTimeline? =
+        chords.loadSavedTimeline(song, preferred)
+            ?: chords.load(song, analyzeEmpty = true).versions.timelineFor(preferred)
 
-    suspend fun savedTimeline(song: Song): ChordTimeline? = chords.loadSavedTimeline(song)
+    suspend fun savedTimeline(song: Song, preferred: ChordAnalysisMethod?): ChordTimeline? =
+        chords.loadSavedTimeline(song, preferred)
 
     suspend fun suggestions(
         song: Song,
         timeline: ChordTimeline,
         range: MedleyRange,
+        preferred: ChordAnalysisMethod?,
     ): MedleySuggestions? = withContext(Dispatchers.IO) {
         val phrase = timeline.medleyPhrase(range) ?: return@withContext null
         val others = music.getAllSongsOnce().chordLibrarySongs(chords::supports)
@@ -63,7 +67,7 @@ internal class MedleyRepository @Inject constructor(
         for (other in others) {
             ensureActive()
             val candidate = try {
-                chords.loadSavedTimeline(other)
+                chords.loadSavedTimeline(other, preferred)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -97,11 +101,16 @@ internal class MedleyRepository @Inject constructor(
             }
     }
 
-    suspend fun save(id: String?, name: String, clips: List<MedleyClip>): SavedMedley = withContext(Dispatchers.IO) {
+    suspend fun save(
+        id: String?,
+        name: String,
+        clips: List<MedleyClip>,
+        preferred: ChordAnalysisMethod?,
+    ): SavedMedley = withContext(Dispatchers.IO) {
         val safeId = id?.let { UUID.fromString(it).toString() } ?: UUID.randomUUID().toString()
         val medley = SavedMedley(safeId, name, clips.map { clip ->
             SavedMedleyClip(clip.key, clip.range.startMs, clip.range.endMs)
-        })
+        }, preferred)
         Files.createDirectories(directory.toPath())
         val temp = Files.createTempFile(directory.toPath(), "medley-", ".tmp")
         try {

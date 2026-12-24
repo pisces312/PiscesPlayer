@@ -5,6 +5,7 @@ import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import com.pisces312.piscesplayer.data.chords.CHORD_MINI_MAX_DURATION_MS
 import com.pisces312.piscesplayer.data.chords.ChordAnalyzer
+import com.pisces312.piscesplayer.data.chords.ChordMiniSmoothing
 import com.pisces312.piscesplayer.data.chords.ChordSegment
 import com.pisces312.piscesplayer.data.chords.ChordTimeline
 import io.github.pisces312.inference.pcm.readPcmBytes
@@ -36,6 +37,7 @@ internal fun inferChordMini(
     plan: ByteArray,
     vocabulary: List<String>,
     model: File,
+    smoothing: ChordMiniSmoothing = ChordMiniSmoothing.STANDARD,
     check: () -> Unit,
 ): ChordTimeline {
     require(rate > 0 && channels > 0)
@@ -69,7 +71,7 @@ internal fun inferChordMini(
                         for (index in 0 until validFrames) {
                             val time = ((first + index) * (HOP * 1000.0 / RATE)).roundToLong()
                             if (time >= duration) break
-                            val label = smoothedChordIndex(logits, index)
+                            val label = smoothedChordIndex(logits, index, smoothing)
                             val symbol = symbols[label]
                             val uncertain = vocabulary[label] == "X"
                             val previous = segments.lastOrNull()
@@ -100,9 +102,10 @@ internal fun chordMiniSymbol(label: String): ChordSymbol {
     return requireNotNull(ChordSymbol.parse(root + suffix))
 }
 
-private fun smoothedChordIndex(logits: FloatBuffer, frame: Int): Int {
-    val start = maxOf(frame / WINDOW * WINDOW, frame - 4)
-    val end = minOf(frame / WINDOW * WINDOW + WINDOW - 1, frame + 4)
+internal fun smoothedChordIndex(logits: FloatBuffer, frame: Int, smoothing: ChordMiniSmoothing): Int {
+    val radius = smoothing.frames / 2
+    val start = maxOf(frame / WINDOW * WINDOW, frame - radius)
+    val end = minOf(frame / WINDOW * WINDOW + WINDOW - 1, frame + radius)
     var best = 0
     var bestScore = Float.NEGATIVE_INFINITY
     for (label in 0 until CLASSES) {
