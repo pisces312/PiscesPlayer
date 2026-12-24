@@ -107,6 +107,8 @@ fun AppNavigation(
     paddingValues: PaddingValues,
     userPreferencesRepository: UserPreferencesRepository,
     onSearchBarActiveChange: (Boolean) -> Unit,
+    voiceAction: @Composable () -> Unit = {},
+    voiceModelAction: @Composable () -> Unit = {},
     onOpenSidebar: () -> Unit
 ) {
     var startDestination by remember { mutableStateOf<String?>(null) }
@@ -158,6 +160,7 @@ fun AppNavigation(
                         navController = navController, 
                         paddingValuesParent = paddingValues, 
                         playerViewModel = playerViewModel,
+                        voiceAction = voiceAction,
                         onOpenSidebar = onOpenSidebar
                     )
                 }
@@ -294,6 +297,7 @@ fun AppNavigation(
                             highlightKey = highlightKey,
                             navController = navController,
                             playerViewModel = playerViewModel,
+                            voiceModelAction = voiceModelAction,
                             onBackClick = { navController.popBackStack() }
                         )
                     }

@@ -4,8 +4,10 @@ import com.pisces312.piscesplayer.presentation.navigation.navigateSafely
 
 import android.Manifest
 import android.content.ComponentName
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
 import android.os.Bundle
 import com.pisces312.piscesplayer.utils.traceSection
@@ -64,6 +66,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -101,6 +104,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.navigation.NavHostController
+import androidx.navigation.NavController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.pisces312.piscesplayer.presentation.karaoke.KaraokeStageBackground
@@ -152,6 +156,11 @@ import com.pisces312.piscesplayer.utils.AppLocaleManager
 import com.pisces312.piscesplayer.utils.CrashHandler
 import com.pisces312.piscesplayer.utils.LogUtils
 import com.pisces312.piscesplayer.utils.shouldKeepScreenAwake
+import com.pisces312.piscesplayer.data.voice.VoiceModel
+import com.pisces312.piscesplayer.presentation.voice.VoiceAssistantButton
+import com.pisces312.piscesplayer.presentation.voice.VoiceAssistantController
+import com.pisces312.piscesplayer.presentation.voice.VoiceDownloadDialog
+import com.pisces312.piscesplayer.presentation.voice.VoiceModelDeleteButton
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
@@ -197,6 +206,12 @@ class MainActivity : ComponentActivity() {
     lateinit var themePreferencesRepository: ThemePreferencesRepository
     @Inject
     lateinit var syncManager: SyncManager
+    @Inject
+    internal lateinit var voiceModel: VoiceModel
+    private lateinit var voiceAssistant: VoiceAssistantController
+    private val voiceScreenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = voiceAssistant.refresh()
+    }
     private val _pendingPlaylistNavigation = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     private val _pendingShuffleAll = kotlinx.coroutines.flow.MutableStateFlow(false)
     private val _pendingUpdatesNavigation = kotlinx.coroutines.flow.MutableStateFlow(false)
@@ -270,6 +285,12 @@ class MainActivity : ComponentActivity() {
             return
         }
         val isTemporarySession = DatabaseVersionGuard.isTemporarySession
+        voiceAssistant = VoiceAssistantController(this, userPreferencesRepository, voiceModel, playerViewModel)
+        androidx.core.content.ContextCompat.registerReceiver(this, voiceScreenReceiver, IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -285,7 +306,8 @@ class MainActivity : ComponentActivity() {
                         playerViewModel.stablePlayerState
                             .map { state -> state.isPlaying }
                             .distinctUntilChanged(),
-                        ::shouldKeepScreenAwake,
+                        voiceAssistant.state.map { it.keepAwake }.distinctUntilChanged(),
+                        { enabled, playing, voice -> shouldKeepScreenAwake(enabled, playing) || voice },
                     ).distinctUntilChanged().collect { keepAwake ->
                         if (keepAwake) {
                             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -412,6 +434,22 @@ class MainActivity : ComponentActivity() {
             }
 
             val navController = rememberNavController()
+            DisposableEffect(navController) {
+                val blockedRoutes = setOf(
+                    Screen.KaraokeStage.route, Screen.Metronome.route, Screen.SleepSoundscape.route,
+                    Screen.MusicQuiz.route, Screen.RhythmGame.route, Screen.RhythmRecord.route,
+                    Screen.RhythmQuick.route, Screen.Medley.route, Screen.MelodyScore.route,
+                    Screen.OriginalAudioScore.route,
+                )
+                val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
+                    voiceAssistant.setNormalPage(destination.route?.let { it !in blockedRoutes } == true)
+                }
+                navController.addOnDestinationChangedListener(listener)
+                onDispose {
+                    navController.removeOnDestinationChangedListener(listener)
+                    voiceAssistant.setNormalPage(false)
+                }
+            }
             val navEntry by navController.currentBackStackEntryAsState()
             val karaokeSystemBarBackground = KaraokeStageBackground.takeIf {
                 navEntry?.destination?.route == Screen.KaraokeStage.route
@@ -421,6 +459,7 @@ class MainActivity : ComponentActivity() {
                 colorSchemePairOverride = appWideNowPlayingScheme,
                 systemBarBackground = karaokeSystemBarBackground,
             ) {
+                VoiceDownloadDialog(voiceAssistant)
                 var contentVisible by remember { mutableStateOf(false) }
                 val contentAlpha by animateFloatAsState(
                     targetValue = if (contentVisible) 1f else 0f,
@@ -1142,6 +1181,8 @@ class MainActivity : ComponentActivity() {
                                 paddingValues = innerPadding,
                                 userPreferencesRepository = userPreferencesRepository,
                                 onSearchBarActiveChange = { isSearchBarActive = it },
+                                voiceAction = { VoiceAssistantButton(voiceAssistant) },
+                                voiceModelAction = { VoiceModelDeleteButton(voiceAssistant) },
                                 onOpenSidebar = { scope.launch { drawerState.open() } }
                             )
                         }
@@ -1321,8 +1362,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
+    override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
+        super.onTopResumedActivityChanged(isTopResumedActivity)
+        if (::voiceAssistant.isInitialized) voiceAssistant.setForeground(isTopResumedActivity)
+    }
+
+    override fun onPause() {
+        if (::voiceAssistant.isInitialized) voiceAssistant.setForeground(false)
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        if (::voiceAssistant.isInitialized) unregisterReceiver(voiceScreenReceiver)
+        super.onDestroy()
     }
 
 

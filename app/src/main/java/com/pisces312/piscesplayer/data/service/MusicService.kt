@@ -556,6 +556,22 @@ class MusicService : MediaSessionService() {
         }
 
         val callback = object : MediaSession.Callback {
+            @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+            override fun onPlayerCommandRequest(
+                session: MediaSession,
+                controller: MediaSession.ControllerInfo,
+                playerCommand: Int,
+            ): Int {
+                when (playerCommand) {
+                    Player.COMMAND_PLAY_PAUSE, Player.COMMAND_STOP, Player.COMMAND_CHANGE_MEDIA_ITEMS,
+                    Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM, Player.COMMAND_SEEK_TO_DEFAULT_POSITION,
+                    Player.COMMAND_SEEK_TO_MEDIA_ITEM, Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_PREVIOUS,
+                    Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+                    Player.COMMAND_SEEK_BACK, Player.COMMAND_SEEK_FORWARD -> engine.invalidateVoicePlaybackTurn()
+                }
+                return SessionResult.RESULT_SUCCESS
+            }
+
             override fun onConnect(
                 session: MediaSession,
                 controller: MediaSession.ControllerInfo
@@ -924,6 +940,7 @@ class MusicService : MediaSessionService() {
             val player = mediaSession?.player ?: engine.masterPlayer
             when (action) {
                 PlayerActions.PLAY_PAUSE -> {
+                    engine.invalidateVoicePlaybackTurn()
                     if (player.playbackState == Player.STATE_IDLE) {
                         player.prepare()
                     }

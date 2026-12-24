@@ -36,6 +36,7 @@ import com.pisces312.piscesplayer.data.repository.MusicRepository
 import com.pisces312.piscesplayer.data.model.LyricsSourcePreference
 import com.pisces312.piscesplayer.data.worker.SyncManager
 import com.pisces312.piscesplayer.data.worker.SyncProgress
+import com.pisces312.piscesplayer.data.voice.VoiceWakePhrase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.channels.Channel
@@ -75,6 +76,8 @@ data class SettingsUiState(
     val launchTab: String = LaunchTab.HOME,
     val keepPlayingInBackground: Boolean = true,
     val keepScreenAwakeWhilePlaying: Boolean = false,
+    val offlineVoiceAssistant: Boolean = false,
+    val offlineWakePhrase: String = VoiceWakePhrase.DEFAULT,
     val resumeOnHeadsetReconnect: Boolean = false,
     val showQueueHistory: Boolean = true,
     val isCrossfadeEnabled: Boolean = false,
@@ -184,6 +187,8 @@ private sealed interface SettingsUiUpdate {
         val japaneseRomanizationEnabled: Boolean,
         val karaokeCompressNewRecordings: Boolean,
         val huggingFaceEndpoint: HuggingFaceEndpoint,
+        val offlineVoiceAssistant: Boolean,
+        val offlineWakePhrase: String,
     ) : SettingsUiUpdate
 }
 
@@ -346,6 +351,8 @@ class SettingsViewModel @Inject constructor(
                 userPreferencesRepository.japaneseRomanizationEnabledFlow,
                 userPreferencesRepository.karaokeCompressNewRecordingsFlow,
                 userPreferencesRepository.huggingFaceEndpointFlow,
+                userPreferencesRepository.offlineVoiceAssistantFlow,
+                userPreferencesRepository.offlineWakePhraseFlow,
             ) { values ->
                 val requestedAudioOutputMode = values[4] as AudioOutputMode
                 SettingsUiUpdate.Group2(
@@ -377,6 +384,8 @@ class SettingsViewModel @Inject constructor(
                     japaneseRomanizationEnabled = values[18] as Boolean,
                     karaokeCompressNewRecordings = values[19] as Boolean,
                     huggingFaceEndpoint = values[20] as HuggingFaceEndpoint,
+                    offlineVoiceAssistant = values[21] as Boolean,
+                    offlineWakePhrase = values[22] as String,
                 )
             }.collect { update ->
                 _uiState.update { state ->
@@ -402,6 +411,8 @@ class SettingsViewModel @Inject constructor(
                         japaneseRomanizationEnabled = update.japaneseRomanizationEnabled,
                         karaokeCompressNewRecordings = update.karaokeCompressNewRecordings,
                         huggingFaceEndpoint = update.huggingFaceEndpoint,
+                        offlineVoiceAssistant = update.offlineVoiceAssistant,
+                        offlineWakePhrase = update.offlineWakePhrase,
                     )
                 }
             }
@@ -667,6 +678,14 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             userPreferencesRepository.setKeepScreenAwakeWhilePlaying(enabled)
         }
+    }
+
+    fun setOfflineVoiceAssistant(enabled: Boolean) {
+        viewModelScope.launch { userPreferencesRepository.setOfflineVoiceAssistant(enabled) }
+    }
+
+    internal fun setOfflineWakePhrase(phrase: String) {
+        viewModelScope.launch { userPreferencesRepository.setOfflineWakePhrase(phrase) }
     }
 
     fun setResumeOnHeadsetReconnect(enabled: Boolean) {

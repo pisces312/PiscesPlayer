@@ -21,6 +21,7 @@ Network features are optional and user-controlled:
 - The main melody score uses a GAME model stored in the app’s private storage. Tapping Download model fetches the official release archive from GitHub. Song audio and transcription stay on the device.
 - Original audio scores use a Basic Pitch model stored in the app’s private storage. Tapping Download model fetches its pinned ONNX file from the Spotify Basic Pitch repository via the GitHub API. Song audio and transcription stay on the device.
 - ChordMini chord analysis downloads a pinned ONNX model when you choose Download and analyze. AI settings let you choose the official Hugging Face site or the third-party HF-Mirror. The model is stored privately. Audio and chord versions stay on the device.
+- The offline voice assistant downloads four checksum-verified model files from ModelScope when you approve the first download. The model is kept in private storage and can be removed in Playback settings.
 - Vocal separation and solo piano transcription can download their Spleeter and Transkun model files from GitHub when requested. The app runs these models on the device.
 - The optional classical MIDI collection is downloaded from Sound Toolkit GitHub Releases when requested. The bundled offline inference service processes audio and model weights locally in a separate Android app process.
 - The optional sleep soundscape pack is downloaded from Sound Toolkit GitHub Releases only when requested on the Sleep sounds screen (or imported from a local ZIP). Downloaded audio is stored in the app's private files area and playback stays on the device.
@@ -33,6 +34,8 @@ Server credentials and preferences are stored locally. The app does not sell or 
 PiscesPlayer requests media/file permissions to scan and play local music, read artwork, edit metadata, and export/import user backups. It also declares `ACCESS_COARSE_LOCATION` for the optional device-location weather source described above (read only when the user requests that context, never in the background); `ACCESS_FINE_LOCATION` is declared with maxSdkVersion 30 for older Android builds only. Optional Navidrome/Subsonic and Jellyfin downloads are stored in the app's private files area for offline playback and are excluded from Android cloud backup and device transfer.
 
 Karaoke requests microphone permission when you choose to record. It records only during the foreground karaoke session and mixes the microphone audio and accompaniment on the device. The app retains one completed draft in private storage. Android system backups and device transfers exclude it. You can include it in a `.pxpc` creative backup that you save locally. A WAV or MP3 export is saved to the folder you choose in Android's folder picker.
+
+The offline voice assistant requests microphone permission when enabled. It listens with PiscesPlayer in the foreground and the screen on and unlocked. The assistant stores the chosen wake phrase in local settings and detects it and fixed playback commands locally. Microphone samples are processed in memory and are never saved or uploaded. Android's diagnostic log records assistant state changes and accepted playback actions, without microphone samples or the configured wake phrase.
 
 ## Crash Reports
 

@@ -432,6 +432,28 @@ object SettingsRegistry {
                 }
             ),
             SettingSpec(
+                id = "playback_offline_voice",
+                itemKey = "item_playback_offline_voice",
+                titleRes = R.string.voice_assistant_title,
+                subtitleRes = R.string.voice_assistant_summary,
+                category = SettingsCategory.PLAYBACK,
+                subscreenRoute = Screen.SettingsCategory.createRoute("playback"),
+                type = SettingType.SWITCH,
+                keywordsStatic = listOf("voice", "microphone", "wake", "driving", "语音", "唤醒", "小鱼"),
+                getValue = { it.offlineVoiceAssistant },
+                onToggle = { viewModel, checked -> viewModel.setOfflineVoiceAssistant(checked) },
+            ),
+            SettingSpec(
+                id = "playback_voice_wake_phrase",
+                itemKey = "item_playback_voice_wake_phrase",
+                titleRes = R.string.voice_wake_phrase_title,
+                subtitleRes = R.string.voice_wake_phrase_help,
+                category = SettingsCategory.PLAYBACK,
+                subscreenRoute = Screen.SettingsCategory.createRoute("playback"),
+                type = SettingType.NAVIGABLE_CARD,
+                keywordsStatic = listOf("voice", "wake word", "keyword", "语音", "唤醒词", "小鱼"),
+            ),
+            SettingSpec(
                 id = "playback_replaygain",
                 itemKey = "item_playback_replaygain",
                 titleRes = R.string.setcat_replaygain_enable_title,

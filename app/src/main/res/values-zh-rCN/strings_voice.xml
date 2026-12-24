@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="voice_assistant_title">离线语音助手</string>
+    <string name="voice_assistant_summary">喊出唤醒词后说普通话播放指令。播放器在前台且屏幕亮着时监听。</string>
+    <string name="voice_wake_phrase_title">唤醒词</string>
+    <string name="voice_wake_phrase_help">请输入 3 至 8 个汉字。</string>
+    <string name="voice_wake_phrase_invalid">请输入 3 至 8 个模型支持读音的汉字。</string>
+    <string name="voice_wake_phrase_pinyin">读音为 %1$s</string>
+    <string name="voice_wake_phrase_reset">使用默认词</string>
+    <string name="voice_enable">开启离线语音助手</string>
+    <string name="voice_preparing">正在准备语音助手</string>
+    <string name="voice_standby">正在等待「%1$s」，点按关闭</string>
+    <string name="voice_say_command">请说播放指令</string>
+    <string name="voice_unavailable">语音助手暂不可用</string>
+    <string name="voice_microphone_required">请允许使用麦克风，以开启离线语音助手。</string>
+    <string name="voice_download_explanation">下载一次普通话语音模型（5.2 MiB），即可离线使用播放指令。</string>
+    <string name="voice_download_action">下载模型</string>
+    <string name="voice_download_retry">重试下载</string>
+    <string name="voice_download_failed">语音模型下载失败。请检查网络连接后重试。</string>
+    <string name="voice_delete_model">删除已下载的语音模型</string>
+</resources>

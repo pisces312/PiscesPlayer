@@ -1,5 +1,8 @@
 package com.pisces312.piscesplayer.presentation.viewmodel
 
+import com.pisces312.piscesplayer.data.voice.VoiceCommand
+import com.pisces312.piscesplayer.data.voice.returnsToPriorPlayback
+
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.net.Uri
@@ -4053,6 +4056,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun playPause() {
+        dualPlayerEngine.invalidateVoicePlaybackTurn()
         val controller = mediaController
         if (controller == null || !controller.isConnected) {
             playbackStateHolder.playPause()
@@ -4062,39 +4066,92 @@ class PlayerViewModel @Inject constructor(
         if (controller.isPlaying) {
             controller.pause()
         } else {
-            if (controller.currentMediaItem == null) {
-                val currentQueue = _playerUiState.value.currentPlaybackQueue
-                val currentSong = playbackStateHolder.stablePlayerState.value.currentSong
-                when {
-                    currentQueue.isNotEmpty() && currentSong != null -> {
-                        viewModelScope.launch {
-                            transitionSchedulerJob?.cancel()
-                            internalPlaySongs(
-                                currentQueue.toList(),
-                                currentSong,
-                                _playerUiState.value.currentQueueSourceName
-                            )
-                        }
+            startPlayback(controller)
+        }
+    }
+
+    private fun startPlayback(controller: MediaController) {
+        if (controller.currentMediaItem == null) {
+            val currentQueue = _playerUiState.value.currentPlaybackQueue
+            val currentSong = playbackStateHolder.stablePlayerState.value.currentSong
+            when {
+                currentQueue.isNotEmpty() && currentSong != null -> {
+                    viewModelScope.launch {
+                        transitionSchedulerJob?.cancel()
+                        internalPlaySongs(
+                            currentQueue.toList(),
+                            currentSong,
+                            _playerUiState.value.currentQueueSourceName
+                        )
                     }
-                    currentSong != null -> loadAndPlaySong(currentSong)
-                    else -> {
-                        viewModelScope.launch {
-                            val fallbackSong = musicRepository.getFirstPlayableSong()
-                            if (fallbackSong != null) {
-                                loadAndPlaySong(fallbackSong)
-                            } else {
-                                controller.play()
-                            }
+                }
+                currentSong != null -> loadAndPlaySong(currentSong)
+                else -> {
+                    viewModelScope.launch {
+                        val fallbackSong = musicRepository.getFirstPlayableSong()
+                        if (fallbackSong != null) {
+                            loadAndPlaySong(fallbackSong)
+                        } else {
+                            controller.play()
                         }
                     }
                 }
-            } else {
-                if (controller.playbackState == Player.STATE_IDLE && queueTimelineSource.mediaItemCount > 0) {
-                    controller.prepare()
-                }
-                controller.play()
+            }
+        } else {
+            if (controller.playbackState == Player.STATE_IDLE && queueTimelineSource.mediaItemCount > 0) {
+                controller.prepare()
+            }
+            controller.play()
+        }
+    }
+
+    internal fun beginVoicePlaybackTurn(): Long {
+        cancelPendingFullQueuePlayback()
+        cancelPendingDirectPlayback()
+        transitionSchedulerJob?.cancel()
+        return dualPlayerEngine.beginVoicePlaybackTurn()
+    }
+
+    internal fun finishVoicePlaybackTurn(turn: Long, command: VoiceCommand?, restore: Boolean = true) {
+        val wasPlaying = dualPlayerEngine.consumeVoicePlaybackTurn(turn) ?: return
+        val controller = mediaController?.takeIf { it.isConnected }
+        val player = controller ?: dualPlayerEngine.masterPlayer
+        fun play() {
+            if (player.playWhenReady) return
+            if (controller != null) startPlayback(controller) else if (player.currentMediaItem != null) {
+                if (player.playbackState == Player.STATE_IDLE) player.prepare()
+                player.play()
             }
         }
+
+        when (command) {
+            null -> Unit
+            VoiceCommand.PAUSE -> if (player.playWhenReady) player.pause()
+            VoiceCommand.STOP -> {
+                if (player.playWhenReady) player.pause()
+                if (player.isCurrentMediaItemSeekable) seekTo(0L)
+            }
+            VoiceCommand.RESTART -> if (player.isCurrentMediaItemSeekable) {
+                seekTo(0L)
+                play()
+            } else if (wasPlaying) play()
+            VoiceCommand.NEXT -> {
+                if (player.hasNextMediaItem() && player.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)) {
+                    player.seekToNextMediaItem()
+                }
+            }
+            VoiceCommand.PREVIOUS -> {
+                if (player.hasPreviousMediaItem() && player.isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)) {
+                    player.seekToPreviousMediaItem()
+                }
+            }
+            VoiceCommand.SHUFFLE -> if (player.currentMediaItem != null) {
+                play()
+                if (!stablePlayerState.value.isShuffleEnabled) toggleShuffle()
+            }
+            VoiceCommand.PLAY -> play()
+        }
+        if (restore && wasPlaying && command.returnsToPriorPlayback()) play()
     }
 
     fun seekTo(position: Long) {

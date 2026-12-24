@@ -123,6 +123,7 @@ fun HomeScreen(
     playlistViewModel: PlaylistViewModel = hiltViewModel(),
     settingsViewModel: SettingsViewModel = hiltViewModel(),
     onOpenSidebar: () -> Unit,
+    voiceAction: @Composable () -> Unit = {},
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
@@ -507,9 +508,7 @@ fun HomeScreen(
                     onHelpClick = { sheet = HomeSheet.Help },
                     isScrolled = listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0,
                     modifier = Modifier,
-                    // v1.3.3: cloud / 入梦 are grid cards; the top bar keeps only the
-                    // settings button at the far right.
-                    extraActions = { Spacer(Modifier.width(14.dp)) },
+                    extraActions = voiceAction,
                 )
             }
         },

@@ -29,6 +29,7 @@ import kotlin.text.get
 import kotlin.text.set
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import com.pisces312.piscesplayer.data.voice.VoiceWakePhrase
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
@@ -162,6 +163,8 @@ constructor(
         val KEEP_PLAYING_IN_BACKGROUND = booleanPreferencesKey("keep_playing_in_background")
         val KEEP_SCREEN_AWAKE_WHILE_PLAYING =
                 booleanPreferencesKey("keep_screen_awake_while_playing")
+        val OFFLINE_VOICE_ASSISTANT = booleanPreferencesKey("offline_voice_assistant")
+        val OFFLINE_WAKE_PHRASE = stringPreferencesKey("offline_wake_phrase")
         val IS_CROSSFADE_ENABLED = booleanPreferencesKey("is_crossfade_enabled")
         val AUDIO_OUTPUT_MODE = stringPreferencesKey("audio_output_mode_v1")
         val SMART_CROSSFADE_ENABLED = booleanPreferencesKey("smart_crossfade_enabled")
@@ -1004,6 +1007,14 @@ constructor(
                 preferences[PreferencesKeys.KEEP_SCREEN_AWAKE_WHILE_PLAYING] ?: false
             }.distinctUntilChanged()
 
+    val offlineVoiceAssistantFlow: Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.OFFLINE_VOICE_ASSISTANT] ?: false
+    }.distinctUntilChanged()
+
+    internal val offlineWakePhraseFlow: Flow<String> = dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.OFFLINE_WAKE_PHRASE] ?: VoiceWakePhrase.DEFAULT
+    }.distinctUntilChanged()
+
     val resumeOnHeadsetReconnectFlow: Flow<Boolean> =
             dataStore.data.map { preferences ->
                 preferences[PreferencesKeys.RESUME_ON_HEADSET_RECONNECT] ?: false
@@ -1548,6 +1559,14 @@ constructor(
         dataStore.edit { preferences ->
             preferences[PreferencesKeys.KEEP_SCREEN_AWAKE_WHILE_PLAYING] = enabled
         }
+    }
+
+    suspend fun setOfflineVoiceAssistant(enabled: Boolean) {
+        dataStore.edit { it[PreferencesKeys.OFFLINE_VOICE_ASSISTANT] = enabled }
+    }
+
+    internal suspend fun setOfflineWakePhrase(phrase: String) {
+        dataStore.edit { it[PreferencesKeys.OFFLINE_WAKE_PHRASE] = phrase }
     }
 
     suspend fun setResumeOnHeadsetReconnect(enabled: Boolean) {

@@ -1,5 +1,7 @@
 package com.pisces312.piscesplayer.data.service.player
 
+import com.pisces312.piscesplayer.data.voice.VoicePlaybackTurn
+
 import com.pisces312.piscesplayer.data.stems.stemWriteLock
 import android.app.ActivityManager
 import android.content.Context
@@ -384,6 +386,7 @@ class DualPlayerEngine @Inject constructor(
 
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private var audioFocusRequest: AudioFocusRequest? = null
+    private val voicePlaybackTurn = VoicePlaybackTurn()
     private var isFocusLossPause = false
     private var lastPlayWhenReadyAtMs: Long = 0L
     private var lastPlayingAtMs: Long = 0L
@@ -405,6 +408,7 @@ class DualPlayerEngine @Inject constructor(
     private val focusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
         when (focusChange) {
             AudioManager.AUDIOFOCUS_LOSS -> {
+                voicePlaybackTurn.invalidate()
                 Timber.tag("TransitionDebug").d("AudioFocus LOSS. Pausing.")
                 isFocusLossPause = false
                 playerA.playWhenReady = false
@@ -412,6 +416,7 @@ class DualPlayerEngine @Inject constructor(
                 abandonAudioFocus()
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                voicePlaybackTurn.invalidate()
                 Timber.tag("TransitionDebug").d("AudioFocus LOSS_TRANSIENT. Pausing.")
                 val auxiliaryPlayer = playerB
                 isFocusLossPause = shouldResumeAfterTransientAudioFocusLoss(
@@ -438,6 +443,7 @@ class DualPlayerEngine @Inject constructor(
     private val masterPlayerListener = object : Player.Listener, AnalyticsListener, ExoPlayer.AudioOffloadListener {
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             if (playWhenReady) {
+                voicePlaybackTurn.invalidate()
                 metronome.stop()
                 lastPlayWhenReadyAtMs = SystemClock.elapsedRealtime()
                 requestAudioFocus()
@@ -510,6 +516,7 @@ class DualPlayerEngine @Inject constructor(
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            voicePlaybackTurn.invalidate()
             lastMediaItemTransitionAtMs = SystemClock.elapsedRealtime()
             cancelAudioOffloadFallback()
             if (isChangingStemSource) return
@@ -648,6 +655,7 @@ class DualPlayerEngine @Inject constructor(
      * batch and can race with onPlaybackStateChanged on some Media3 versions.
      */
     fun notifyExternalSeekInitiated() {
+        voicePlaybackTurn.invalidate()
         lastSeekAtMs = SystemClock.elapsedRealtime()
     }
 
@@ -773,7 +781,20 @@ class DualPlayerEngine @Inject constructor(
         pauseForExclusivePlayback(keepPresentedTrack = true)
     }
 
-    private fun pauseForExclusivePlayback(keepPresentedTrack: Boolean) {
+    internal fun beginVoicePlaybackTurn(): Long {
+        val wasPlaying = masterPlayer.let {
+            it.playWhenReady && it.currentMediaItem != null && it.playbackState != Player.STATE_ENDED
+        } || (transitionRunning && playerB?.playWhenReady == true)
+        if (wasPlaying) pauseForExclusivePlayback(keepPresentedTrack = true, releaseFocus = false)
+        return voicePlaybackTurn.begin(wasPlaying)
+    }
+
+    internal fun consumeVoicePlaybackTurn(id: Long): Boolean? = voicePlaybackTurn.consume(id)
+
+    internal fun invalidateVoicePlaybackTurn() = voicePlaybackTurn.invalidate()
+
+    private fun pauseForExclusivePlayback(keepPresentedTrack: Boolean, releaseFocus: Boolean = keepPresentedTrack) {
+        voicePlaybackTurn.invalidate()
         if (!isReleased && ::playerA.isInitialized) {
             isFocusLossPause = false
             if (playerA.playWhenReady) playerA.pause()
@@ -789,7 +810,7 @@ class DualPlayerEngine @Inject constructor(
             } else if (transitionRunning) {
                 cancelNext()
             }
-            if (keepPresentedTrack) abandonAudioFocus()
+            if (releaseFocus) abandonAudioFocus()
         }
     }
 
@@ -1797,6 +1818,7 @@ class DualPlayerEngine @Inject constructor(
     }
 
     fun release() {
+        voicePlaybackTurn.invalidate()
         invalidateActiveTransition()
         preResolutionJob?.cancel()
         cancelAudioOffloadFallback()

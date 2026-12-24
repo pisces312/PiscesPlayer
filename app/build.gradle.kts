@@ -18,9 +18,16 @@ import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.net.URI
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.security.MessageDigest
+import java.util.HexFormat
 import java.util.jar.JarEntry
 import java.util.jar.JarOutputStream
 import java.util.zip.ZipFile
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 plugins {
     alias(libs.plugins.android.application)
@@ -30,6 +37,116 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.baselineprofile)
     id("kotlin-parcelize")
+}
+
+abstract class FetchSherpaRuntime : DefaultTask() {
+    @get:Input abstract val offline: Property<Boolean>
+    @get:Input abstract val release: Property<String>
+    @get:OutputFile abstract val archive: RegularFileProperty
+
+    @TaskAction
+    fun fetch() {
+        val output = archive.get().asFile
+        fun matches(file: File): Boolean = file.isFile &&
+            HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(file.readBytes())) ==
+            "03f9c4df965f21c71269365a7951a7f23b5696fddd093fa318c80d65550ab780"
+        if (matches(output)) return
+        if (offline.get()) throw GradleException("Sherpa-ONNX runtime is missing from the Gradle cache")
+        output.parentFile.mkdirs()
+        val temporary = File.createTempFile("sherpa-", ".part", output.parentFile)
+        try {
+            val connection = URI("https://github.com/k2-fsa/sherpa-onnx/releases/download/v${release.get()}/${output.name}")
+                .toURL().openConnection().apply {
+                    connectTimeout = 30_000
+                    readTimeout = 120_000
+                }
+            connection.getInputStream().use { input -> temporary.outputStream().use { input.copyTo(it) } }
+            check(matches(temporary)) { "Unexpected Sherpa-ONNX runtime checksum" }
+            temporary.copyTo(output, overwrite = true)
+        } finally {
+            temporary.delete()
+        }
+    }
+}
+
+val sherpaVersion = "1.13.4"
+val sherpaRuntime = tasks.register<FetchSherpaRuntime>("fetchSherpaRuntime") {
+    offline.set(gradle.startParameter.isOffline)
+    release.set(sherpaVersion)
+    archive.set(rootProject.layout.projectDirectory.file(".gradle/voice/sherpa-onnx-$sherpaVersion.aar"))
+}
+
+abstract class PrepareSherpaRuntime : DefaultTask() {
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val upstream: RegularFileProperty
+    @get:Input abstract val onnxRuntimeVersion: Property<String>
+    @get:OutputFile abstract val archive: RegularFileProperty
+
+    @TaskAction
+    fun prepare() {
+        check(onnxRuntimeVersion.get() == "1.28.0") {
+            "Verify the Sherpa-ONNX JNI binding before changing ONNX Runtime"
+        }
+        val output = archive.get().asFile
+        output.parentFile.mkdirs()
+        ZipFile(upstream.get().asFile).use { source ->
+            ZipOutputStream(output.outputStream().buffered()).use { target ->
+                // The app uses Sherpa's Java API and supplies its ONNX Runtime dependency separately.
+                source.entries().asSequence().filter { entry ->
+                    !entry.name.startsWith("jni/") || entry.name.endsWith("/libsherpa-onnx-jni.so")
+                }.forEach { entry ->
+                    target.putNextEntry(ZipEntry(entry.name).apply { time = entry.time })
+                    source.getInputStream(entry).use { input ->
+                        if (entry.name.startsWith("jni/")) {
+                            target.write(bindSherpaToPlayerRuntime(entry.name, input.readBytes()))
+                        } else {
+                            input.copyTo(target)
+                        }
+                    }
+                    target.closeEntry()
+                }
+            }
+        }
+    }
+
+    private fun bindSherpaToPlayerRuntime(entryName: String, bytes: ByteArray): ByteArray {
+        // Offsets of .gnu.version_r and .dynstr in the checksum-pinned Sherpa 1.13.4 AAR.
+        val (versionNeeds, strings) = when (entryName.split('/')[1]) {
+            "arm64-v8a" -> 0x220c to 0x2fc4
+            "armeabi-v7a" -> 0x1784 to 0x2530
+            "x86_64" -> 0x21d8 to 0x2f7c
+            "x86" -> 0x17b8 to 0x257c
+            else -> error("Unexpected Sherpa library: $entryName")
+        }
+        val elf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        val oldVersion = "VERS_1.27.0\u0000"
+        val newVersion = "VERS_1.28.0\u0000"
+        val libraryName = "libonnxruntime.so\u0000".encodeToByteArray()
+        val libraryOffset = strings + elf.getInt(versionNeeds + 4)
+        val versionAux = versionNeeds + elf.getInt(versionNeeds + 8)
+        val versionOffset = strings + elf.getInt(versionAux + 8)
+        check(elf.getShort(versionNeeds).toInt() == 1 && elf.getShort(versionNeeds + 2).toInt() == 1 &&
+            bytes.copyOfRange(libraryOffset, libraryOffset + libraryName.size).contentEquals(libraryName) &&
+            bytes.copyOfRange(versionOffset, versionOffset + oldVersion.length).contentEquals(oldVersion.encodeToByteArray()) &&
+            elf.getInt(versionAux) == elfVersionHash(oldVersion)
+        ) { "Unexpected ONNX Runtime version requirement in $entryName" }
+
+        // Sherpa imports only OrtGetApiBase. ORT 1.28.0 still supplies the API 27 table it requests.
+        // The same-length version name and SysV hash are the only changes to the ELF.
+        newVersion.encodeToByteArray().copyInto(bytes, versionOffset)
+        elf.putInt(versionAux, elfVersionHash(newVersion))
+        return bytes
+    }
+
+    private fun elfVersionHash(version: String): Int = version.trimEnd('\u0000').fold(0) { hash, character ->
+        val bits = (hash shl 4) + character.code
+        (bits xor ((bits and 0xf0000000.toInt()) ushr 24)) and 0x0fffffff
+    }
+}
+
+val prepareSherpaRuntime = tasks.register<PrepareSherpaRuntime>("prepareSherpaRuntime") {
+    upstream.set(sherpaRuntime.flatMap { it.archive })
+    onnxRuntimeVersion.set(libs.versions.onnxRuntime)
+    archive.set(layout.buildDirectory.file("voice/sherpa-onnx-$sherpaVersion.aar"))
 }
 
 /**
@@ -574,6 +691,7 @@ dependencies {
     implementation("io.github.pisces312:inference-onnx:0.1.0")
     implementation("io.github.pisces312:car-lyrics-android:0.1.0")
     implementation(libs.onnxruntime.android)
+    implementation(files(prepareSherpaRuntime.flatMap { it.archive }).builtBy(prepareSherpaRuntime))
 
     coreLibraryDesugaring(libs.desugar.jdk.libs)
     implementation(libs.androidx.profileinstaller)

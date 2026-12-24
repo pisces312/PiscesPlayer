@@ -207,6 +207,7 @@ import com.pisces312.piscesplayer.presentation.viewmodel.LyricsRefreshProgress
 import com.pisces312.piscesplayer.presentation.viewmodel.M3uSyncViewModel
 import com.pisces312.piscesplayer.presentation.viewmodel.PlayerViewModel
 import com.pisces312.piscesplayer.presentation.viewmodel.SettingsViewModel
+import com.pisces312.piscesplayer.presentation.voice.VoiceWakePhraseSetting
 import com.pisces312.piscesplayer.ui.theme.RoundedSans
 import com.pisces312.piscesplayer.utils.AppLogCollector
 import com.pisces312.piscesplayer.presentation.components.rememberModalSheetState
@@ -228,6 +229,7 @@ fun SettingsCategoryScreen(
     settingsViewModel: SettingsViewModel = hiltViewModel(),
     m3uSyncViewModel: M3uSyncViewModel = hiltViewModel(),
     statsViewModel: com.pisces312.piscesplayer.presentation.viewmodel.StatsViewModel = hiltViewModel(),
+    voiceModelAction: @Composable () -> Unit = {},
     onBackClick: () -> Unit
 ) {
     val category = SettingsCategory.fromId(categoryId) ?: return
@@ -1059,6 +1061,22 @@ fun SettingsCategoryScreen(
                                         highlightKey,
                                     ),
                                 )
+                            }
+
+                            SettingsSubsection(title = stringResource(R.string.voice_assistant_title)) {
+                                SwitchSettingItem(
+                                    title = stringResource(R.string.voice_assistant_title),
+                                    subtitle = stringResource(R.string.voice_assistant_summary),
+                                    checked = uiState.offlineVoiceAssistant,
+                                    onCheckedChange = settingsViewModel::setOfflineVoiceAssistant,
+                                    modifier = Modifier.settingHighlight("item_playback_offline_voice", highlightKey),
+                                )
+                                VoiceWakePhraseSetting(
+                                    phrase = uiState.offlineWakePhrase,
+                                    onSave = settingsViewModel::setOfflineWakePhrase,
+                                    modifier = Modifier.settingHighlight("item_playback_voice_wake_phrase", highlightKey),
+                                )
+                                voiceModelAction()
                             }
 
                             SettingsSubsection(title = stringResource(R.string.setcat_replaygain_section)) {
