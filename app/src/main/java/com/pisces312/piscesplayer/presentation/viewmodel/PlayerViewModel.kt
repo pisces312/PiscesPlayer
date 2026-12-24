@@ -1,6 +1,7 @@
 package com.pisces312.piscesplayer.presentation.viewmodel
 
 import com.pisces312.piscesplayer.data.voice.VoiceCommand
+import com.pisces312.piscesplayer.data.voice.VoiceTurnStart
 import com.pisces312.piscesplayer.data.voice.returnsToPriorPlayback
 
 import android.annotation.SuppressLint
@@ -4105,7 +4106,9 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    internal fun beginVoicePlaybackTurn(): Long {
+    internal val voiceTurnInvalidated: SharedFlow<Unit> = dualPlayerEngine.voiceTurnInvalidated
+
+    internal fun beginVoicePlaybackTurn(): VoiceTurnStart {
         cancelPendingFullQueuePlayback()
         cancelPendingDirectPlayback()
         transitionSchedulerJob?.cancel()

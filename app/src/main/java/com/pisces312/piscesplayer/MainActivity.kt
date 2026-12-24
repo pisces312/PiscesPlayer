@@ -55,6 +55,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -160,6 +161,7 @@ import com.pisces312.piscesplayer.data.voice.VoiceModel
 import com.pisces312.piscesplayer.presentation.voice.VoiceAssistantButton
 import com.pisces312.piscesplayer.presentation.voice.VoiceAssistantController
 import com.pisces312.piscesplayer.presentation.voice.VoiceDownloadDialog
+import com.pisces312.piscesplayer.presentation.voice.VoiceListeningOverlay
 import com.pisces312.piscesplayer.presentation.voice.VoiceModelDeleteButton
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.collections.immutable.persistentListOf
@@ -1279,6 +1281,35 @@ class MainActivity : ComponentActivity() {
                                     )
                             )
                         }
+
+                        // Non-modal voice listening card: no scrim, so manual playback taps pass through
+                        // and invalidate the turn. Position is locked per turn to avoid mid-turn jumps.
+                        val voiceTurnId by remember {
+                            voiceAssistant.overlay.map { it.turnId }.distinctUntilChanged()
+                        }.collectAsStateWithLifecycle(initialValue = 0L)
+                        val voiceAnchorTop = remember(voiceTurnId) {
+                            voiceTurnId != 0L && playerViewModel.playerContentExpansionFraction.value > 0.5f
+                        }
+                        val voiceBottomPadding = if (showPlayerContentInitially && !shouldHideMiniPlayer) {
+                            innerPadding.calculateBottomPadding() +
+                                MiniPlayerHeight + MiniPlayerBottomSpacer + 8.dp
+                        } else {
+                            innerPadding.calculateBottomPadding() + MiniPlayerBottomSpacer + 8.dp
+                        }
+                        VoiceListeningOverlay(
+                            assistant = voiceAssistant,
+                            anchorTop = voiceAnchorTop,
+                            modifier = Modifier
+                                .align(if (voiceAnchorTop) Alignment.TopCenter else Alignment.BottomCenter)
+                                .then(
+                                    if (voiceAnchorTop) {
+                                        Modifier.statusBarsPadding()
+                                            .padding(top = 72.dp, start = 14.dp, end = 14.dp)
+                                    } else {
+                                        Modifier.padding(bottom = voiceBottomPadding, start = 14.dp, end = 14.dp)
+                                    },
+                                ),
+                        )
                     }
                 }
             }
@@ -1373,7 +1404,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        if (::voiceAssistant.isInitialized) unregisterReceiver(voiceScreenReceiver)
+        if (::voiceAssistant.isInitialized) {
+            voiceAssistant.release()
+            unregisterReceiver(voiceScreenReceiver)
+        }
         super.onDestroy()
     }
 

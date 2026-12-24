@@ -454,6 +454,18 @@ object SettingsRegistry {
                 keywordsStatic = listOf("voice", "wake word", "keyword", "语音", "唤醒词", "小鱼"),
             ),
             SettingSpec(
+                id = "playback_voice_cue_sound",
+                itemKey = "item_playback_voice_cue_sound",
+                titleRes = R.string.voice_cue_sound_title,
+                subtitleRes = R.string.voice_cue_sound_summary,
+                category = SettingsCategory.PLAYBACK,
+                subscreenRoute = Screen.SettingsCategory.createRoute("playback"),
+                type = SettingType.SWITCH,
+                keywordsStatic = listOf("voice", "cue", "chime", "wake sound", "提示音", "唤醒提示音"),
+                getValue = { it.offlineVoiceCueSound },
+                onToggle = { viewModel, checked -> viewModel.setOfflineVoiceCueSound(checked) },
+            ),
+            SettingSpec(
                 id = "playback_replaygain",
                 itemKey = "item_playback_replaygain",
                 titleRes = R.string.setcat_replaygain_enable_title,

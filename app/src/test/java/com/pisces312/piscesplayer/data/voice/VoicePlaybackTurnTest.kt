@@ -42,4 +42,29 @@ class VoicePlaybackTurnTest {
         assertNull(VoiceCommand.fromKeyword("REJECT"))
         assertNull(VoiceCommand.fromKeyword("WAKE"))
     }
+
+    @Test fun invalidateSignalsOnlyOncePerActiveTurn() {
+        val playback = VoicePlaybackTurn()
+        assertFalse(playback.invalidate())
+        val active = playback.begin(wasPlaying = true)
+        assertTrue(playback.invalidate())
+        assertFalse(playback.invalidate())
+        assertNull(playback.consume(active))
+
+        val consumed = playback.begin(wasPlaying = true)
+        assertEquals(true, playback.consume(consumed))
+        assertFalse(playback.invalidate())
+    }
+
+    @Test fun cueLeadInKeepsCommandGraphAwayFromCueAndPauseTails() {
+        assertEquals(440L, voiceCueLeadInMs(soundEnabled = true))
+        assertEquals(120L, voiceCueLeadInMs(soundEnabled = false))
+    }
+
+    @Test fun rmsLevelsTrackSpeechRangeAndStayBounded() {
+        assertEquals(0f, voiceLevelFromRms(0.0, 0f), 1e-4f)
+        assertEquals(0.5f, voiceLevelFromRms(0.2, 0f), 1e-3f)
+        assertEquals(1f, voiceLevelFromRms(0.5, 1f), 1e-4f)
+        assertEquals(0.25f, voiceLevelFromRms(0.001, 0.5f), 1e-4f)
+    }
 }

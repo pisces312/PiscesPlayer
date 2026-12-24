@@ -78,6 +78,7 @@ data class SettingsUiState(
     val keepScreenAwakeWhilePlaying: Boolean = false,
     val offlineVoiceAssistant: Boolean = false,
     val offlineWakePhrase: String = VoiceWakePhrase.DEFAULT,
+    val offlineVoiceCueSound: Boolean = true,
     val resumeOnHeadsetReconnect: Boolean = false,
     val showQueueHistory: Boolean = true,
     val isCrossfadeEnabled: Boolean = false,
@@ -189,6 +190,7 @@ private sealed interface SettingsUiUpdate {
         val huggingFaceEndpoint: HuggingFaceEndpoint,
         val offlineVoiceAssistant: Boolean,
         val offlineWakePhrase: String,
+        val offlineVoiceCueSound: Boolean,
     ) : SettingsUiUpdate
 }
 
@@ -353,6 +355,7 @@ class SettingsViewModel @Inject constructor(
                 userPreferencesRepository.huggingFaceEndpointFlow,
                 userPreferencesRepository.offlineVoiceAssistantFlow,
                 userPreferencesRepository.offlineWakePhraseFlow,
+                userPreferencesRepository.offlineVoiceCueSoundFlow,
             ) { values ->
                 val requestedAudioOutputMode = values[4] as AudioOutputMode
                 SettingsUiUpdate.Group2(
@@ -386,6 +389,7 @@ class SettingsViewModel @Inject constructor(
                     huggingFaceEndpoint = values[20] as HuggingFaceEndpoint,
                     offlineVoiceAssistant = values[21] as Boolean,
                     offlineWakePhrase = values[22] as String,
+                    offlineVoiceCueSound = values[23] as Boolean,
                 )
             }.collect { update ->
                 _uiState.update { state ->
@@ -413,6 +417,7 @@ class SettingsViewModel @Inject constructor(
                         huggingFaceEndpoint = update.huggingFaceEndpoint,
                         offlineVoiceAssistant = update.offlineVoiceAssistant,
                         offlineWakePhrase = update.offlineWakePhrase,
+                        offlineVoiceCueSound = update.offlineVoiceCueSound,
                     )
                 }
             }
@@ -686,6 +691,10 @@ class SettingsViewModel @Inject constructor(
 
     internal fun setOfflineWakePhrase(phrase: String) {
         viewModelScope.launch { userPreferencesRepository.setOfflineWakePhrase(phrase) }
+    }
+
+    fun setOfflineVoiceCueSound(enabled: Boolean) {
+        viewModelScope.launch { userPreferencesRepository.setOfflineVoiceCueSound(enabled) }
     }
 
     fun setResumeOnHeadsetReconnect(enabled: Boolean) {

@@ -1,6 +1,11 @@
 package com.pisces312.piscesplayer.data.service.player
 
 import com.pisces312.piscesplayer.data.voice.VoicePlaybackTurn
+import com.pisces312.piscesplayer.data.voice.VoiceTurnStart
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 
 import com.pisces312.piscesplayer.data.stems.stemWriteLock
 import android.app.ActivityManager
@@ -387,6 +392,11 @@ class DualPlayerEngine @Inject constructor(
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private var audioFocusRequest: AudioFocusRequest? = null
     private val voicePlaybackTurn = VoicePlaybackTurn()
+    private val voiceTurnInvalidatedSignal = MutableSharedFlow<Unit>(
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+    internal val voiceTurnInvalidated: SharedFlow<Unit> = voiceTurnInvalidatedSignal.asSharedFlow()
     private var isFocusLossPause = false
     private var lastPlayWhenReadyAtMs: Long = 0L
     private var lastPlayingAtMs: Long = 0L
@@ -408,7 +418,7 @@ class DualPlayerEngine @Inject constructor(
     private val focusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
         when (focusChange) {
             AudioManager.AUDIOFOCUS_LOSS -> {
-                voicePlaybackTurn.invalidate()
+                invalidateVoiceTurnAndNotify()
                 Timber.tag("TransitionDebug").d("AudioFocus LOSS. Pausing.")
                 isFocusLossPause = false
                 playerA.playWhenReady = false
@@ -416,7 +426,7 @@ class DualPlayerEngine @Inject constructor(
                 abandonAudioFocus()
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                voicePlaybackTurn.invalidate()
+                invalidateVoiceTurnAndNotify()
                 Timber.tag("TransitionDebug").d("AudioFocus LOSS_TRANSIENT. Pausing.")
                 val auxiliaryPlayer = playerB
                 isFocusLossPause = shouldResumeAfterTransientAudioFocusLoss(
@@ -443,7 +453,7 @@ class DualPlayerEngine @Inject constructor(
     private val masterPlayerListener = object : Player.Listener, AnalyticsListener, ExoPlayer.AudioOffloadListener {
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             if (playWhenReady) {
-                voicePlaybackTurn.invalidate()
+                invalidateVoiceTurnAndNotify()
                 metronome.stop()
                 lastPlayWhenReadyAtMs = SystemClock.elapsedRealtime()
                 requestAudioFocus()
@@ -516,7 +526,7 @@ class DualPlayerEngine @Inject constructor(
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            voicePlaybackTurn.invalidate()
+            invalidateVoiceTurnAndNotify()
             lastMediaItemTransitionAtMs = SystemClock.elapsedRealtime()
             cancelAudioOffloadFallback()
             if (isChangingStemSource) return
@@ -655,7 +665,7 @@ class DualPlayerEngine @Inject constructor(
      * batch and can race with onPlaybackStateChanged on some Media3 versions.
      */
     fun notifyExternalSeekInitiated() {
-        voicePlaybackTurn.invalidate()
+        invalidateVoiceTurnAndNotify()
         lastSeekAtMs = SystemClock.elapsedRealtime()
     }
 
@@ -781,17 +791,21 @@ class DualPlayerEngine @Inject constructor(
         pauseForExclusivePlayback(keepPresentedTrack = true)
     }
 
-    internal fun beginVoicePlaybackTurn(): Long {
+    internal fun beginVoicePlaybackTurn(): VoiceTurnStart {
         val wasPlaying = masterPlayer.let {
             it.playWhenReady && it.currentMediaItem != null && it.playbackState != Player.STATE_ENDED
         } || (transitionRunning && playerB?.playWhenReady == true)
         if (wasPlaying) pauseForExclusivePlayback(keepPresentedTrack = true, releaseFocus = false)
-        return voicePlaybackTurn.begin(wasPlaying)
+        return VoiceTurnStart(voicePlaybackTurn.begin(wasPlaying), wasPlaying)
     }
 
     internal fun consumeVoicePlaybackTurn(id: Long): Boolean? = voicePlaybackTurn.consume(id)
 
-    internal fun invalidateVoicePlaybackTurn() = voicePlaybackTurn.invalidate()
+    internal fun invalidateVoicePlaybackTurn() = invalidateVoiceTurnAndNotify()
+
+    private fun invalidateVoiceTurnAndNotify() {
+        if (voicePlaybackTurn.invalidate()) voiceTurnInvalidatedSignal.tryEmit(Unit)
+    }
 
     private fun pauseForExclusivePlayback(keepPresentedTrack: Boolean, releaseFocus: Boolean = keepPresentedTrack) {
         voicePlaybackTurn.invalidate()

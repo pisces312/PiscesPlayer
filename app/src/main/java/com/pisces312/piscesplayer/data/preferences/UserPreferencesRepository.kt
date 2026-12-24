@@ -165,6 +165,7 @@ constructor(
                 booleanPreferencesKey("keep_screen_awake_while_playing")
         val OFFLINE_VOICE_ASSISTANT = booleanPreferencesKey("offline_voice_assistant")
         val OFFLINE_WAKE_PHRASE = stringPreferencesKey("offline_wake_phrase")
+        val OFFLINE_VOICE_CUE_SOUND = booleanPreferencesKey("offline_voice_cue_sound")
         val IS_CROSSFADE_ENABLED = booleanPreferencesKey("is_crossfade_enabled")
         val AUDIO_OUTPUT_MODE = stringPreferencesKey("audio_output_mode_v1")
         val SMART_CROSSFADE_ENABLED = booleanPreferencesKey("smart_crossfade_enabled")
@@ -1015,6 +1016,10 @@ constructor(
         preferences[PreferencesKeys.OFFLINE_WAKE_PHRASE] ?: VoiceWakePhrase.DEFAULT
     }.distinctUntilChanged()
 
+    internal val offlineVoiceCueSoundFlow: Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.OFFLINE_VOICE_CUE_SOUND] ?: true
+    }.distinctUntilChanged()
+
     val resumeOnHeadsetReconnectFlow: Flow<Boolean> =
             dataStore.data.map { preferences ->
                 preferences[PreferencesKeys.RESUME_ON_HEADSET_RECONNECT] ?: false
@@ -1567,6 +1572,10 @@ constructor(
 
     internal suspend fun setOfflineWakePhrase(phrase: String) {
         dataStore.edit { it[PreferencesKeys.OFFLINE_WAKE_PHRASE] = phrase }
+    }
+
+    internal suspend fun setOfflineVoiceCueSound(enabled: Boolean) {
+        dataStore.edit { it[PreferencesKeys.OFFLINE_VOICE_CUE_SOUND] = enabled }
     }
 
     suspend fun setResumeOnHeadsetReconnect(enabled: Boolean) {

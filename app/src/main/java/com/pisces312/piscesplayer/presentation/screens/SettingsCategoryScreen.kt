@@ -1071,6 +1071,13 @@ fun SettingsCategoryScreen(
                                     onCheckedChange = settingsViewModel::setOfflineVoiceAssistant,
                                     modifier = Modifier.settingHighlight("item_playback_offline_voice", highlightKey),
                                 )
+                                SwitchSettingItem(
+                                    title = stringResource(R.string.voice_cue_sound_title),
+                                    subtitle = stringResource(R.string.voice_cue_sound_summary),
+                                    checked = uiState.offlineVoiceCueSound,
+                                    onCheckedChange = settingsViewModel::setOfflineVoiceCueSound,
+                                    modifier = Modifier.settingHighlight("item_playback_voice_cue_sound", highlightKey),
+                                )
                                 VoiceWakePhraseSetting(
                                     phrase = uiState.offlineWakePhrase,
                                     onSave = settingsViewModel::setOfflineWakePhrase,

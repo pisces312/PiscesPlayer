@@ -16,9 +16,13 @@ import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
 import java.io.File
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.sqrt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
@@ -27,6 +31,8 @@ internal class VoiceCapture(private val context: Context, private val scope: Cor
     private val worker = Dispatchers.IO.limitedParallelism(1)
     private var session: Session? = null
     private var workerJob: Job? = null
+    private val mutableCommandLevels = MutableStateFlow(VOICE_ZERO_LEVELS)
+    val commandLevels: StateFlow<List<Float>> = mutableCommandLevels.asStateFlow()
 
     fun start(
         model: File,
@@ -65,6 +71,7 @@ internal class VoiceCapture(private val context: Context, private val scope: Cor
     suspend fun awaitStopped() { workerJob?.join() }
 
     fun stop() {
+        mutableCommandLevels.value = VOICE_ZERO_LEVELS
         val capture = session ?: return
         session = null
         synchronized(capture) {
@@ -158,6 +165,12 @@ internal class VoiceCapture(private val context: Context, private val scope: Cor
                 }
             }
         }
+        val recentLevels = ArrayList<Float>(VOICE_LEVEL_BARS)
+        var smoothedLevel = 0f
+        var frameParity = 0
+        fun clearLevels() {
+            if (mutableCommandLevels.value != VOICE_ZERO_LEVELS) mutableCommandLevels.value = VOICE_ZERO_LEVELS
+        }
         try {
             check(record.state == AudioRecord.STATE_INITIALIZED)
             record.registerAudioRecordingCallback(Executor { main.post(it) }, callback)
@@ -174,15 +187,35 @@ internal class VoiceCapture(private val context: Context, private val scope: Cor
                 val phase = capture.phase.get()
                 val mode = phase.mode.takeUnless { capture.blocked }
                 if (mode == null || mode == Mode.IDLE) {
+                    clearLevels()
                     readFrame(record, pcm, capture)
                     continue
                 }
+                recentLevels.clear()
+                repeat(VOICE_LEVEL_BARS) { recentLevels.add(0f) }
+                smoothedLevel = 0f
+                frameParity = 0
+                mutableCommandLevels.value = VOICE_ZERO_LEVELS
                 detector.createStream(if (mode == Mode.COMMAND) commands else wakeKeyword).use { stream ->
                     check(stream.ptr != 0L)
                     while (!capture.stopped && !capture.blocked && capture.phase.get() === phase) {
                         val count = readFrame(record, pcm, capture)
                         if (capture.stopped || capture.phase.get() !== phase || capture.blocked) break
-                        for (index in 0 until count) samples[index] = pcm[index] / 32768f
+                        var sumSquares = 0.0
+                        for (index in 0 until count) {
+                            val sample = pcm[index] / 32768f
+                            samples[index] = sample
+                            if (mode == Mode.COMMAND) sumSquares += sample * sample
+                        }
+                        if (mode == Mode.COMMAND) {
+                            frameParity = (frameParity + 1) and 1
+                            if (frameParity == 0 && count > 0) {
+                                smoothedLevel = voiceLevelFromRms(sqrt(sumSquares / count), smoothedLevel)
+                                recentLevels.removeAt(0)
+                                recentLevels.add(smoothedLevel)
+                                mutableCommandLevels.value = recentLevels.toList()
+                            }
+                        }
                         stream.acceptWaveform(if (count == FRAMES) samples else samples.copyOf(count), RATE)
                         while (detector.isReady(stream) && capture.phase.get() === phase && !capture.blocked && !capture.stopped) {
                             detector.decode(stream)
@@ -201,6 +234,7 @@ internal class VoiceCapture(private val context: Context, private val scope: Cor
                 }
             }
         } finally {
+            clearLevels()
             runCatching { record.unregisterAudioRecordingCallback(callback) }
             synchronized(capture) {
                 capture.record = null

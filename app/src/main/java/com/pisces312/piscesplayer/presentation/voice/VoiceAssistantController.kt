@@ -12,27 +12,46 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import com.pisces312.piscesplayer.R
 import com.pisces312.piscesplayer.data.preferences.UserPreferencesRepository
+import com.pisces312.piscesplayer.data.voice.VOICE_COMMAND_WINDOW_MS
+import com.pisces312.piscesplayer.data.voice.VOICE_CUE_SETTLE_MS
+import com.pisces312.piscesplayer.data.voice.VOICE_ZERO_LEVELS
 import com.pisces312.piscesplayer.data.voice.VoiceCapture
 import com.pisces312.piscesplayer.data.voice.VoiceCommand
+import com.pisces312.piscesplayer.data.voice.VoiceCuePlayer
 import com.pisces312.piscesplayer.data.voice.VoiceModel
 import com.pisces312.piscesplayer.data.voice.VoiceWakePhrase
+import com.pisces312.piscesplayer.data.voice.voiceCueLeadInMs
 import com.pisces312.piscesplayer.presentation.viewmodel.PlayerViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
 internal enum class VoiceStatus { OFF, PREPARING, STANDBY, COMMAND, UNAVAILABLE }
 internal enum class VoiceDownloadStatus { OFFER, DOWNLOADING, FAILED }
+internal enum class VoiceOverlayStage { CUE, LISTENING, CONFIRMED, TIMEOUT }
+
+internal data class VoiceOverlayState(
+    val visible: Boolean = false,
+    val turnId: Long = 0L,
+    val stage: VoiceOverlayStage = VoiceOverlayStage.CUE,
+    val command: VoiceCommand? = null,
+    val wasPlaying: Boolean = false,
+    val levels: List<Float> = VOICE_ZERO_LEVELS,
+)
 
 internal data class VoiceAssistantState(
     val enabled: Boolean = false,
     val wakePhrase: String = VoiceWakePhrase.DEFAULT,
+    val cueSoundEnabled: Boolean = true,
     val installed: Boolean = false,
     val status: VoiceStatus = VoiceStatus.OFF,
     val download: VoiceDownloadStatus? = null,
@@ -50,19 +69,28 @@ internal class VoiceAssistantController(
 ) {
     private val scope = activity.lifecycleScope
     private val capture = VoiceCapture(activity.applicationContext, scope)
+    private val cuePlayer = VoiceCuePlayer(activity.applicationContext)
     private val power = activity.getSystemService(PowerManager::class.java)
     private val keyguard = activity.getSystemService(KeyguardManager::class.java)
     private val mutableState = MutableStateFlow(VoiceAssistantState(installed = model.isInstalled()))
     val state = mutableState.asStateFlow()
+    private val mutableOverlay = MutableStateFlow(VoiceOverlayState())
+    val overlay: StateFlow<VoiceOverlayState> = combine(mutableOverlay, capture.commandLevels) { current, levels ->
+        current.copy(levels = if (current.visible && current.stage == VoiceOverlayStage.LISTENING) levels else VOICE_ZERO_LEVELS)
+    }.stateIn(scope, SharingStarted.Eagerly, VoiceOverlayState())
+
     private var foreground = false
     private var normalPage = false
     private var recording = false
     private var captureFailed = false
     private var permissionRequested = false
     private var downloadJob: Job? = null
-    private var timeout: Job? = null
+    private var turnJob: Job? = null
+    private var feedbackJob: Job? = null
     private var turn: Long? = null
+    private var turnWasPlaying = false
     private var commandDeadline = 0L
+
     private val permission = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!state.value.enabled) return@registerForActivityResult
         if (granted) refresh() else {
@@ -73,15 +101,25 @@ internal class VoiceAssistantController(
 
     init {
         scope.launch {
-            combine(preferences.offlineVoiceAssistantFlow, preferences.offlineWakePhraseFlow, ::Pair)
-                .collect { (enabled, phrase) ->
+            combine(
+                preferences.offlineVoiceAssistantFlow,
+                preferences.offlineWakePhraseFlow,
+                preferences.offlineVoiceCueSoundFlow,
+            ) { enabled, phrase, cueSound -> Triple(enabled, phrase, cueSound) }
+                .collect { (enabled, phrase, cueSound) ->
                     if (state.value.wakePhrase != phrase) {
                         stopCapture()
                         captureFailed = false
-                        mutableState.update { it.copy(wakePhrase = phrase) }
                     }
+                    mutableState.update { it.copy(wakePhrase = phrase, cueSoundEnabled = cueSound) }
                     if (state.value.enabled != enabled) updateEnabled(enabled) else refresh()
                 }
+        }
+        scope.launch {
+            player.voiceTurnInvalidated.collect {
+                // External transport/focus action already invalidated the engine turn; close UI and mic window.
+                if (turn != null) endTurn(command = null, restore = false, silent = true)
+            }
         }
     }
 
@@ -93,7 +131,7 @@ internal class VoiceAssistantController(
 
     fun setNormalPage(value: Boolean) {
         normalPage = value
-        if (!value) finishTurn(restore = false)
+        if (!value) endTurn(command = null, restore = false, silent = true)
         refresh()
     }
 
@@ -105,6 +143,12 @@ internal class VoiceAssistantController(
         } else {
             setEnabled(!current.enabled)
         }
+    }
+
+    fun cancelTurn() {
+        feedbackJob?.cancel()
+        feedbackJob = null
+        endTurn(command = null, restore = true, silent = true)
     }
 
     fun cancelDownload() = setEnabled(false)
@@ -139,6 +183,11 @@ internal class VoiceAssistantController(
         }
     }
 
+    fun release() {
+        stopCapture()
+        cuePlayer.release()
+    }
+
     fun refresh() {
         val current = state.value
         if (!current.enabled || !normalPage || !isInteractive()) {
@@ -167,9 +216,9 @@ internal class VoiceAssistantController(
         capture.start(model.directory, current.wakePhrase,
             onReady = { status(VoiceStatus.STANDBY) },
             onWake = ::wake,
-            onCommand = { finishTurn(it) },
+            onCommand = { endTurn(command = it, restore = true, silent = false) },
             onInputUnavailable = { blocked ->
-                if (blocked) finishTurn(restore = false)
+                if (blocked) endTurn(command = null, restore = false, silent = true)
                 capture.awaitWake()
                 status(if (blocked) VoiceStatus.UNAVAILABLE else VoiceStatus.STANDBY)
             },
@@ -201,40 +250,130 @@ internal class VoiceAssistantController(
     }
 
     private fun wake() {
-        if (state.value.status != VoiceStatus.STANDBY || !isInteractive()) {
-            capture.awaitWake()
+        if (state.value.status != VoiceStatus.STANDBY || !isInteractive() || turn != null) {
+            if (turn == null) capture.awaitWake()
             return
         }
-        turn = player.beginVoicePlaybackTurn()
-        commandDeadline = SystemClock.elapsedRealtime() + COMMAND_WINDOW_MS
+        feedbackJob?.cancel()
+        feedbackJob = null
+        turnJob?.cancel()
+        cuePlayer.stop()
+        val soundEnabled = state.value.cueSoundEnabled
+        val start = player.beginVoicePlaybackTurn()
+        turn = start.id
+        turnWasPlaying = start.wasPlaying
+        commandDeadline = 0L
+
+        if (player.hapticsEnabled.value) {
+            activity.window.decorView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+        }
+        mutableOverlay.value = VoiceOverlayState(
+            visible = true,
+            turnId = start.id,
+            stage = VoiceOverlayStage.CUE,
+            wasPlaying = start.wasPlaying,
+        )
         status(VoiceStatus.COMMAND)
-        activity.window.decorView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-        player.sendToast(activity.getString(R.string.voice_say_command))
-        capture.awaitCommand()
-        timeout = scope.launch {
-            delay(COMMAND_WINDOW_MS)
-            finishTurn()
+
+        turnJob = scope.launch {
+            val leadInMs = voiceCueLeadInMs(soundEnabled)
+            if (soundEnabled) {
+                delay(VOICE_CUE_SETTLE_MS)
+                if (!isTurnActive(start.id)) return@launch
+                cuePlayer.play()
+                delay(leadInMs - VOICE_CUE_SETTLE_MS)
+            } else {
+                delay(leadInMs)
+            }
+            if (!isTurnActive(start.id)) return@launch
+
+            commandDeadline = SystemClock.elapsedRealtime() + VOICE_COMMAND_WINDOW_MS
+            mutableOverlay.update { it.copy(stage = VoiceOverlayStage.LISTENING, command = null) }
+            capture.awaitCommand()
+            delay(VOICE_COMMAND_WINDOW_MS)
+            if (isTurnActive(start.id)) {
+                turnJob = null
+                endTurn(command = null, restore = true, silent = false)
+            }
         }
     }
 
-    private fun finishTurn(command: VoiceCommand? = null, restore: Boolean = true) {
-        val active = turn ?: return
+    private fun isTurnActive(id: Long): Boolean =
+        turn == id && state.value.enabled && isInteractive() && normalPage
+
+    private fun endTurn(command: VoiceCommand?, restore: Boolean, silent: Boolean) {
+        val active = turn
+        if (active == null) {
+            if (silent) hideOverlay()
+            return
+        }
         turn = null
-        timeout?.cancel()
-        timeout = null
-        val accepted = command.takeIf { isInteractive() && normalPage && SystemClock.elapsedRealtime() < commandDeadline }
+        turnJob?.cancel()
+        turnJob = null
+        cuePlayer.stop()
+        val accepted = command.takeIf {
+            it != null && isInteractive() && normalPage && commandDeadline > 0L &&
+                SystemClock.elapsedRealtime() < commandDeadline
+        }
         if (accepted != null) Log.i(TAG, "Accepted playback command: ${accepted.name}")
+        val wasPlaying = turnWasPlaying
         player.finishVoicePlaybackTurn(active, accepted, restore)
         if (recording) {
             capture.awaitWake()
-            status(VoiceStatus.STANDBY)
+            status(if (isInteractive() && normalPage) VoiceStatus.STANDBY else VoiceStatus.UNAVAILABLE)
+        }
+
+        feedbackJob?.cancel()
+        feedbackJob = null
+        when {
+            silent -> hideOverlay()
+            accepted != null -> {
+                mutableOverlay.value = VoiceOverlayState(
+                    visible = true, turnId = active, stage = VoiceOverlayStage.CONFIRMED,
+                    command = accepted, wasPlaying = wasPlaying,
+                )
+                feedbackJob = scope.launch {
+                    delay(CONFIRMED_FEEDBACK_MS)
+                    mutableOverlay.update { current ->
+                        if (current.turnId == active && current.stage == VoiceOverlayStage.CONFIRMED) {
+                            current.copy(visible = false)
+                        } else {
+                            current
+                        }
+                    }
+                }
+            }
+            else -> {
+                mutableOverlay.value = VoiceOverlayState(
+                    visible = true, turnId = active, stage = VoiceOverlayStage.TIMEOUT,
+                    wasPlaying = wasPlaying,
+                )
+                feedbackJob = scope.launch {
+                    delay(TIMEOUT_FEEDBACK_MS)
+                    mutableOverlay.update { current ->
+                        if (current.turnId == active && current.stage == VoiceOverlayStage.TIMEOUT) {
+                            current.copy(visible = false)
+                        } else {
+                            current
+                        }
+                    }
+                }
+            }
         }
     }
 
+    private fun hideOverlay() {
+        mutableOverlay.update { it.copy(visible = false, levels = VOICE_ZERO_LEVELS) }
+    }
+
     private fun stopCapture() {
+        feedbackJob?.cancel()
+        feedbackJob = null
         recording = false
         capture.stop()
-        finishTurn()
+        endTurn(command = null, restore = true, silent = true)
+        cuePlayer.stop()
+        hideOverlay()
     }
 
     private fun status(status: VoiceStatus) {
@@ -246,6 +385,7 @@ internal class VoiceAssistantController(
 
     private companion object {
         const val TAG = "OfflineVoice"
-        const val COMMAND_WINDOW_MS = 4_000L
+        const val CONFIRMED_FEEDBACK_MS = 600L
+        const val TIMEOUT_FEEDBACK_MS = 700L
     }
 }
