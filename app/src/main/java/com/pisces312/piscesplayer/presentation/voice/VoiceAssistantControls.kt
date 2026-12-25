@@ -1,6 +1,10 @@
 package com.pisces312.piscesplayer.presentation.voice
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
@@ -69,6 +73,39 @@ internal fun VoiceDownloadDialog(assistant: VoiceAssistantController) {
             }
         },
         dismissButton = { TextButton(onClick = assistant::cancelDownload) { Text(stringResource(android.R.string.cancel)) } },
+    )
+}
+
+/** Shown after enabling from the home button once the mic is actually in standby; confirm dismisses. */
+@Composable
+internal fun VoiceCommandsGuideDialog(assistant: VoiceAssistantController) {
+    val state by assistant.state.collectAsStateWithLifecycle()
+    if (!state.showCommandsGuide) return
+    val windowSeconds = (state.commandWindowMs / 1000L).coerceAtLeast(1L).toInt()
+    AlertDialog(
+        onDismissRequest = assistant::dismissCommandsGuide,
+        title = { Text(stringResource(R.string.voice_guide_title)) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.voice_guide_intro, state.wakePhrase, windowSeconds),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                VoiceCommandGroupsContent(
+                    windowSeconds = windowSeconds,
+                    showUsageNote = false,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = assistant::dismissCommandsGuide) {
+                Text(stringResource(R.string.voice_guide_confirm))
+            }
+        },
     )
 }
 

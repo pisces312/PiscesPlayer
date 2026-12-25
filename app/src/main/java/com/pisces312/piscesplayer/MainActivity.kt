@@ -159,6 +159,7 @@ import com.pisces312.piscesplayer.utils.LogUtils
 import com.pisces312.piscesplayer.utils.shouldKeepScreenAwake
 import com.pisces312.piscesplayer.data.voice.VoiceModel
 import com.pisces312.piscesplayer.presentation.voice.VoiceAssistantButton
+import com.pisces312.piscesplayer.presentation.voice.VoiceCommandsGuideDialog
 import com.pisces312.piscesplayer.presentation.voice.VoiceAssistantController
 import com.pisces312.piscesplayer.presentation.voice.VoiceDownloadDialog
 import com.pisces312.piscesplayer.presentation.voice.VoiceListeningOverlay
@@ -462,6 +463,7 @@ class MainActivity : ComponentActivity() {
                 systemBarBackground = karaokeSystemBarBackground,
             ) {
                 VoiceDownloadDialog(voiceAssistant)
+                VoiceCommandsGuideDialog(voiceAssistant)
                 var contentVisible by remember { mutableStateOf(false) }
                 val contentAlpha by animateFloatAsState(
                     targetValue = if (contentVisible) 1f else 0f,

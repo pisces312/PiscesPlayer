@@ -14,6 +14,8 @@ import com.pisces312.piscesplayer.R
 import com.pisces312.piscesplayer.data.preferences.UserPreferencesRepository
 import com.pisces312.piscesplayer.data.voice.VOICE_COMMAND_WINDOW_MS
 import com.pisces312.piscesplayer.data.voice.VOICE_CUE_SETTLE_MS
+import com.pisces312.piscesplayer.data.voice.VOICE_DEFAULT_COMMAND_THRESHOLD
+import com.pisces312.piscesplayer.data.voice.VOICE_DEFAULT_WAKE_THRESHOLD
 import com.pisces312.piscesplayer.data.voice.VOICE_ZERO_LEVELS
 import com.pisces312.piscesplayer.data.voice.VoiceCapture
 import com.pisces312.piscesplayer.data.voice.VoiceCommand
@@ -45,6 +47,7 @@ internal data class VoiceOverlayState(
     val stage: VoiceOverlayStage = VoiceOverlayStage.CUE,
     val command: VoiceCommand? = null,
     val wasPlaying: Boolean = false,
+    val commandWindowMs: Long = VOICE_COMMAND_WINDOW_MS,
     val levels: List<Float> = VOICE_ZERO_LEVELS,
 )
 
@@ -52,13 +55,30 @@ internal data class VoiceAssistantState(
     val enabled: Boolean = false,
     val wakePhrase: String = VoiceWakePhrase.DEFAULT,
     val cueSoundEnabled: Boolean = true,
+    val wakeThreshold: Float = VOICE_DEFAULT_WAKE_THRESHOLD,
+    val commandThreshold: Float = VOICE_DEFAULT_COMMAND_THRESHOLD,
+    val commandWindowMs: Long = VOICE_COMMAND_WINDOW_MS,
     val installed: Boolean = false,
     val status: VoiceStatus = VoiceStatus.OFF,
     val download: VoiceDownloadStatus? = null,
     val progress: Float = 0f,
+    val showCommandsGuide: Boolean = false,
 ) {
     val keepAwake get() = status == VoiceStatus.STANDBY || status == VoiceStatus.COMMAND
 }
+
+private data class VoiceTuningSnapshot(
+    val wakeThreshold: Float,
+    val commandThreshold: Float,
+    val windowMs: Int,
+)
+
+private data class VoicePreferenceInput(
+    val enabled: Boolean,
+    val phrase: String,
+    val cueSound: Boolean,
+    val tuning: VoiceTuningSnapshot,
+)
 
 /** Main-activity owner of the foreground microphone and the single pending command window. */
 internal class VoiceAssistantController(
@@ -84,6 +104,7 @@ internal class VoiceAssistantController(
     private var recording = false
     private var captureFailed = false
     private var permissionRequested = false
+    private var pendingCommandsGuide = false
     private var downloadJob: Job? = null
     private var turnJob: Job? = null
     private var feedbackJob: Job? = null
@@ -101,17 +122,35 @@ internal class VoiceAssistantController(
 
     init {
         scope.launch {
+            val tuningFlow = combine(
+                preferences.offlineVoiceWakeThresholdFlow,
+                preferences.offlineVoiceCommandThresholdFlow,
+                preferences.offlineVoiceWindowMsFlow,
+            ) { wakeThr, cmdThr, windowMs -> VoiceTuningSnapshot(wakeThr, cmdThr, windowMs) }
             combine(
                 preferences.offlineVoiceAssistantFlow,
                 preferences.offlineWakePhraseFlow,
                 preferences.offlineVoiceCueSoundFlow,
-            ) { enabled, phrase, cueSound -> Triple(enabled, phrase, cueSound) }
-                .collect { (enabled, phrase, cueSound) ->
+                tuningFlow,
+            ) { enabled, phrase, cueSound, tuning -> VoicePreferenceInput(enabled, phrase, cueSound, tuning) }
+                .collect { (enabled, phrase, cueSound, tuning) ->
+                    val (wakeThr, cmdThr, windowMs) = tuning
+                    val thresholdsChanged = state.value.wakeThreshold != wakeThr || state.value.commandThreshold != cmdThr
                     if (state.value.wakePhrase != phrase) {
                         stopCapture()
                         captureFailed = false
                     }
-                    mutableState.update { it.copy(wakePhrase = phrase, cueSoundEnabled = cueSound) }
+                    capture.updateThresholds(wakeThr, cmdThr)
+                    mutableState.update {
+                        it.copy(
+                            wakePhrase = phrase,
+                            cueSoundEnabled = cueSound,
+                            wakeThreshold = wakeThr,
+                            commandThreshold = cmdThr,
+                            commandWindowMs = windowMs.toLong(),
+                        )
+                    }
+                    if (thresholdsChanged) capture.refreshActiveStream()
                     if (state.value.enabled != enabled) updateEnabled(enabled) else refresh()
                 }
         }
@@ -139,10 +178,17 @@ internal class VoiceAssistantController(
         val current = state.value
         if (current.status == VoiceStatus.UNAVAILABLE && captureFailed) {
             captureFailed = false
+            pendingCommandsGuide = true
             refresh()
         } else {
+            pendingCommandsGuide = !current.enabled
             setEnabled(!current.enabled)
         }
+    }
+
+    fun dismissCommandsGuide() {
+        pendingCommandsGuide = false
+        mutableState.update { it.copy(showCommandsGuide = false) }
     }
 
     fun cancelTurn() {
@@ -213,8 +259,12 @@ internal class VoiceAssistantController(
         if (recording || captureFailed) return
         status(VoiceStatus.PREPARING)
         recording = true
-        capture.start(model.directory, current.wakePhrase,
-            onReady = { status(VoiceStatus.STANDBY) },
+        capture.start(
+            model.directory,
+            current.wakePhrase,
+            wakeThreshold = current.wakeThreshold,
+            commandThreshold = current.commandThreshold,
+            onReady = ::onCaptureReady,
             onWake = ::wake,
             onCommand = { endTurn(command = it, restore = true, silent = false) },
             onInputUnavailable = { blocked ->
@@ -231,6 +281,16 @@ internal class VoiceAssistantController(
         )
     }
 
+    private fun onCaptureReady() {
+        status(VoiceStatus.STANDBY)
+        // Show the command cheat-sheet only once capture is genuinely listening, never stacked
+        // on top of the model-download prompt or the system microphone permission dialog.
+        if (pendingCommandsGuide && state.value.enabled && isInteractive() && normalPage) {
+            pendingCommandsGuide = false
+            mutableState.update { it.copy(showCommandsGuide = true) }
+        }
+    }
+
     private fun isInteractive() = foreground && power.isInteractive && !keyguard.isKeyguardLocked
 
     private fun setEnabled(enabled: Boolean) {
@@ -241,11 +301,18 @@ internal class VoiceAssistantController(
     private fun updateEnabled(enabled: Boolean) {
         if (enabled == state.value.enabled) return
         if (!enabled) {
+            pendingCommandsGuide = false
             downloadJob?.cancel()
             permissionRequested = false
         }
         captureFailed = false
-        mutableState.update { it.copy(enabled = enabled, download = it.download.takeIf { enabled }) }
+        mutableState.update {
+            it.copy(
+                enabled = enabled,
+                download = it.download.takeIf { enabled },
+                showCommandsGuide = if (enabled) it.showCommandsGuide else false,
+            )
+        }
         refresh()
     }
 
@@ -254,11 +321,18 @@ internal class VoiceAssistantController(
             if (turn == null) capture.awaitWake()
             return
         }
+        // If the user tries a command straight from the cheat-sheet dialog, get it out of the
+        // way immediately so the non-modal listening card underneath is visible.
+        if (state.value.showCommandsGuide || pendingCommandsGuide) {
+            pendingCommandsGuide = false
+            mutableState.update { it.copy(showCommandsGuide = false) }
+        }
         feedbackJob?.cancel()
         feedbackJob = null
         turnJob?.cancel()
         cuePlayer.stop()
         val soundEnabled = state.value.cueSoundEnabled
+        val windowMs = state.value.commandWindowMs
         val start = player.beginVoicePlaybackTurn()
         turn = start.id
         turnWasPlaying = start.wasPlaying
@@ -272,6 +346,7 @@ internal class VoiceAssistantController(
             turnId = start.id,
             stage = VoiceOverlayStage.CUE,
             wasPlaying = start.wasPlaying,
+            commandWindowMs = windowMs,
         )
         status(VoiceStatus.COMMAND)
 
@@ -287,10 +362,12 @@ internal class VoiceAssistantController(
             }
             if (!isTurnActive(start.id)) return@launch
 
-            commandDeadline = SystemClock.elapsedRealtime() + VOICE_COMMAND_WINDOW_MS
-            mutableOverlay.update { it.copy(stage = VoiceOverlayStage.LISTENING, command = null) }
+            commandDeadline = SystemClock.elapsedRealtime() + windowMs
+            mutableOverlay.update {
+                it.copy(stage = VoiceOverlayStage.LISTENING, command = null, commandWindowMs = windowMs)
+            }
             capture.awaitCommand()
-            delay(VOICE_COMMAND_WINDOW_MS)
+            delay(windowMs)
             if (isTurnActive(start.id)) {
                 turnJob = null
                 endTurn(command = null, restore = true, silent = false)

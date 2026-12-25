@@ -20,7 +20,8 @@ internal object VoiceWakePhrase {
     }
 
     data class Pronunciation(val pinyin: String, val tokens: String) {
-        val keyword get() = "$tokens :1.3 #0.40 @WAKE"
+        fun keyword(threshold: Float = VOICE_DEFAULT_WAKE_THRESHOLD): String =
+            "$tokens :1.3 #${formatVoiceThreshold(sanitizeWakeThreshold(threshold))} @WAKE"
     }
 
     fun vocabulary(lines: Sequence<String>): Set<String> =

@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -29,7 +30,13 @@ import kotlin.text.get
 import kotlin.text.set
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import com.pisces312.piscesplayer.data.voice.VOICE_COMMAND_WINDOW_MS
+import com.pisces312.piscesplayer.data.voice.VOICE_DEFAULT_COMMAND_THRESHOLD
+import com.pisces312.piscesplayer.data.voice.VOICE_DEFAULT_WAKE_THRESHOLD
 import com.pisces312.piscesplayer.data.voice.VoiceWakePhrase
+import com.pisces312.piscesplayer.data.voice.sanitizeCommandThreshold
+import com.pisces312.piscesplayer.data.voice.sanitizeCommandWindowMs
+import com.pisces312.piscesplayer.data.voice.sanitizeWakeThreshold
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
@@ -166,6 +173,9 @@ constructor(
         val OFFLINE_VOICE_ASSISTANT = booleanPreferencesKey("offline_voice_assistant")
         val OFFLINE_WAKE_PHRASE = stringPreferencesKey("offline_wake_phrase")
         val OFFLINE_VOICE_CUE_SOUND = booleanPreferencesKey("offline_voice_cue_sound")
+        val OFFLINE_VOICE_WAKE_THRESHOLD = floatPreferencesKey("offline_voice_wake_threshold")
+        val OFFLINE_VOICE_COMMAND_THRESHOLD = floatPreferencesKey("offline_voice_command_threshold")
+        val OFFLINE_VOICE_WINDOW_MS = intPreferencesKey("offline_voice_window_ms")
         val IS_CROSSFADE_ENABLED = booleanPreferencesKey("is_crossfade_enabled")
         val AUDIO_OUTPUT_MODE = stringPreferencesKey("audio_output_mode_v1")
         val SMART_CROSSFADE_ENABLED = booleanPreferencesKey("smart_crossfade_enabled")
@@ -1020,6 +1030,18 @@ constructor(
         preferences[PreferencesKeys.OFFLINE_VOICE_CUE_SOUND] ?: true
     }.distinctUntilChanged()
 
+    internal val offlineVoiceWakeThresholdFlow: Flow<Float> = dataStore.data.map { preferences ->
+        sanitizeWakeThreshold(preferences[PreferencesKeys.OFFLINE_VOICE_WAKE_THRESHOLD] ?: VOICE_DEFAULT_WAKE_THRESHOLD)
+    }.distinctUntilChanged()
+
+    internal val offlineVoiceCommandThresholdFlow: Flow<Float> = dataStore.data.map { preferences ->
+        sanitizeCommandThreshold(preferences[PreferencesKeys.OFFLINE_VOICE_COMMAND_THRESHOLD] ?: VOICE_DEFAULT_COMMAND_THRESHOLD)
+    }.distinctUntilChanged()
+
+    internal val offlineVoiceWindowMsFlow: Flow<Int> = dataStore.data.map { preferences ->
+        sanitizeCommandWindowMs(preferences[PreferencesKeys.OFFLINE_VOICE_WINDOW_MS] ?: VOICE_COMMAND_WINDOW_MS.toInt())
+    }.distinctUntilChanged()
+
     val resumeOnHeadsetReconnectFlow: Flow<Boolean> =
             dataStore.data.map { preferences ->
                 preferences[PreferencesKeys.RESUME_ON_HEADSET_RECONNECT] ?: false
@@ -1576,6 +1598,21 @@ constructor(
 
     internal suspend fun setOfflineVoiceCueSound(enabled: Boolean) {
         dataStore.edit { it[PreferencesKeys.OFFLINE_VOICE_CUE_SOUND] = enabled }
+    }
+
+    internal suspend fun setOfflineVoiceWakeThreshold(value: Float) {
+        val sanitized = sanitizeWakeThreshold(value)
+        dataStore.edit { it[PreferencesKeys.OFFLINE_VOICE_WAKE_THRESHOLD] = sanitized }
+    }
+
+    internal suspend fun setOfflineVoiceCommandThreshold(value: Float) {
+        val sanitized = sanitizeCommandThreshold(value)
+        dataStore.edit { it[PreferencesKeys.OFFLINE_VOICE_COMMAND_THRESHOLD] = sanitized }
+    }
+
+    internal suspend fun setOfflineVoiceWindowMs(valueMs: Int) {
+        val sanitized = sanitizeCommandWindowMs(valueMs)
+        dataStore.edit { it[PreferencesKeys.OFFLINE_VOICE_WINDOW_MS] = sanitized }
     }
 
     suspend fun setResumeOnHeadsetReconnect(enabled: Boolean) {

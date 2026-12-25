@@ -9,12 +9,14 @@ import android.media.AudioRecordingConfiguration
 import android.media.MediaRecorder
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import com.k2fsa.sherpa.onnx.KeywordSpotter
 import com.k2fsa.sherpa.onnx.KeywordSpotterConfig
 import com.k2fsa.sherpa.onnx.OnlineModelConfig
 import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
 import java.io.File
 import java.util.concurrent.Executor
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.sqrt
 import kotlinx.coroutines.CoroutineScope
@@ -31,12 +33,16 @@ internal class VoiceCapture(private val context: Context, private val scope: Cor
     private val worker = Dispatchers.IO.limitedParallelism(1)
     private var session: Session? = null
     private var workerJob: Job? = null
+    @Volatile private var wakeThreshold: Float = VOICE_DEFAULT_WAKE_THRESHOLD
+    @Volatile private var commandThreshold: Float = VOICE_DEFAULT_COMMAND_THRESHOLD
     private val mutableCommandLevels = MutableStateFlow(VOICE_ZERO_LEVELS)
     val commandLevels: StateFlow<List<Float>> = mutableCommandLevels.asStateFlow()
 
     fun start(
         model: File,
         wakePhrase: String,
+        wakeThreshold: Float = VOICE_DEFAULT_WAKE_THRESHOLD,
+        commandThreshold: Float = VOICE_DEFAULT_COMMAND_THRESHOLD,
         onReady: () -> Unit,
         onWake: () -> Unit,
         onCommand: (VoiceCommand) -> Unit,
@@ -44,6 +50,8 @@ internal class VoiceCapture(private val context: Context, private val scope: Cor
         onFailure: () -> Unit,
     ) {
         stop()
+        this.wakeThreshold = sanitizeWakeThreshold(wakeThreshold)
+        this.commandThreshold = sanitizeCommandThreshold(commandThreshold)
         val capture = Session()
         session = capture
         workerJob = scope.launch(worker) {
@@ -64,6 +72,17 @@ internal class VoiceCapture(private val context: Context, private val scope: Cor
                 deliver(capture, onFailure)
             }
         }
+    }
+
+    /** Updates threshold fields; call [refreshActiveStream] to apply them to a running stream immediately. */
+    fun updateThresholds(wakeThreshold: Float, commandThreshold: Float) {
+        this.wakeThreshold = sanitizeWakeThreshold(wakeThreshold)
+        this.commandThreshold = sanitizeCommandThreshold(commandThreshold)
+    }
+
+    /** Rebuilds the active KeywordSpotter stream without reopening AudioRecord. */
+    fun refreshActiveStream() {
+        session?.graphGeneration?.incrementAndGet()
     }
 
     fun awaitCommand() { session?.phase?.set(Phase(Mode.COMMAND)) }
@@ -97,16 +116,16 @@ internal class VoiceCapture(private val context: Context, private val scope: Cor
         if (capture.stopped) return
         val tokens = File(model, "tokens.txt")
         val vocabulary = tokens.useLines { VoiceWakePhrase.vocabulary(it) }
-        val wakeKeyword = checkNotNull(
+        val wakePronunciation = checkNotNull(
             VoiceWakePhrase.pronounce(wakePhrase, vocabulary)
                 ?: VoiceWakePhrase.pronounce(VoiceWakePhrase.DEFAULT, vocabulary),
-        ).keyword
+        )
         // Sherpa appends default keywords to every stream. An empty file lets
         // standby and playback commands use separate graphs on one model.
         val emptyKeywords = File.createTempFile("voice-keywords-", ".txt", context.cacheDir)
         try {
-            val commands = context.assets.open("voice/commands.txt").bufferedReader().useLines { lines ->
-                lines.filter(String::isNotBlank).joinToString("/")
+            val commandLines = context.assets.open("voice/commands.txt").bufferedReader().useLines { lines ->
+                lines.map(String::trim).filter(String::isNotEmpty).toList()
             }
             val detector = KeywordSpotter(config = KeywordSpotterConfig(
                 modelConfig = OnlineModelConfig(
@@ -120,11 +139,15 @@ internal class VoiceCapture(private val context: Context, private val scope: Cor
                     numThreads = 1,
                 ),
                 keywordsFile = emptyKeywords.absolutePath,
-                keywordsThreshold = 0.42f,
+                // Wake keywords carry '#wakeThreshold' and positive commands carry '#commandThreshold';
+                // this global value only backs REJECT-less fallbacks. blanks=5 prevents prefix words
+                // such as 播放 from firing inside 播放器 / 播放音乐 before REJECT can match.
+                keywordsThreshold = VOICE_DEFAULT_COMMAND_THRESHOLD,
+                keywordsScore = 1.5f,
                 numTrailingBlanks = 5,
             ))
             try {
-                readMicrophone(capture, detector, wakeKeyword, commands, ready, wake, command, inputUnavailable)
+                readMicrophone(capture, detector, wakePronunciation, commandLines, ready, wake, command, inputUnavailable)
             } finally {
                 detector.release()
             }
@@ -137,8 +160,8 @@ internal class VoiceCapture(private val context: Context, private val scope: Cor
     private fun readMicrophone(
         capture: Session,
         detector: KeywordSpotter,
-        wakeKeyword: String,
-        commands: String,
+        wakePronunciation: VoiceWakePhrase.Pronunciation,
+        commandLines: List<String>,
         ready: () -> Unit,
         wake: () -> Unit,
         command: (VoiceCommand) -> Unit,
@@ -191,16 +214,24 @@ internal class VoiceCapture(private val context: Context, private val scope: Cor
                     readFrame(record, pcm, capture)
                     continue
                 }
+                val generationAtStart = capture.graphGeneration.get()
+                val graph = if (mode == Mode.COMMAND) {
+                    buildVoiceCommandGraph(commandLines, commandThreshold)
+                } else {
+                    wakePronunciation.keyword(wakeThreshold)
+                }
                 recentLevels.clear()
                 repeat(VOICE_LEVEL_BARS) { recentLevels.add(0f) }
                 smoothedLevel = 0f
                 frameParity = 0
                 mutableCommandLevels.value = VOICE_ZERO_LEVELS
-                detector.createStream(if (mode == Mode.COMMAND) commands else wakeKeyword).use { stream ->
+                detector.createStream(graph).use { stream ->
                     check(stream.ptr != 0L)
-                    while (!capture.stopped && !capture.blocked && capture.phase.get() === phase) {
+                    while (!capture.stopped && !capture.blocked && capture.phase.get() === phase &&
+                        capture.graphGeneration.get() == generationAtStart) {
                         val count = readFrame(record, pcm, capture)
-                        if (capture.stopped || capture.phase.get() !== phase || capture.blocked) break
+                        if (capture.stopped || capture.phase.get() !== phase || capture.blocked ||
+                            capture.graphGeneration.get() != generationAtStart) break
                         var sumSquares = 0.0
                         for (index in 0 until count) {
                             val sample = pcm[index] / 32768f
@@ -217,10 +248,13 @@ internal class VoiceCapture(private val context: Context, private val scope: Cor
                             }
                         }
                         stream.acceptWaveform(if (count == FRAMES) samples else samples.copyOf(count), RATE)
-                        while (detector.isReady(stream) && capture.phase.get() === phase && !capture.blocked && !capture.stopped) {
+                        while (detector.isReady(stream) && capture.phase.get() === phase &&
+                            capture.graphGeneration.get() == generationAtStart && !capture.blocked && !capture.stopped) {
                             detector.decode(stream)
                             val hit = detector.getResult(stream).keyword
                             if (hit.isEmpty()) continue
+                            // Fixed label only (WAKE/NEXT/REJECT...); never logs audio or transcribed phrases.
+                            Log.i(TAG, "Spotter match: tag=$hit mode=${mode.name} wakeThr=$wakeThreshold cmdThr=$commandThreshold")
                             detector.reset(stream)
                             if (mode == Mode.WAKE && hit == "WAKE") {
                                 dispatchHit(capture, phase, wake)
@@ -264,10 +298,12 @@ internal class VoiceCapture(private val context: Context, private val scope: Cor
         @Volatile var stopped = false
         @Volatile var blocked = false
         val phase = AtomicReference(Phase(Mode.WAKE))
+        val graphGeneration = AtomicInteger(0)
         var record: AudioRecord? = null
     }
 
     private companion object {
+        const val TAG = "OfflineVoice"
         const val RATE = 16_000
         const val FRAMES = 640
     }

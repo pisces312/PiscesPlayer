@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.pisces312.piscesplayer.R
+import com.pisces312.piscesplayer.data.voice.VOICE_COMMAND_WINDOW_MS
 import com.pisces312.piscesplayer.presentation.screens.SettingsItem
 
 private val commandGroups = listOf(
@@ -34,8 +35,12 @@ private val commandGroups = listOf(
 )
 
 @Composable
-internal fun VoiceCommandsSetting(modifier: Modifier = Modifier) {
+internal fun VoiceCommandsSetting(
+    commandWindowMs: Int = VOICE_COMMAND_WINDOW_MS.toInt(),
+    modifier: Modifier = Modifier,
+) {
     var showDetails by rememberSaveable { mutableStateOf(false) }
+    val windowSeconds = (commandWindowMs / 1000L).coerceAtLeast(1L).toInt()
     SettingsItem(
         title = stringResource(R.string.voice_commands_title),
         subtitle = stringResource(R.string.voice_commands_summary),
@@ -51,26 +56,46 @@ internal fun VoiceCommandsSetting(modifier: Modifier = Modifier) {
         onDismissRequest = { showDetails = false },
         title = { Text(stringResource(R.string.voice_commands_title)) },
         text = {
-            Column(
+            VoiceCommandGroupsContent(
+                windowSeconds = windowSeconds,
                 modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                commandGroups.forEach { (phrasesRes, descRes) ->
-                    CommandGroupRow(phrasesRes, descRes)
-                }
-                Text(
-                    text = stringResource(R.string.voice_commands_note),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            )
         },
         confirmButton = {
             TextButton(onClick = { showDetails = false }) {
-                Text(stringResource(android.R.string.ok))
+                Text(stringResource(R.string.voice_guide_confirm))
             }
         },
     )
+}
+
+/** Shared command list content reused by settings details and the enable confirmation dialog. */
+@Composable
+internal fun VoiceCommandGroupsContent(
+    windowSeconds: Int,
+    modifier: Modifier = Modifier,
+    showUsageNote: Boolean = true,
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        commandGroups.forEach { (phrasesRes, descRes) ->
+            CommandGroupRow(phrasesRes, descRes)
+        }
+        if (showUsageNote) {
+            Text(
+                text = stringResource(R.string.voice_commands_usage_note, windowSeconds),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Text(
+            text = stringResource(R.string.voice_commands_negation_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 @Composable

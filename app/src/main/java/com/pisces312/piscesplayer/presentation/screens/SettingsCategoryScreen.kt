@@ -208,6 +208,8 @@ import com.pisces312.piscesplayer.presentation.viewmodel.M3uSyncViewModel
 import com.pisces312.piscesplayer.presentation.viewmodel.PlayerViewModel
 import com.pisces312.piscesplayer.presentation.viewmodel.SettingsViewModel
 import com.pisces312.piscesplayer.presentation.voice.VoiceCommandsSetting
+import com.pisces312.piscesplayer.presentation.voice.VoiceSensitivitySettings
+import com.pisces312.piscesplayer.presentation.voice.VoiceTuningJumpItem
 import com.pisces312.piscesplayer.presentation.voice.VoiceWakePhraseSetting
 import com.pisces312.piscesplayer.ui.theme.RoundedSans
 import com.pisces312.piscesplayer.utils.AppLogCollector
@@ -1085,7 +1087,19 @@ fun SettingsCategoryScreen(
                                     modifier = Modifier.settingHighlight("item_playback_voice_wake_phrase", highlightKey),
                                 )
                                 VoiceCommandsSetting(
+                                    commandWindowMs = uiState.offlineVoiceWindowMs,
                                     modifier = Modifier.settingHighlight("item_playback_voice_commands", highlightKey),
+                                )
+                                VoiceTuningJumpItem(
+                                    highlightKey = highlightKey,
+                                    onClick = {
+                                        navController.navigateSafely(
+                                            Screen.SettingsCategory.createRoute(
+                                                SettingsCategory.AI.id,
+                                                highlightKey = "item_ai_voice_wake_threshold",
+                                            ),
+                                        )
+                                    },
                                 )
                                 voiceModelAction()
                             }
@@ -1585,6 +1599,21 @@ fun SettingsCategoryScreen(
                                     navController.navigateSafely(Screen.AiRequestLog.route)
                                 }
                             )
+                            SettingsSubsection(title = stringResource(R.string.voice_assistant_title)) {
+                                VoiceSensitivitySettings(
+                                    uiState = uiState,
+                                    viewModel = settingsViewModel,
+                                    highlightKey = highlightKey,
+                                    onOpenFullVoiceSettings = {
+                                        navController.navigateSafely(
+                                            Screen.SettingsCategory.createRoute(
+                                                SettingsCategory.PLAYBACK.id,
+                                                highlightKey = "item_playback_offline_voice",
+                                            ),
+                                        )
+                                    },
+                                )
+                            }
                         }
                         SettingsCategory.EQUALIZER -> {
                         }

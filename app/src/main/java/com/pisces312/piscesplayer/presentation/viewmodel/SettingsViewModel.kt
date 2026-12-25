@@ -36,6 +36,9 @@ import com.pisces312.piscesplayer.data.repository.MusicRepository
 import com.pisces312.piscesplayer.data.model.LyricsSourcePreference
 import com.pisces312.piscesplayer.data.worker.SyncManager
 import com.pisces312.piscesplayer.data.worker.SyncProgress
+import com.pisces312.piscesplayer.data.voice.VOICE_COMMAND_WINDOW_MS
+import com.pisces312.piscesplayer.data.voice.VOICE_DEFAULT_COMMAND_THRESHOLD
+import com.pisces312.piscesplayer.data.voice.VOICE_DEFAULT_WAKE_THRESHOLD
 import com.pisces312.piscesplayer.data.voice.VoiceWakePhrase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -79,6 +82,9 @@ data class SettingsUiState(
     val offlineVoiceAssistant: Boolean = false,
     val offlineWakePhrase: String = VoiceWakePhrase.DEFAULT,
     val offlineVoiceCueSound: Boolean = true,
+    val offlineVoiceWakeThreshold: Float = VOICE_DEFAULT_WAKE_THRESHOLD,
+    val offlineVoiceCommandThreshold: Float = VOICE_DEFAULT_COMMAND_THRESHOLD,
+    val offlineVoiceWindowMs: Int = VOICE_COMMAND_WINDOW_MS.toInt(),
     val resumeOnHeadsetReconnect: Boolean = false,
     val showQueueHistory: Boolean = true,
     val isCrossfadeEnabled: Boolean = false,
@@ -430,6 +436,23 @@ class SettingsViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
+            combine(
+                userPreferencesRepository.offlineVoiceWakeThresholdFlow,
+                userPreferencesRepository.offlineVoiceCommandThresholdFlow,
+                userPreferencesRepository.offlineVoiceWindowMsFlow,
+            ) { wakeThr, cmdThr, windowMs -> Triple(wakeThr, cmdThr, windowMs) }
+                .collect { (wakeThr, cmdThr, windowMs) ->
+                    _uiState.update { state ->
+                        state.copy(
+                            offlineVoiceWakeThreshold = wakeThr,
+                            offlineVoiceCommandThreshold = cmdThr,
+                            offlineVoiceWindowMs = windowMs,
+                        )
+                    }
+                }
+        }
+
+        viewModelScope.launch {
             userPreferencesRepository.keepScreenAwakeWhilePlayingFlow.collect { enabled ->
                 _uiState.update { it.copy(keepScreenAwakeWhilePlaying = enabled) }
             }
@@ -695,6 +718,18 @@ class SettingsViewModel @Inject constructor(
 
     fun setOfflineVoiceCueSound(enabled: Boolean) {
         viewModelScope.launch { userPreferencesRepository.setOfflineVoiceCueSound(enabled) }
+    }
+
+    internal fun setOfflineVoiceWakeThreshold(value: Float) {
+        viewModelScope.launch { userPreferencesRepository.setOfflineVoiceWakeThreshold(value) }
+    }
+
+    internal fun setOfflineVoiceCommandThreshold(value: Float) {
+        viewModelScope.launch { userPreferencesRepository.setOfflineVoiceCommandThreshold(value) }
+    }
+
+    internal fun setOfflineVoiceWindowMs(valueMs: Int) {
+        viewModelScope.launch { userPreferencesRepository.setOfflineVoiceWindowMs(valueMs) }
     }
 
     fun setResumeOnHeadsetReconnect(enabled: Boolean) {

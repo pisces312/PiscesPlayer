@@ -49,7 +49,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pisces312.piscesplayer.R
-import com.pisces312.piscesplayer.data.voice.VOICE_COMMAND_WINDOW_MS
 import com.pisces312.piscesplayer.data.voice.VOICE_LEVEL_BARS
 import com.pisces312.piscesplayer.data.voice.VOICE_ZERO_LEVELS
 import com.pisces312.piscesplayer.data.voice.VoiceCommand
@@ -107,10 +106,10 @@ internal fun VoiceListeningOverlay(
 
     val isListening = overlay.stage == VoiceOverlayStage.LISTENING
     val progress = remember(overlay.turnId) { Animatable(1f) }
-    LaunchedEffect(overlay.turnId, isListening) {
+    LaunchedEffect(overlay.turnId, isListening, overlay.commandWindowMs) {
         if (isListening) {
             progress.snapTo(1f)
-            progress.animateTo(0f, tween(VOICE_COMMAND_WINDOW_MS.toInt(), easing = LinearEasing))
+            progress.animateTo(0f, tween(overlay.commandWindowMs.coerceAtLeast(500L).toInt(), easing = LinearEasing))
         }
     }
 
