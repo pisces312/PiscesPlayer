@@ -45,6 +45,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -73,10 +74,16 @@ internal fun TalkingPianoScreen(playerViewModel: PlayerViewModel, onBack: () -> 
     val resources by rememberUpdatedState(LocalResources.current)
     val scope = rememberCoroutineScope()
     val session = remember(context, scope, playerViewModel) {
-        TalkingPianoSession(context.applicationContext, scope, playerViewModel::pauseForForegroundAudioTool) {
+        TalkingPianoSession(
+            context = context.applicationContext,
+            scope = scope,
+            separation = playerViewModel.stemSeparation,
+            pauseMusic = playerViewModel::pauseForForegroundAudioTool,
+        ) {
             playerViewModel.sendToast(resources.getString(it))
         }
     }
+    var showAudioPicker by rememberSaveable { mutableStateOf(false) }
     val phase = session.phase
     DisposableEffect(session) { onDispose(session::close) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { session.background() }
@@ -109,6 +116,21 @@ internal fun TalkingPianoScreen(playerViewModel: PlayerViewModel, onBack: () -> 
     }
     val exportMidi = rememberLauncherForActivityResult(createLocalMidi) { uri ->
         if (uri != null) session.save(uri)
+    }
+
+    if (showAudioPicker) {
+        TalkingPianoAudioPicker(
+            playerViewModel = playerViewModel,
+            onDismiss = { showAudioPicker = false },
+            onOpenFile = {
+                showAudioPicker = false
+                importAudio.launch(arrayOf("audio/*"))
+            },
+            onPickVocals = { song ->
+                showAudioPicker = false
+                session.importVocals(song)
+            },
+        )
     }
 
     Scaffold(topBar = {
@@ -151,7 +173,7 @@ internal fun TalkingPianoScreen(playerViewModel: PlayerViewModel, onBack: () -> 
                     )
                 }
                 OutlinedButton(
-                    onClick = { importAudio.launch(arrayOf("audio/*")) },
+                    onClick = { showAudioPicker = true },
                     enabled = phase == TalkingPianoPhase.READY,
                     modifier = Modifier.weight(1f),
                 ) {

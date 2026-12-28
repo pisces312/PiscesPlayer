@@ -12,8 +12,10 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.pisces312.piscesplayer.R
+import com.pisces312.piscesplayer.data.model.Song
 import com.pisces312.piscesplayer.data.rhythm.RHYTHM_AUDIO_ATTRIBUTES
 import com.pisces312.piscesplayer.data.rhythm.RhythmAudioClock
+import com.pisces312.piscesplayer.data.stems.StemSeparation
 import com.pisces312.piscesplayer.data.talkingpiano.TalkingPianoAudio
 import com.pisces312.piscesplayer.data.talkingpiano.TalkingPianoClip
 import com.pisces312.piscesplayer.data.talkingpiano.TalkingPianoMode
@@ -32,6 +34,7 @@ internal enum class TalkingPianoPhase { READY, RECORDING, CONVERTING, SAVING }
 internal class TalkingPianoSession(
     private val context: Context,
     private val scope: CoroutineScope,
+    private val separation: StemSeparation,
     private val pauseMusic: () -> Unit,
     private val notify: (Int) -> Unit,
 ) {
@@ -69,6 +72,12 @@ internal class TalkingPianoSession(
 
     fun importAudio(uri: Uri) = load(TalkingPianoPhase.CONVERTING, R.string.talking_piano_import_error) {
         TalkingPianoAudio.importAudio(context, uri)
+    }
+
+    fun importVocals(song: Song) = load(TalkingPianoPhase.CONVERTING, R.string.talking_piano_vocals_error) {
+        separation.withSavedVocals(song) { vocals ->
+            TalkingPianoAudio.importAudio(context, Uri.fromFile(vocals))
+        }
     }
 
     private fun load(start: TalkingPianoPhase, @StringRes sourceError: Int, source: suspend () -> RhythmPcmAudio) {

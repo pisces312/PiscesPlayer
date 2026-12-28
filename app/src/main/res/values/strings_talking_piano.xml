@@ -10,6 +10,9 @@
     <string name="talking_piano_record">Record</string>
     <string name="talking_piano_finish_recording">Finish recording</string>
     <string name="talking_piano_import">Open audio</string>
+    <string name="talking_piano_open_file">Open local file</string>
+    <string name="talking_piano_library_vocals">Library vocals</string>
+    <string name="talking_piano_no_vocals">Separate the tracks of a library song to import its vocals here.</string>
     <string name="talking_piano_recording">Recording…</string>
     <string name="talking_piano_converting">Converting audio to notes…</string>
     <string name="talking_piano_saving">Saving MIDI…</string>
@@ -26,6 +29,7 @@
     <string name="talking_piano_mic_permission">Allow microphone access to record a phrase.</string>
     <string name="talking_piano_record_error">Could not record audio. Check the microphone and try again.</string>
     <string name="talking_piano_import_error">Could not open this audio file.</string>
+    <string name="talking_piano_vocals_error">Could not read the saved vocal track.</string>
     <string name="talking_piano_convert_error">Could not convert this audio to MIDI.</string>
     <string name="talking_piano_no_notes">No notes detected. Try a clearer recording.</string>
     <string name="talking_piano_play_error">Could not start or continue playback.</string>

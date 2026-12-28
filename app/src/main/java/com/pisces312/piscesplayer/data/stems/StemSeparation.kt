@@ -158,6 +158,23 @@ class StemSeparation @Inject constructor(
         }
     }
 
+    internal fun observeSongsWithVocals(songs: List<Song>): Flow<List<Song>> = revision.map {
+        songs.distinctBy(Song::id).filter { song ->
+            currentCoroutineContext().ensureActive()
+            supports(song) && store.hasSavedTracks(song.contentUriString) &&
+                runCatching { source(song) }.getOrNull()?.let(store::find) != null
+        }
+    }.flowOn(Dispatchers.IO)
+
+    internal suspend fun <T> withSavedVocals(song: Song, read: suspend (File) -> T): T = withContext(Dispatchers.IO) {
+        val source = source(song)
+        val (vocals, lease) = synchronized(stemWriteLock) {
+            val file = store.find(source)?.vocals ?: throw IOException("Saved vocals are unavailable")
+            file to retainStemFiles(file)
+        }
+        lease.use { read(vocals) }
+    }
+
     internal fun start(song: Song, modelFolder: Uri? = null): Boolean = synchronized(lock) {
         if (!supports(song) || job != null || compressionJob?.isActive == true || installJob?.isActive == true) return false
         val installed = modelsReady()
