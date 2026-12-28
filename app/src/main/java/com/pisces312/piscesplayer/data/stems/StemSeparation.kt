@@ -14,6 +14,7 @@ import com.pisces312.piscesplayer.data.service.player.DualPlayerEngine
 import com.pisces312.piscesplayer.di.AppScope
 import com.pisces312.piscesplayer.utils.MediaItemBuilder
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.pisces312.inference.pcm.RhythmPcmFile
 import io.github.pisces312.inference.stems.spleeterSegmentation
 import java.io.File
 import java.io.IOException
@@ -36,6 +37,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -294,6 +296,45 @@ class StemSeparation @Inject constructor(
     internal fun isModelInstalled(): Boolean = modelsReady()
 
     private val inference by lazy { inferenceEntryPoint(context).inferenceClient() }
+
+    internal suspend fun <T> withLyricVocalWav(
+        source: StemSource,
+        original: RhythmPcmFile,
+        scratch: File,
+        onDownload: (Float?) -> Unit,
+        onSeparation: (Float?) -> Unit,
+        action: suspend (File) -> T,
+    ): T {
+        val cached = synchronized(stemWriteLock) {
+            store.find(source)?.vocals?.takeIf { it.extension == "wav" }?.let { it to retainStemFiles(it) }
+        }
+        if (cached != null) return cached.second.use { action(cached.first) }
+
+        if (!modelsReady()) {
+            val ownsDownload = downloadModel()
+            check(ownsDownload || modelInstall.value is StemModelInstall.Running || modelsReady()) {
+                "Spleeter is in use"
+            }
+            try {
+                modelInstall.first { state ->
+                    if (state is StemModelInstall.Running) onDownload(state.progress)
+                    state !is StemModelInstall.Running
+                }
+                check(modelsReady()) { "Spleeter installation failed" }
+            } catch (cancelled: CancellationException) {
+                if (ownsDownload) cancelModelDownload()
+                throw cancelled
+            }
+        }
+        // Use the frame-exact WAV when the saved generation has lossy compression.
+        val vocals = File(scratch, "vocals.wav")
+        val backing = File(scratch, "backing.wav")
+        val weights = models.map { File(modelDirectory(), it.name) }
+        onSeparation(null)
+        inference.separate(original, weights, vocals, backing, onSeparation, {})
+        backing.delete()
+        return action(vocals)
+    }
 
     /**
      * Downloads and installs the Spleeter weights into app storage. Refused while a separation

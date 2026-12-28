@@ -21,8 +21,10 @@ interface LyricsDao {
      */
     @Transaction
     suspend fun insert(lyrics: LyricsEntity) {
-        insertEntity(lyrics)
-        upsertFtsRow(lyrics)
+        if (lyrics.source in setOf("remote", "embedded", "local_file") &&
+            getLyrics(lyrics.songId)?.source == LYRICS_REVIEW_SOURCE
+        ) return
+        writeLyrics(lyrics)
     }
 
     /**
@@ -37,6 +39,18 @@ interface LyricsDao {
 
     @Query("SELECT * FROM lyrics WHERE song_id = :songId")
     suspend fun getLyrics(songId: Long): LyricsEntity?
+
+    @Transaction
+    suspend fun replaceReviewedLyrics(songId: Long, expected: LyricsEntity?, replacement: LyricsEntity?): Boolean {
+        if (getLyrics(songId) != expected) return false
+        if (replacement == null) deleteLyrics(songId) else writeLyrics(replacement)
+        return true
+    }
+
+    private suspend fun writeLyrics(lyrics: LyricsEntity) {
+        insertEntity(lyrics)
+        upsertFtsRow(lyrics)
+    }
 
     @Query("DELETE FROM lyrics WHERE song_id = :songId")
     suspend fun deleteLyricsEntity(songId: Long)

@@ -148,6 +148,12 @@ Codeup `my-projects`，远端 `git@codeup.aliyun.com:63f6dbf33c5c77b98fc5cfd1/my
 - 蓝牙车载歌词使用 Sound Toolkit 的 `car-lyrics-android`，依赖 JVM 模块 `car-lyrics` 生成歌词时间线。播放器的 `MusicService` 提供歌曲、歌词设置和媒体会话。
 - 首批迁出 60 个文件，含 34 个生产源码、21 个测试源码或辅助文件和 5 个样例或生成脚本。迁出范围包括入梦混音与噪声、不期而遇提示词、节奏谱面与生谱、MIDI 和 MusicXML、TapTempo、人声分离和五线谱转录的复用核心。「远方来信」另从功能分支提取 16 个文件，作为独立工具库交付。
 - 播放器 APK 内置 ONNX Runtime 和应用私有的 `:inference` 服务。Android PCM 解码、模型下载导入、曲谱编辑和结果保存由播放器负责。Spleeter、GAME、Basic Pitch 和 Transkun 权重按功能下载或导入，钢琴独奏检测用的小型分类器随 APK 打包。
+- **SenseVoice 歌词识别模型（`data/lyrics/LyricModels.kt`）**：依赖三个固定文件——`model.int8.onnx`（239,233,841 B）、`tokens.txt`（315,894 B）（前两者同来自 HF `csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17`，commit `2365bae…`）与 `silero_vad.onnx`（643,854 B，来自 GitHub `k2-fsa/sherpa-onnx` release `asr-models`），均校验精确字节数与 SHA-256。App 内「下载模型」的 HF 链接跟随 **设置 → AI → 模型下载 →「Hugging Face 下载站点」**（`HuggingFaceEndpoint`：`OFFICIAL`=`https://huggingface.co`、`HF_MIRROR`=`https://hf-mirror.com`，与 ChordMini 同一设置项）；`silero_vad.onnx` 不在 HF 上，始终走 GitHub。也可在歌词「更多 → 校对歌词」里选「导入模型文件夹」，但**所选目录内必须平铺齐这三个文件**；导入或下载后落在应用私有 `noBackupFilesDir/models/sensevoice-small-2024-07-17/`（release 包非 root 无法直接 adb push 进去，往手机传模型请走共享存储 + 应用内导入）。
+  - **PC 本机测试模型与推理运行时位置（2026-12-25 起）**：语音测试模型与便携运行时统一放在 **`E:\models\`** 下（原 `D:\software\sherpa-onnx` 与 `D:\software\whisper.cpp` 均已整体迁出、旧路径失效；外部仓库 `audio2score` 的 `run.py` / `run_ab.py` 与设计文档 `automatic-lyrics-transcription-design.md` 中的模型路径及 `PYTHONPATH` 引用均已同步为新路径）。
+    - `E:\models\sherpa-onnx\models\sense-voice-2024-07-17\`：`model.int8.onnx` + `tokens.txt`；`silero_vad.onnx` 在上一级 `E:\models\sherpa-onnx\models\`；sherpa-onnx 1.13.4 Python 包在 `E:\models\sherpa-onnx\1.13.4\python`（加入 `PYTHONPATH` 即可 `import sherpa_onnx`）。
+    - `E:\models\sherpa-onnx\models\piscesplayer-sensevoice-import\`：已合并好的三文件同目录副本（SHA-256 与 `LyricModels.kt` 一致），拷到手机共享存储后可直接用「导入模型文件夹」导入。
+    - `E:\models\whisper.cpp\`：whisper.cpp b5907 CPU 便携运行时（可执行文件在 `b5907-cpu\Release\`，含 `whisper-cli.exe` 与 `whisper-vad-speech-segments.exe`）及 GGML 模型（`models\ggml-small-q5_1.bin`、`models\ggml-silero-v6.2.0.bin`）。
+    - 勿混用 `D:\dev\.cache\modelscope\hub\models\iic\SenseVoiceSmall`：那是 FunASR 原始权重（非 sherpa-onnx int8 ONNX）。
 - 发布源码时提供含子模块的对应源码包，或在 APK 下载处列明播放器提交与工具库固定提交。各模块授权见 [依赖许可](docs/DEPENDENCY_LICENSES.md)。
 
 ## 构建和验证

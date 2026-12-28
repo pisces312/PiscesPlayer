@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lyric_review_generate">Generate lyrics</string>
+    <string name="lyric_review_compare">Review lyrics</string>
+    <string name="lyric_review_decoding">Preparing the original audio…</string>
+    <string name="lyric_review_download_stems">Downloading the vocal separation model…</string>
+    <string name="lyric_review_separating">Finding the vocal track…</string>
+    <string name="lyric_review_download_asr">Downloading SenseVoice…</string>
+    <string name="lyric_review_import_asr">Importing SenseVoice…</string>
+    <string name="lyric_review_recognizing">Recognizing lyrics from the original audio…</string>
+    <string name="lyric_review_busy">Another song is being analyzed.</string>
+    <string name="lyric_review_no_vocals">No reliable lyrics were detected.</string>
+    <string name="lyric_review_failed">Could not prepare the lyrics draft. Check model downloads and available storage, then try again.</string>
+    <string name="lyric_review_model_note">Download about 240 MB or import a folder with model.int8.onnx, tokens.txt, and silero_vad.onnx. Vocal separation may require its own model.</string>
+    <string name="lyric_review_model_download">Download models</string>
+    <string name="lyric_review_model_import">Import model folder</string>
+    <string name="lyric_review_model_import_failed">Could not import the models. Check that the folder contains all three official files and that there is enough storage.</string>
+    <string name="lyric_review_start">Start recognition</string>
+    <string name="lyric_review_auto">Auto</string>
+    <string name="lyric_review_chinese">Mandarin</string>
+    <string name="lyric_review_english">English</string>
+    <string name="lyric_review_review_note">Listen and review before applying. The new version has line timing. You can restore the original version.</string>
+    <string name="lyric_review_play_pause">Play / pause</string>
+    <string name="lyric_review_add">Add line</string>
+    <string name="lyric_review_rerun">Rerun</string>
+    <string name="lyric_review_missing_time">Set a time for each selected line to save synchronized lyrics.</string>
+    <string name="lyric_review_applied">The reviewed version is active.</string>
+    <string name="lyric_review_apply">Apply lyrics</string>
+    <string name="lyric_review_restore">Restore original</string>
+    <string name="lyric_review_apply_failed">Could not apply this draft. The audio, lyrics, or sync offset may have changed.</string>
+    <string name="lyric_review_restore_failed">The active lyrics have changed. The original version is still saved with this draft.</string>
+    <string name="lyric_review_original_line">Original · %1$s  %2$s</string>
+    <string name="lyric_review_candidate_line">Recognized · %1$s  %2$s</string>
+    <string name="lyric_review_selected_line">Selected · %1$s  %2$s</string>
+    <string name="lyric_review_delta">Start shift %1$+d ms</string>
+    <string name="lyric_review_listen">Seek</string>
+    <string name="lyric_review_edit">Edit line</string>
+    <string name="lyric_review_remove">Remove</string>
+    <string name="lyric_review_use_line">Use line</string>
+    <string name="lyric_review_use_text">Use text</string>
+    <string name="lyric_review_use_time">Use time</string>
+    <string name="lyric_review_text">Lyric text</string>
+    <string name="lyric_review_start_ms">Start time in milliseconds</string>
+    <string name="lyric_review_done">Done</string>
+    <string name="lyric_review_close">Close</string>
+    <string name="lyric_review_cancel">Cancel</string>
+</resources>

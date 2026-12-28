@@ -106,6 +106,8 @@ import com.pisces312.piscesplayer.presentation.screens.TabAnimation
 import com.pisces312.piscesplayer.presentation.components.subcomps.FetchLyricsDialog
 import com.pisces312.piscesplayer.presentation.components.subcomps.PlayerSeekBar
 import com.pisces312.piscesplayer.presentation.viewmodel.LyricsSearchUiState
+import com.pisces312.piscesplayer.presentation.viewmodel.PlayerViewModel
+import androidx.compose.material3.TextButton
 import com.pisces312.piscesplayer.presentation.viewmodel.StablePlayerState
 import com.pisces312.piscesplayer.ui.theme.RoundedSans
 import com.pisces312.piscesplayer.utils.BubblesLine
@@ -228,6 +230,7 @@ private fun linearizedChannel(channel: Int): Double {
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LyricsSheet(
+    playerViewModel: PlayerViewModel,
     stablePlayerStateFlow: StateFlow<StablePlayerState>,
     playbackPositionFlow: StateFlow<Long>,
     lyricsSearchUiState: LyricsSearchUiState,
@@ -416,6 +419,8 @@ fun LyricsSheet(
     var immersiveMode by remember { mutableStateOf(false) }
     var lastInteractionTime by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var showMoreSheet by remember { mutableStateOf(false) }
+    val reviewSong = currentSong?.takeIf(playerViewModel.lyricReview::supports)
+    var showLyricReview by remember(reviewSong?.id) { mutableStateOf(false) }
     val moreSheetState = rememberModalSheetState(
         skipPartiallyExpanded = true
     )
@@ -499,7 +504,14 @@ fun LyricsSheet(
                         onBackClick()
                     }
                 },
-                onImport = onImportLyrics
+                onImport = onImportLyrics,
+                onGenerateLyrics = if (reviewSong == null) null else {
+                    {
+                        showFetchLyricsDialog = false
+                        onDismissLyricsSearch()
+                        showLyricReview = true
+                    }
+                },
             )
         }
     }
@@ -700,6 +712,10 @@ fun LyricsSheet(
                                                 color = accentColor,
                                                 modifier = Modifier.width(100.dp)
                                             )
+                                        }
+                                    } else if (reviewSong != null) {
+                                        TextButton(onClick = { showLyricReview = true }) {
+                                            Text(stringResource(R.string.lyric_review_generate))
                                         }
                                     }
                                 }
@@ -939,6 +955,10 @@ fun LyricsSheet(
             }
         }
 
+        if (showLyricReview && reviewSong != null) {
+            LyricReviewDialog(playerViewModel, reviewSong, lyrics, lyricsSyncOffset, onSeekTo) { showLyricReview = false }
+        }
+
         if (showMoreSheet) {
             MaterialTheme(
                 colorScheme = colorScheme,
@@ -953,6 +973,9 @@ fun LyricsSheet(
                     isSyncControlsVisible = showSyncControls,
                     onSaveLyricsAsLrc = { showSaveLyricsDialog = true },
                     onAskAiTranslate = onAskAiTranslate,
+                    onReviewLyrics = if (reviewSong != null) {
+                        { showLyricReview = true }
+                    } else null,
                     onResetImportedLyrics = {
                         wasResetTriggered = true
                         resetLyricsForCurrentSong()

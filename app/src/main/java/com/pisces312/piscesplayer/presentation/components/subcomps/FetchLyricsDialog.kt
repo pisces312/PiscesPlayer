@@ -68,7 +68,8 @@ fun FetchLyricsDialog(
     onPickResult: (LyricsSearchResult) -> Unit,
     onManualSearch: (String, String?) -> Unit,
     onDismiss: () -> Unit,
-    onImport: () -> Unit
+    onImport: () -> Unit,
+    onGenerateLyrics: (() -> Unit)? = null,
 ) {
     if (uiState is LyricsSearchUiState.Success) return
 
@@ -128,6 +129,9 @@ fun FetchLyricsDialog(
                             onDismiss = onDismiss
                         )
                     }
+                }
+                if (onGenerateLyrics != null && uiState !is LyricsSearchUiState.Loading) {
+                    TextButton(onClick = onGenerateLyrics) { Text(stringResource(R.string.lyric_review_generate)) }
                 }
             }
         }

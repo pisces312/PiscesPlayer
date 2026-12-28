@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lyric_review_generate">生成歌词</string>
+    <string name="lyric_review_compare">校对歌词</string>
+    <string name="lyric_review_decoding">正在准备原曲音频…</string>
+    <string name="lyric_review_download_stems">正在下载人声分离模型…</string>
+    <string name="lyric_review_separating">正在分离人声…</string>
+    <string name="lyric_review_download_asr">正在下载 SenseVoice…</string>
+    <string name="lyric_review_import_asr">正在导入 SenseVoice…</string>
+    <string name="lyric_review_recognizing">正在从原曲识别歌词…</string>
+    <string name="lyric_review_busy">正在分析另一首歌曲。</string>
+    <string name="lyric_review_no_vocals">未检测到可靠的歌词。</string>
+    <string name="lyric_review_failed">无法生成歌词草稿。请检查模型下载和可用空间后重试。</string>
+    <string name="lyric_review_model_note">可下载约 240 MB，或导入包含 model.int8.onnx、tokens.txt 和 silero_vad.onnx 的文件夹。人声分离可能另需分轨模型。</string>
+    <string name="lyric_review_model_download">下载模型</string>
+    <string name="lyric_review_model_import">导入模型文件夹</string>
+    <string name="lyric_review_model_import_failed">无法导入模型。请确认文件夹包含三个官方文件，且设备空间充足。</string>
+    <string name="lyric_review_start">开始识别</string>
+    <string name="lyric_review_auto">自动</string>
+    <string name="lyric_review_chinese">普通话</string>
+    <string name="lyric_review_english">英语</string>
+    <string name="lyric_review_review_note">试听校对后再应用。新版本采用逐行时间，可以恢复原歌词。</string>
+    <string name="lyric_review_play_pause">播放 / 暂停</string>
+    <string name="lyric_review_add">补行</string>
+    <string name="lyric_review_rerun">重新识别</string>
+    <string name="lyric_review_missing_time">为每个保留行设置时间后即可保存同步歌词。</string>
+    <string name="lyric_review_applied">当前正在使用校对版。</string>
+    <string name="lyric_review_apply">应用歌词</string>
+    <string name="lyric_review_restore">恢复原歌词</string>
+    <string name="lyric_review_apply_failed">无法应用此草稿。音源、歌词或同步偏移可能已变化。</string>
+    <string name="lyric_review_restore_failed">当前歌词已变化，原版本仍保存在此草稿中。</string>
+    <string name="lyric_review_original_line">原歌词 · %1$s  %2$s</string>
+    <string name="lyric_review_candidate_line">识别 · %1$s  %2$s</string>
+    <string name="lyric_review_selected_line">待应用 · %1$s  %2$s</string>
+    <string name="lyric_review_delta">行首偏差 %1$+d 毫秒</string>
+    <string name="lyric_review_listen">跳到此处</string>
+    <string name="lyric_review_edit">编辑行</string>
+    <string name="lyric_review_remove">移除</string>
+    <string name="lyric_review_use_line">保留这行</string>
+    <string name="lyric_review_use_text">采纳文字</string>
+    <string name="lyric_review_use_time">采纳时间</string>
+    <string name="lyric_review_text">歌词文字</string>
+    <string name="lyric_review_start_ms">行首时间（毫秒）</string>
+    <string name="lyric_review_done">完成</string>
+    <string name="lyric_review_close">关闭</string>
+    <string name="lyric_review_cancel">取消</string>
+</resources>

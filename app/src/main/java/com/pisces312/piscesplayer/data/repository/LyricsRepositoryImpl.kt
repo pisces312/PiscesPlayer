@@ -1,5 +1,7 @@
 package com.pisces312.piscesplayer.data.repository
 
+import com.pisces312.piscesplayer.data.database.LYRICS_REVIEW_SOURCE
+
 import android.content.Context
 import android.net.Uri
 import android.os.ParcelFileDescriptor
@@ -346,6 +348,7 @@ class LyricsRepositoryImpl @Inject constructor(
             Timber.tag(TAG).d("===== NO IN-MEMORY CACHE HIT, proceeding to fetch =====")
         } else {
             Timber.tag(TAG).d("===== FORCE REFRESH - BYPASSING IN-MEMORY CACHE =====")
+            readAppliedReview(song)?.let { return@withContext it.first }
         }
 
         if (!forceRefresh) {
@@ -382,6 +385,7 @@ class LyricsRepositoryImpl @Inject constructor(
         for ((sourceName, fetcher) in sourceFetchers) {
             try {
                 val lyrics = fetcher()
+                readAppliedReview(song)?.let { return@withContext it.first }
                 if (lyrics != null && lyrics.isValid()) {
                     Timber.tag(TAG).d("Found lyrics from $sourceName for: ${song.displayArtist} - ${song.title}")
 
@@ -1072,6 +1076,12 @@ class LyricsRepositoryImpl @Inject constructor(
             ?.copy(areFromRemote = false)
     }
 
+    private suspend fun readAppliedReview(song: Song): Pair<Lyrics, String>? {
+        val entry = song.id.toLongOrNull()?.let { lyricsDao.getLyrics(it) } ?: return null
+        if (entry.source != LYRICS_REVIEW_SOURCE) return null
+        return parseStoredLyrics(entry.content)?.let { it to entry.content }
+    }
+
     private suspend fun persistFetchedLyrics(song: Song, lyrics: Lyrics, source: String) {
         val rawLyrics = lyricsToRawContent(lyrics) ?: return
         persistRawLyricsToDb(song, rawLyrics, source = source, isSynced = !lyrics.synced.isNullOrEmpty())
@@ -1164,6 +1174,7 @@ class LyricsRepositoryImpl @Inject constructor(
                         Timber.tag(TAG).w("Skipping DB update for non-numeric ID: ${song.id}")
                     }
 
+                    readAppliedReview(song)?.let { return@withContext Result.success(it) }
                     lyricsCache.put(cacheKey, best.lyrics)
                     saveLocalLyricsJson(song, best.lyrics)
                     LogUtils.d(this@LyricsRepositoryImpl, "Fetched and cached remote lyrics for: ${song.title}")
@@ -1206,6 +1217,7 @@ class LyricsRepositoryImpl @Inject constructor(
                     Timber.tag(TAG).w("Skipping DB update for non-numeric ID in fallback: ${song.id}")
                 }
 
+                readAppliedReview(song)?.let { return@withContext Result.success(it) }
                 lyricsCache.put(cacheKey, parsedLyrics)
                 saveLocalLyricsJson(song, parsedLyrics)
                 LogUtils.d(this@LyricsRepositoryImpl, "Fetched and cached remote lyrics (exact match) for: ${song.title}")

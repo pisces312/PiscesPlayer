@@ -128,6 +128,7 @@ import com.pisces312.piscesplayer.presentation.components.AlbumCarouselSection
 import com.pisces312.piscesplayer.presentation.components.AutoScrollingTextOnDemand
 import com.pisces312.piscesplayer.presentation.components.LocalMaterialTheme
 import com.pisces312.piscesplayer.presentation.components.LyricsSheet
+import com.pisces312.piscesplayer.presentation.components.LyricReviewDialog
 import com.pisces312.piscesplayer.presentation.components.PlayerStemAction
 import com.pisces312.piscesplayer.presentation.components.PlayerStemControls
 import com.pisces312.piscesplayer.presentation.components.StemModelSetupDialog
@@ -247,6 +248,7 @@ fun FullPlayerContent(
     }
 
     var showFetchLyricsDialog by remember { mutableStateOf(false) }
+    var showGeneratedLyrics by remember(song.id) { mutableStateOf(false) }
     var totalDrag by remember { mutableStateOf(0f) }
 
     val context = LocalContext.current
@@ -391,8 +393,21 @@ fun FullPlayerContent(
                     showFetchLyricsDialog = false
                     playerViewModel.resetLyricsSearchState()
                 },
-                onImport = launchLyricsImport
+                onImport = launchLyricsImport,
+                onGenerateLyrics = if (!playerViewModel.lyricReview.supports(song)) null else {
+                    {
+                        showFetchLyricsDialog = false
+                        playerViewModel.resetLyricsSearchState()
+                        showGeneratedLyrics = true
+                    }
+                },
             )
+        }
+    }
+
+    if (showGeneratedLyrics) {
+        LyricReviewDialog(playerViewModel, song, lyricsProvider(), lyricsSyncOffset, playerViewModel::seekTo) {
+            showGeneratedLyrics = false
         }
     }
 
@@ -987,6 +1002,7 @@ fun FullPlayerContent(
         ) + fadeOut(animationSpec = tween(durationMillis = 120))
     ) {
         LyricsSheet(
+            playerViewModel = playerViewModel,
             stablePlayerStateFlow = playerViewModel.stablePlayerState,
             playbackPositionFlow = playerViewModel.currentPlaybackPosition,
             lyricsSearchUiState = lyricsSearchUiState,

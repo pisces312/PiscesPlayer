@@ -222,6 +222,7 @@ class PlayerViewModelTest {
             mockSyncManager,
             mockDualPlayerEngine,
             mockk(relaxed = true),
+            mockk(relaxed = true),
             mockAppShortcutManager,
             mockListeningStatsTracker,
             mockSimilarRadioSession,

@@ -9,6 +9,7 @@ import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import com.pisces312.piscesplayer.data.chords.decodeChordTimeline
 import com.pisces312.piscesplayer.data.chords.ChordMiniSmoothing
+import com.pisces312.piscesplayer.data.lyrics.LyricDraftLine
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -77,6 +78,17 @@ internal class InferenceClient @Inject constructor(
             val params = pcm.parameters().apply { putInt("smoothingFrames", smoothing.frames) }
             execute(EngineTask.CHORD_MINI, params, listOf(pcm.file, model), listOf(output))
             decodeChordTimeline(JSONObject(output.readText()))
+        }
+
+    suspend fun lyrics(pcm: RhythmPcmFile, vocals: File, language: String, progress: (Float) -> Unit) =
+        readResult(prefix = "lyrics-result-") { output ->
+            val params = pcm.parameters().apply { putString("language", language) }
+            execute(EngineTask.LYRICS, params, listOf(pcm.file, vocals), listOf(output)) { _, done, total ->
+                progress(done.toFloat() / total)
+            }
+            DataInputStream(output.inputStream().buffered()).use { input ->
+                List(input.readInt()) { LyricDraftLine(input.readUTF(), input.readInt()) }
+            }
         }
 
     suspend fun pianoSolo(clips: List<FloatArray>): Boolean? = readResult { input ->

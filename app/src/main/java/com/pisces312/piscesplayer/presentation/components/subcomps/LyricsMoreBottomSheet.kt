@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.FactCheck
 import androidx.compose.material.icons.automirrored.rounded.FormatAlignLeft
 import androidx.compose.material.icons.automirrored.rounded.FormatAlignRight
 import androidx.compose.material.icons.rounded.Abc
@@ -72,6 +73,7 @@ fun LyricsMoreBottomSheet(
     onSaveLyricsAsLrc: () -> Unit,
     onResetImportedLyrics: () -> Unit,
     onAskAiTranslate: () -> Unit,
+    onReviewLyrics: (() -> Unit)?,
     onToggleSyncControls: () -> Unit,
     isImmersiveTemporarilyDisabled: Boolean,
     onSetImmersiveTemporarilyDisabled: (Boolean) -> Unit,
@@ -133,6 +135,41 @@ fun LyricsMoreBottomSheet(
                     color = accentColor,
                     style = MaterialTheme.typography.bodyLargeEmphasized
                 )
+
+                fun groupItemShape(isFirst: Boolean, isLast: Boolean): RoundedCornerShape {
+                    if (isFirst && isLast) return RoundedCornerShape(24.dp)
+                    return RoundedCornerShape(
+                        topStart = if (isFirst) 18.dp else 8.dp,
+                        topEnd = if (isFirst) 18.dp else 8.dp,
+                        bottomStart = if (isLast) 24.dp else 8.dp,
+                        bottomEnd = if (isLast) 24.dp else 8.dp
+                    )
+                }
+
+                if (onReviewLyrics != null) {
+                    ListItem(
+                        content = { Text(stringResource(if (lyrics == null) R.string.lyric_review_generate else R.string.lyric_review_compare)) },
+                        leadingContent = {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.FactCheck,
+                                contentDescription = null
+                            )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(groupItemShape(isFirst = true, isLast = false))
+                            .background(itemBackgroundColor)
+                            .clickable {
+                                onDismissRequest()
+                                onReviewLyrics()
+                            },
+                        colors = ListItemDefaults.colors(
+                            containerColor = Color.Transparent,
+                            headlineColor = contentColor,
+                            leadingIconColor = contentColor
+                        ),
+                    )
+                }
                 if (lyrics != null) {
                     ListItem(
                         content = { Text(stringResource(R.string.save_lyrics_dialog_title).substringBefore("?")) },
@@ -144,7 +181,7 @@ fun LyricsMoreBottomSheet(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 8.dp, bottomEnd = 8.dp))
+                            .clip(groupItemShape(isFirst = onReviewLyrics == null, isLast = false))
                             .background(itemBackgroundColor)
                             .clickable {
                                 onDismissRequest()
@@ -158,11 +195,10 @@ fun LyricsMoreBottomSheet(
                     )
                 }
 
-                val resetShape = if (lyrics != null) {
-                    RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
-                } else {
-                    RoundedCornerShape(24.dp)
-                }
+                val resetShape = groupItemShape(
+                    isFirst = lyrics == null && onReviewLyrics == null,
+                    isLast = true
+                )
 
                 if (lyrics != null) {
                     ListItem(
@@ -175,7 +211,7 @@ fun LyricsMoreBottomSheet(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 8.dp, bottomEnd = 8.dp))
+                            .clip(groupItemShape(isFirst = false, isLast = false))
                             .background(itemBackgroundColor)
                             .clickable {
                                 onDismissRequest()

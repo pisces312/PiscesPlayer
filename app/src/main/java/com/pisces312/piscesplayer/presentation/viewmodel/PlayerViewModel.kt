@@ -282,6 +282,7 @@ class PlayerViewModel @Inject constructor(
 
     private val dualPlayerEngine: DualPlayerEngine,
     internal val stemSeparation: com.pisces312.piscesplayer.data.stems.StemSeparation,
+    internal val lyricReview: com.pisces312.piscesplayer.data.lyrics.LyricReview,
     private val appShortcutManager: AppShortcutManager,
     private val listeningStatsTracker: ListeningStatsTracker,
     private val similarRadioSession: SimilarRadioSession,
@@ -4478,6 +4479,10 @@ class PlayerViewModel @Inject constructor(
                 _selectedSongForInfo.value = hydrated
             }
         }
+    }
+
+    internal fun reloadReviewedLyrics(songId: String) {
+        if (stablePlayerState.value.currentSong?.id == songId) loadLyricsForCurrentSong()
     }
 
     private fun loadLyricsForCurrentSong() {

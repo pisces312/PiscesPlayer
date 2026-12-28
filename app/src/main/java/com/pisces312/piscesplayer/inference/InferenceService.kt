@@ -9,6 +9,7 @@ import android.os.ParcelFileDescriptor
 import android.util.Log
 import com.pisces312.piscesplayer.data.chords.encodeChordTimeline
 import com.pisces312.piscesplayer.data.chords.ChordMiniSmoothing
+import com.pisces312.piscesplayer.data.lyrics.lyricModelDirectory
 import io.github.pisces312.inference.game.VocalNoteProfile
 import io.github.pisces312.inference.game.gameModelNames
 import io.github.pisces312.inference.game.inferGame
@@ -199,6 +200,22 @@ class InferenceService : Service() {
                         inferChordMini(it.channel, rate, channels, plan, vocabulary, model, smoothing, check)
                     }
                     output(0) { it.write(encodeChordTimeline(timeline).toString().toByteArray(Charsets.UTF_8)) }
+                }
+                EngineTask.LYRICS -> {
+                    val lines = source().use { audio ->
+                        ParcelFileDescriptor.AutoCloseInputStream(inputs[1]).use { vocals ->
+                            inferLyrics(audio.channel, rate, channels, vocals.channel,
+                                lyricModelDirectory(this@InferenceService), parameters.getString("language").orEmpty(),
+                                check, ::progress)
+                        }
+                    }
+                    output(0) { result ->
+                        result.writeInt(lines.size)
+                        lines.forEach { line ->
+                            result.writeUTF(line.text)
+                            result.writeInt(requireNotNull(line.timeMs))
+                        }
+                    }
                 }
                 EngineTask.PIANO_SOLO -> {
                     val clips = DataInputStream(ParcelFileDescriptor.AutoCloseInputStream(inputs[0]).buffered())

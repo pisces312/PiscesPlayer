@@ -5,6 +5,8 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.google.gson.annotations.SerializedName
 
+internal const val LYRICS_REVIEW_SOURCE = "offline_review"
+
 @Entity(tableName = "lyrics")
 data class LyricsEntity(
     @PrimaryKey
