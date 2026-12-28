@@ -55,7 +55,12 @@ internal object RhythmMidiPcmRenderer {
     fun render(context: Context, bytes: ByteArray): RhythmPcmAudio {
         val stream = renderStreaming(context, bytes)
         val fill = stream.fill!!
-        fill.await(Int.MAX_VALUE)
+        try {
+            fill.await(Int.MAX_VALUE)
+        } catch (e: InterruptedException) {
+            fill.cancel()
+            throw e
+        }
         fill.failure?.let {
             throw RhythmPcmDecoder.DecodeException("MIDI render failed: ${it.message}", it)
         }

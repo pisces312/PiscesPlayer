@@ -79,6 +79,7 @@ import com.pisces312.piscesplayer.presentation.musicquiz.MusicQuizScreen
 import com.pisces312.piscesplayer.presentation.screens.SleepSoundscapeScreen
 import com.pisces312.piscesplayer.presentation.metronome.MetronomeScreen
 import com.pisces312.piscesplayer.presentation.rhythm.MusicGameHubScreen
+import com.pisces312.piscesplayer.presentation.talkingpiano.TalkingPianoScreen
 import com.pisces312.piscesplayer.presentation.karaoke.KaraokePickerScreen
 import com.pisces312.piscesplayer.presentation.chords.ChordProgressionScreen
 import com.pisces312.piscesplayer.presentation.chords.MedleyScreen
@@ -810,7 +811,15 @@ fun AppNavigation(
                         onOpenKaraoke = {
                             navController.navigateSafely(Screen.KaraokePicker.route)
                         },
+                        onOpenTalkingPiano = {
+                            navController.navigateSafely(Screen.TalkingPiano.route)
+                        },
                     )
+                }
+            }
+            composable(Screen.TalkingPiano.route) {
+                ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {
+                    TalkingPianoScreen(playerViewModel = playerViewModel, onBack = { navController.popBackStack() })
                 }
             }
             composable(Screen.KaraokePicker.route) {

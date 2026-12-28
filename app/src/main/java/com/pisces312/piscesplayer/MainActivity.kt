@@ -442,7 +442,7 @@ class MainActivity : ComponentActivity() {
                     Screen.KaraokeStage.route, Screen.Metronome.route, Screen.SleepSoundscape.route,
                     Screen.MusicQuiz.route, Screen.RhythmGame.route, Screen.RhythmRecord.route,
                     Screen.RhythmQuick.route, Screen.Medley.route, Screen.MelodyScore.route,
-                    Screen.OriginalAudioScore.route,
+                    Screen.OriginalAudioScore.route, Screen.TalkingPiano.route,
                 )
                 val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
                     voiceAssistant.setNormalPage(destination.route?.let { it !in blockedRoutes } == true)
@@ -813,7 +813,7 @@ class MainActivity : ComponentActivity() {
         val currentRoute = if (navBackStackEntry?.destination?.route == Screen.ScoreChoice.route) {
             navController.previousBackStackEntry?.destination?.route
         } else navBackStackEntry?.destination?.route
-        val suppressPlayerSheet = currentRoute == Screen.KaraokeStage.route ||
+        val suppressPlayerSheet = currentRoute == Screen.KaraokeStage.route || currentRoute == Screen.TalkingPiano.route ||
             currentRoute == Screen.ChordProgression.route || currentRoute == Screen.Medley.route ||
             currentRoute == Screen.MelodyScore.route ||
             currentRoute == Screen.OriginalAudioScore.route
@@ -858,6 +858,7 @@ class MainActivity : ComponentActivity() {
                 Screen.RhythmRecord.route,
                 Screen.KaraokePicker.route,
                 Screen.KaraokeStage.route,
+                Screen.TalkingPiano.route,
                 Screen.ChordProgression.route,
                 Screen.Medley.route,
                 Screen.MelodyScore.route,
@@ -1144,6 +1145,7 @@ class MainActivity : ComponentActivity() {
                                 Screen.RhythmRecord.route,
                                 Screen.KaraokePicker.route,
                                 Screen.KaraokeStage.route,
+                                Screen.TalkingPiano.route,
                                 Screen.ChordProgression.route,
                                 Screen.Medley.route,
                                 Screen.MelodyScore.route,

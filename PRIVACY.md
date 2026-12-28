@@ -36,6 +36,8 @@ PiscesPlayer requests media/file permissions to scan and play local music, read 
 
 Karaoke requests microphone permission when you choose to record. It records only during the foreground karaoke session and mixes the microphone audio and accompaniment on the device. The app retains one completed draft in private storage. Android system backups and device transfers exclude it. You can include it in a `.pxpc` creative backup that you save locally. A WAV or MP3 export is saved to the folder you choose in Android's folder picker.
 
+Talking Piano requests microphone permission when you choose to record. It analyzes up to 30 seconds of recorded or imported audio on the device. It holds the audio and generated notes in memory for the session. When you export, it saves the MIDI file to the location you choose in Android's file picker.
+
 The offline voice assistant requests microphone permission when enabled. It listens with PiscesPlayer in the foreground and the screen on and unlocked. The assistant stores the chosen wake phrase in local settings and detects it and fixed playback commands locally. Microphone samples are processed in memory and are never saved or uploaded. Android's diagnostic log records assistant state changes and accepted playback actions, without microphone samples or the configured wake phrase.
 
 ## Crash Reports

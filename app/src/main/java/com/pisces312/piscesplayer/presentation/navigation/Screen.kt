@@ -114,6 +114,7 @@ sealed class Screen(val route: String) {
     }
 
     object MusicGameHub : Screen("music_games")
+    object TalkingPiano : Screen("talking_piano")
     object KaraokePicker : Screen("karaoke_picker")
     object KaraokeStage : Screen("karaoke_stage?songId={songId}&startMs={startMs}&fromPlayer={fromPlayer}") {
         fun createRoute(songId: String, startMs: Long = 0, fromPlayer: Boolean = false) =

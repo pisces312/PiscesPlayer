@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="talking_piano_title">Talking Piano</string>
+    <string name="talking_piano_hub_subtitle">Turn a spoken phrase into piano notes</string>
+    <plurals name="talking_piano_input_hint">
+        <item quantity="one">Record a phrase or open an audio file. This device processes up to %1$d second.</item>
+        <item quantity="other">Record a phrase or open an audio file. This device processes up to %1$d seconds.</item>
+    </plurals>
+    <string name="talking_piano_back">Back to games</string>
+    <string name="talking_piano_record">Record</string>
+    <string name="talking_piano_finish_recording">Finish recording</string>
+    <string name="talking_piano_import">Open audio</string>
+    <string name="talking_piano_recording">Recording…</string>
+    <string name="talking_piano_converting">Converting audio to notes…</string>
+    <string name="talking_piano_saving">Saving MIDI…</string>
+    <string name="talking_piano_piano">Piano</string>
+    <string name="talking_piano_sine">Sine wave</string>
+    <string name="talking_piano_original">Original</string>
+    <string name="talking_piano_time">%1$.1f s</string>
+    <string name="talking_piano_roll">Falling notes above a piano keyboard</string>
+    <string name="talking_piano_seek">Playback position</string>
+    <string name="talking_piano_play">Play</string>
+    <string name="talking_piano_pause">Pause</string>
+    <string name="talking_piano_restart">Go to beginning</string>
+    <string name="talking_piano_export">Export MIDI</string>
+    <string name="talking_piano_mic_permission">Allow microphone access to record a phrase.</string>
+    <string name="talking_piano_record_error">Could not record audio. Check the microphone and try again.</string>
+    <string name="talking_piano_import_error">Could not open this audio file.</string>
+    <string name="talking_piano_convert_error">Could not convert this audio to MIDI.</string>
+    <string name="talking_piano_no_notes">No notes detected. Try a clearer recording.</string>
+    <string name="talking_piano_play_error">Could not start or continue playback.</string>
+    <string name="talking_piano_saved">MIDI saved.</string>
+    <string name="talking_piano_save_error">Could not save the MIDI file.</string>
+</resources>
