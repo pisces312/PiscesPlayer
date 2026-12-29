@@ -46,6 +46,7 @@ markdown.xml
 
 graphify-out/
 .workbuddy/
+.codex-attachments/
 .tmp-test/
 __pycache__/
 tools/rhythm-lab/.venv/
