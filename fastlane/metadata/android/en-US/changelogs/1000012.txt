@@ -1,0 +1,6 @@
+* Turn recordings or vocals into piano MIDI with Talking Piano.
+* Generate and edit synced lyrics with offline SenseVoice.
+* Control playback with a Mandarin wake phrase.
+* Analyze chords, find matching songs, and build medleys.
+* Pin Home shortcuts, download new sleep sounds, and export scores to MIDI.
+* Seek during rhythm practice, score the full chart, and use output-specific audio latency defaults.

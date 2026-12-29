@@ -5,8 +5,26 @@ PixelPlayerOSS; versions up to and including 0.4.3 were published under the upst
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-29
+
 ### Added
 
+- Talking Piano in Music Games converts up to 30 seconds of a recording, local audio,
+  or separated library vocals into piano MIDI on the device. Select and loop a vocal
+  region on its waveform, compare piano and original audio, reopen conversion history,
+  play the zoomable keyboard in landscape practice, and export MIDI. Recording shows a
+  live waveform and level, and an installed speech model can name recordings.
+- Generate synced lyrics offline with SenseVoice, audition and edit individual lines
+  and timestamps, and restore previous lyrics after applying an edited draft.
+- Control playback with an offline Mandarin wake phrase and commands while the app
+  is in the foreground. Customize the phrase, wake cue, and detection sensitivity,
+  or open the command guide from Playback settings.
+- Choose Standard DSP, lightweight HPCP, or ChordMini 2E1D for chord analysis.
+  Analyze the local library in resumable batches, find songs that share a four-chord
+  progression, preview the matched sections, and save the selection as a playlist.
+- Build and save song medleys from local tracks. Use suggested chord loops or set
+  the clip boundaries manually and audition the sequence.
+- Pin supported Home cards to the Android launcher to open their features or playlists directly.
 - Expand Sleep sounds with an optional downloadable nature pack (7 loops and 7
   random-interval event groups, including stream, heavy rain, frogs, surf,
   distant and close thunder, birdsong, loons, seagulls, night train and lake
@@ -15,6 +33,19 @@ PixelPlayerOSS; versions up to and including 0.4.3 were published under the upst
 - Export sheet music directly as Standard MIDI files (`.mid`) with tempo, key and
   time signatures, separate staff tracks, and pedal events. Lead melodies with
   chords can also export MIDI with the configured chord backing.
+
+### Changed
+
+- Rhythm practice supports seeking and scores against the complete chart. Rhythm
+  games wait for the music to finish, and latency defaults follow the audio output.
+- Lightweight chord analysis and Rhythm Masters can reuse the same beat grid.
+- Select the official Hugging Face site or HF-Mirror for supported model downloads.
+
+### Fixed
+
+- Restored Quick Play entries retain their temporary playback status and stay out of
+  listening statistics. Automatic library sync runs from the main activity only.
+- Sleep sounds can install packs created with ZIP tools that use Windows path separators.
 
 ## [1.1.0] - 2026-12-14
 
