@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
-import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -24,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -59,7 +59,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
@@ -93,19 +92,19 @@ internal fun TalkingPianoScreen(playerViewModel: PlayerViewModel, onBack: () -> 
     }
     var showAudioPicker by rememberSaveable { mutableStateOf(false) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
-    var practice by remember { mutableStateOf(false) }
+    val fullscreen = remember(activity) {
+        TalkingPianoFullscreen(
+            readOrientation = { activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED },
+            requestOrientation = { activity?.requestedOrientation = it },
+        )
+    }
     val phase = session.phase
     val clip = session.clip
-    val wide = (practice || LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) &&
-        clip != null && phase != TalkingPianoPhase.RECORDING
+    val wide = fullscreen.isActive && clip != null
     val viewport = remember(clip) { PianoViewport() }
 
     DisposableEffect(session) { onDispose(session::close) }
-    DisposableEffect(activity, practice) {
-        val previous = activity?.requestedOrientation
-        if (practice) activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        onDispose { if (practice && previous != null) activity.requestedOrientation = previous }
-    }
+    DisposableEffect(fullscreen) { onDispose(fullscreen::exit) }
     val view = LocalView.current
     DisposableEffect(view, wide) {
         val previous = view.keepScreenOn
@@ -113,8 +112,8 @@ internal fun TalkingPianoScreen(playerViewModel: PlayerViewModel, onBack: () -> 
         onDispose { if (wide) view.keepScreenOn = previous }
     }
 
-    BackHandler(enabled = practice || phase == TalkingPianoPhase.RECORDING) {
-        if (practice) practice = false else session.cancelRecording()
+    BackHandler(enabled = fullscreen.isActive || phase == TalkingPianoPhase.RECORDING) {
+        if (fullscreen.isActive) fullscreen.exit() else session.cancelRecording()
     }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { session.background() }
     val ticking = session.playing || session.previewing
@@ -176,7 +175,12 @@ internal fun TalkingPianoScreen(playerViewModel: PlayerViewModel, onBack: () -> 
                 title = { Text(stringResource(R.string.talking_piano_title)) },
                 navigationIcon = {
                     IconButton(onClick = {
-                        if (phase == TalkingPianoPhase.RECORDING) session.cancelRecording() else onBack()
+                        if (phase == TalkingPianoPhase.RECORDING) {
+                            session.cancelRecording()
+                        } else {
+                            fullscreen.exit()
+                            onBack()
+                        }
                     }) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.talking_piano_back))
                     }
@@ -193,7 +197,7 @@ internal fun TalkingPianoScreen(playerViewModel: PlayerViewModel, onBack: () -> 
             Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 10.dp, vertical = 4.dp)) {
                 TalkingPianoPreview(
                     clip, session, viewport, wide = true, export = export,
-                    onPractice = { if (practice) practice = false else onBack() },
+                    toggleFullscreen = fullscreen::exit,
                 )
             }
         } else {
@@ -246,7 +250,7 @@ internal fun TalkingPianoScreen(playerViewModel: PlayerViewModel, onBack: () -> 
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     }
                     if (clip != null) {
-                        TalkingPianoPreview(clip, session, viewport, wide = false, export = export) { practice = true }
+                        TalkingPianoPreview(clip, session, viewport, wide = false, export = export, toggleFullscreen = fullscreen::enter)
                     }
                 }
             }
@@ -261,7 +265,7 @@ private fun ColumnScope.TalkingPianoPreview(
     viewport: PianoViewport,
     wide: Boolean,
     export: () -> Unit,
-    onPractice: () -> Unit,
+    toggleFullscreen: () -> Unit,
 ) {
     val enabled = session.phase == TalkingPianoPhase.READY
     val duration = clip.durationMs.toFloat()
@@ -284,8 +288,8 @@ private fun ColumnScope.TalkingPianoPreview(
     }
     if (wide) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onPractice) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.talking_piano_exit_practice))
+            TextButton(onClick = toggleFullscreen) {
+                ActionLabel(Icons.Rounded.FullscreenExit, R.string.talking_piano_exit_practice)
             }
             IconButton(onClick = session::togglePlayback, enabled = enabled) {
                 Icon(playIcon, stringResource(playLabel))
@@ -294,8 +298,10 @@ private fun ColumnScope.TalkingPianoPreview(
                 Icon(Icons.Rounded.RestartAlt, stringResource(R.string.talking_piano_restart))
             }
             ModeButtons(clip, session, enabled, Modifier.weight(1f))
-            IconButton(onClick = viewport::reset, enabled = viewport.zoom > 1f) {
-                Icon(Icons.Rounded.ZoomOutMap, stringResource(R.string.talking_piano_reset_zoom))
+            if (viewport.zoom > 1f) {
+                IconButton(onClick = viewport::reset) {
+                    Icon(Icons.Rounded.ZoomOutMap, stringResource(R.string.talking_piano_reset_zoom))
+                }
             }
             IconButton(onClick = export, enabled = enabled) {
                 Icon(Icons.Rounded.SaveAlt, stringResource(R.string.talking_piano_export))
@@ -330,7 +336,7 @@ private fun ColumnScope.TalkingPianoPreview(
             IconButton(onClick = viewport::reset, enabled = viewport.zoom > 1f) {
                 Icon(Icons.Rounded.ZoomOutMap, stringResource(R.string.talking_piano_reset_zoom))
             }
-            IconButton(onClick = onPractice, enabled = enabled) {
+            IconButton(onClick = toggleFullscreen, enabled = enabled) {
                 Icon(Icons.Rounded.Fullscreen, stringResource(R.string.talking_piano_practice))
             }
         }

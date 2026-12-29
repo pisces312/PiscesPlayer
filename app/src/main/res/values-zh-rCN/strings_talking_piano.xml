@@ -61,7 +61,7 @@
     <string name="talking_piano_record_level">麦克风音量</string>
     <string name="talking_piano_record_quiet">收录的声音较小</string>
     <string name="talking_piano_practice">横屏练习</string>
-    <string name="talking_piano_exit_practice">退出横屏练习</string>
+    <string name="talking_piano_exit_practice">退出全屏</string>
     <string name="talking_piano_reset_zoom">显示全部琴键</string>
     <string name="talking_piano_practice_hint">可弹奏琴键，双指缩放瀑布和键盘。</string>
     <string name="talking_piano_preparing_keys">正在准备琴键音色…</string>

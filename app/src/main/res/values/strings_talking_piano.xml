@@ -61,7 +61,7 @@
     <string name="talking_piano_record_level">Microphone level</string>
     <string name="talking_piano_record_quiet">Very little sound detected</string>
     <string name="talking_piano_practice">Landscape practice</string>
-    <string name="talking_piano_exit_practice">Exit landscape practice</string>
+    <string name="talking_piano_exit_practice">Exit full screen</string>
     <string name="talking_piano_reset_zoom">Show all keys</string>
     <string name="talking_piano_practice_hint">Play the keys. Pinch the notes to zoom.</string>
     <string name="talking_piano_preparing_keys">Preparing piano keys…</string>
