@@ -27,6 +27,8 @@ import com.pisces312.piscesplayer.data.talkingpiano.TalkingPianoResult
 import com.pisces312.piscesplayer.data.talkingpiano.TalkingPianoSource
 import com.pisces312.piscesplayer.data.talkingpiano.VocalRange
 import com.pisces312.piscesplayer.data.talkingpiano.VocalWaveform
+import com.pisces312.piscesplayer.data.talkingpiano.recordingTitle
+import com.pisces312.piscesplayer.inference.inferenceEntryPoint
 import io.github.pisces312.inference.pcm.RhythmPcmAudio
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -34,13 +36,16 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 
-internal enum class TalkingPianoPhase { READY, RECORDING, CONVERTING, LOADING_VOCALS, OPENING_RESULT, SAVING }
+internal enum class TalkingPianoPhase { READY, RECORDING, CONVERTING, TITLING, LOADING_VOCALS, OPENING_RESULT, SAVING }
 
 internal class TalkingPianoSession(
     private val context: Context,
@@ -53,6 +58,8 @@ internal class TalkingPianoSession(
     var phase by mutableStateOf(TalkingPianoPhase.READY)
         private set
     var clip by mutableStateOf<TalkingPianoClip?>(null)
+        private set
+    var title by mutableStateOf<String?>(null)
         private set
     var mode by mutableStateOf(TalkingPianoMode.PIANO)
         private set
@@ -121,7 +128,8 @@ internal class TalkingPianoSession(
 
     fun importAudio(uri: Uri) = convert(TalkingPianoPhase.CONVERTING, R.string.talking_piano_import_error) {
         val audio = TalkingPianoAudio.importAudio(context, uri)
-        val name = TalkingPianoAudio.displayName(context, uri) ?: context.getString(R.string.talking_piano_history_local_audio)
+        val name = TalkingPianoAudio.displayName(context, uri)?.substringBeforeLast('.')?.takeIf { it.isNotBlank() }
+            ?: context.getString(R.string.talking_piano_history_local_audio)
         audio to TalkingPianoSource(name = name)
     }
 
@@ -211,13 +219,22 @@ internal class TalkingPianoSession(
                 return@work
             }
             phase = TalkingPianoPhase.CONVERTING
-            val result = TalkingPianoAudio.convert(context, original)
+            val (result, sourceInfo) = coroutineScope {
+                val autoTitle = if (start == TalkingPianoPhase.RECORDING) async { recognizeTitle(original) } else null
+                val converted = TalkingPianoAudio.convert(context, original)
+                if (converted == null) {
+                    autoTitle?.cancel()
+                    return@coroutineScope null to info
+                }
+                if (autoTitle?.isCompleted == false) phase = TalkingPianoPhase.TITLING
+                converted to info.copy(name = autoTitle?.await() ?: info.name)
+            }
             if (result == null) {
                 notify(R.string.talking_piano_no_notes)
                 return@work
             }
             try {
-                val saved = store.save(result.midi, result.durationMs, info)
+                val saved = store.save(result.midi, result.durationMs, sourceInfo)
                 history = history?.let { entries -> listOf(saved) + entries.filterNot { it.id == saved.id } } ?: store.list()
             } catch (e: CancellationException) {
                 throw e
@@ -225,8 +242,19 @@ internal class TalkingPianoSession(
                 Timber.w(e, "Could not save Talking Piano history")
                 notify(R.string.talking_piano_history_save_error)
             }
-            show(result)
+            show(result, sourceInfo)
         }
+    }
+
+    private suspend fun recognizeTitle(original: RhythmPcmAudio): String? = try {
+        withTimeoutOrNull(12_000) {
+            inferenceEntryPoint(context).inferenceClient().speechIfInstalled(original)?.let(::recordingTitle)
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Timber.d(e, "Could not generate a title for the Talking Piano recording")
+        null
     }
 
     fun openResult(result: TalkingPianoResult) {
@@ -245,7 +273,7 @@ internal class TalkingPianoSession(
                     null
                 }
             }
-            show(TalkingPianoAudio.restore(context, midi, result.durationMs, original))
+            show(TalkingPianoAudio.restore(context, midi, result.durationMs, original), result.source)
         }
     }
 
@@ -257,8 +285,9 @@ internal class TalkingPianoSession(
         }
     }
 
-    private fun show(result: TalkingPianoClip) {
+    private fun show(result: TalkingPianoClip, source: TalkingPianoSource) {
         clip = result
+        title = source.name
         mode = TalkingPianoMode.PIANO
         positionMs = 0f
         if (keys == null) {

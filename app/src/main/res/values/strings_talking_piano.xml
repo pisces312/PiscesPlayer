@@ -12,6 +12,7 @@
     <string name="talking_piano_no_vocals">Separate the tracks of a library song to import its vocals here.</string>
     <string name="talking_piano_recording">Recording…</string>
     <string name="talking_piano_converting">Converting audio to notes…</string>
+    <string name="talking_piano_titling">Finding a title for the recording…</string>
     <string name="talking_piano_saving">Saving MIDI…</string>
     <string name="talking_piano_piano">Piano</string>
     <string name="talking_piano_sine">Sine wave</string>

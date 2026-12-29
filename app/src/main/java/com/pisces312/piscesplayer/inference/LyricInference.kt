@@ -34,6 +34,50 @@ internal fun inferLyrics(
     val audio = LyricPcm(original, sampleRate, channels)
     val stem = LyricPcm(vocals, STEM_SAMPLE_RATE, 2, dataOffset = 44)
     require(abs(audio.frames - stem.frames) <= 320) { "Vocal stem duration differs from original audio" }
+    val windows = lyricWindows(speechRegions(stem, models, check) { progress(0.3f * it) }, audio.frames)
+    if (windows.isEmpty()) return emptyList()
+    check()
+    val recognizer = senseVoiceRecognizer(models, language)
+    try {
+        return buildList {
+            windows.forEachIndexed { index, window ->
+                check()
+                val result = recognizer.recognize(audio.read(window.start, window.end), check)
+                val tokens = lyricTokens(window, result.tokens, result.timestamps)
+                // Short isolated recognitions also occur on instrumental stems.
+                if (hasLyricEvidence(tokens)) addAll(lyricLines(tokens))
+                progress(0.3f + 0.7f * (index + 1) / windows.size)
+            }
+        }
+    } finally {
+        recognizer.release()
+    }
+}
+
+internal fun inferSpeech(
+    pcm: FileChannel,
+    sampleRate: Int,
+    channels: Int,
+    models: File,
+    check: () -> Unit,
+): String {
+    val audio = LyricPcm(pcm, sampleRate, channels)
+    val window = lyricWindows(speechRegions(audio, models, check) {}, audio.frames).firstOrNull() ?: return ""
+    check()
+    val recognizer = senseVoiceRecognizer(models, "auto")
+    try {
+        return recognizer.recognize(audio.read(window.start, window.end), check).text
+    } finally {
+        recognizer.release()
+    }
+}
+
+private fun speechRegions(
+    audio: LyricPcm,
+    models: File,
+    check: () -> Unit,
+    progress: (Float) -> Unit,
+): List<IntRange> {
     val vad = Vad(config = VadModelConfig(
         sileroVadModelConfig = SileroVadModelConfig(
             model = File(models, "silero_vad.onnx").absolutePath,
@@ -52,16 +96,16 @@ internal fun inferLyrics(
         }
     }
     try {
-        for (start in 0 until stem.frames step 8192) {
+        for (start in 0 until audio.frames step 8192) {
             check()
-            val samples = stem.read(start, minOf(stem.frames, start + 8192))
+            val samples = audio.read(start, minOf(audio.frames, start + 8192))
             for (offset in samples.indices step 512) {
                 vad.acceptWaveform(samples.copyOfRange(offset, minOf(offset + 512, samples.size)).let {
                     if (it.size == 512) it else it.copyOf(512)
                 })
                 drainVad()
             }
-            progress(0.3f * start / stem.frames)
+            progress(start.toFloat() / audio.frames)
         }
         vad.flush()
         drainVad()
@@ -69,10 +113,11 @@ internal fun inferLyrics(
         vad.release()
     }
 
-    val windows = lyricWindows(regions, audio.frames)
-    if (windows.isEmpty()) return emptyList()
-    check()
-    val recognizer = OfflineRecognizer(config = OfflineRecognizerConfig(
+    return regions
+}
+
+private fun senseVoiceRecognizer(models: File, language: String) =
+    OfflineRecognizer(config = OfflineRecognizerConfig(
         modelConfig = OfflineModelConfig(
             senseVoice = OfflineSenseVoiceModelConfig(
                 model = File(models, "model.int8.onnx").absolutePath,
@@ -84,27 +129,14 @@ internal fun inferLyrics(
             modelType = "sense_voice",
         ),
     ))
+private fun OfflineRecognizer.recognize(samples: FloatArray, check: () -> Unit) = createStream().let { stream ->
     try {
-        return buildList {
-            windows.forEachIndexed { index, window ->
-                check()
-                val stream = recognizer.createStream()
-                try {
-                    stream.acceptWaveform(audio.read(window.start, window.end), LYRIC_SAMPLE_RATE)
-                    recognizer.decode(stream)
-                    check()
-                    val result = recognizer.getResult(stream)
-                    val tokens = lyricTokens(window, result.tokens, result.timestamps)
-                    // Short isolated recognitions also occur on instrumental stems.
-                    if (hasLyricEvidence(tokens)) addAll(lyricLines(tokens))
-                } finally {
-                    stream.release()
-                }
-                progress(0.3f + 0.7f * (index + 1) / windows.size)
-            }
-        }
+        stream.acceptWaveform(samples, LYRIC_SAMPLE_RATE)
+        decode(stream)
+        check()
+        getResult(stream)
     } finally {
-        recognizer.release()
+        stream.release()
     }
 }
 

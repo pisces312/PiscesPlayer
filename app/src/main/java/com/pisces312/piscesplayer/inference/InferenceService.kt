@@ -217,6 +217,12 @@ class InferenceService : Service() {
                         }
                     }
                 }
+                EngineTask.SPEECH -> {
+                    val text = source().use {
+                        inferSpeech(it.channel, rate, channels, lyricModelDirectory(this@InferenceService), check)
+                    }
+                    putString("text", text)
+                }
                 EngineTask.PIANO_SOLO -> {
                     val clips = DataInputStream(ParcelFileDescriptor.AutoCloseInputStream(inputs[0]).buffered())
                         .use { stream -> List(3) { stream.readSamples() } }

@@ -65,6 +65,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -72,7 +73,9 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import com.pisces312.piscesplayer.R
 import com.pisces312.piscesplayer.data.talkingpiano.TalkingPianoClip
 import com.pisces312.piscesplayer.data.talkingpiano.TalkingPianoMode
+import com.pisces312.piscesplayer.data.talkingpiano.talkingPianoExportName
 import com.pisces312.piscesplayer.presentation.viewmodel.PlayerViewModel
+import java.time.LocalDateTime
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -149,7 +152,8 @@ internal fun TalkingPianoScreen(playerViewModel: PlayerViewModel, onBack: () -> 
     }
     val export = {
         session.pause()
-        exportMidi.launch("talking-piano.mid")
+        val fallback = resources.getString(R.string.talking_piano_history_recording)
+        exportMidi.launch(talkingPianoExportName(session.title, fallback, LocalDateTime.now()))
     }
 
     if (showAudioPicker) {
@@ -218,9 +222,9 @@ internal fun TalkingPianoScreen(playerViewModel: PlayerViewModel, onBack: () -> 
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = {
-                            if (ContextCompat.checkSelfPermission(context, recordPermission) ==
-                                PackageManager.PERMISSION_GRANTED
-                            ) {
+                                if (ContextCompat.checkSelfPermission(context, recordPermission) ==
+                                    PackageManager.PERMISSION_GRANTED
+                                ) {
                                     session.record()
                                 } else {
                                     permission.launch(recordPermission)
@@ -243,6 +247,7 @@ internal fun TalkingPianoScreen(playerViewModel: PlayerViewModel, onBack: () -> 
                         TalkingPianoPhase.SAVING -> R.string.talking_piano_saving
                         TalkingPianoPhase.OPENING_RESULT -> R.string.talking_piano_opening_result
                         TalkingPianoPhase.CONVERTING -> R.string.talking_piano_converting
+                        TalkingPianoPhase.TITLING -> R.string.talking_piano_titling
                         else -> null
                     }
                     if (status != null) {
@@ -250,6 +255,9 @@ internal fun TalkingPianoScreen(playerViewModel: PlayerViewModel, onBack: () -> 
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     }
                     if (clip != null) {
+                        session.title?.let {
+                            Text(it, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                         TalkingPianoPreview(clip, session, viewport, wide = false, export = export, toggleFullscreen = fullscreen::enter)
                     }
                 }

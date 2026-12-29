@@ -12,6 +12,7 @@
     <string name="talking_piano_no_vocals">先对曲库歌曲分离音轨，即可在这里导入人声。</string>
     <string name="talking_piano_recording">正在录音…</string>
     <string name="talking_piano_converting">正在将音频转成音符…</string>
+    <string name="talking_piano_titling">正在为录音生成标题…</string>
     <string name="talking_piano_saving">正在保存 MIDI…</string>
     <string name="talking_piano_piano">钢琴</string>
     <string name="talking_piano_sine">正弦波</string>

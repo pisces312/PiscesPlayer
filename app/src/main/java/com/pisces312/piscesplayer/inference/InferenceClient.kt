@@ -10,6 +10,7 @@ import android.os.ParcelFileDescriptor
 import com.pisces312.piscesplayer.data.chords.decodeChordTimeline
 import com.pisces312.piscesplayer.data.chords.ChordMiniSmoothing
 import com.pisces312.piscesplayer.data.lyrics.LyricDraftLine
+import com.pisces312.piscesplayer.data.lyrics.LyricModels
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -19,6 +20,7 @@ import io.github.pisces312.inference.game.GameInference
 import io.github.pisces312.inference.game.VocalNoteProfile
 import io.github.pisces312.inference.game.gameModelNames
 import io.github.pisces312.inference.pcm.RhythmPcmFile
+import io.github.pisces312.inference.pcm.RhythmPcmAudio
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
@@ -36,6 +38,7 @@ internal class InferenceEngineConnectionFailed(message: String) : IOException(me
 @Singleton
 internal class InferenceClient @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val lyricModels: LyricModels,
 ) {
     suspend fun separate(
         pcm: RhythmPcmFile, models: List<File>, vocals: File, backing: File,
@@ -90,6 +93,18 @@ internal class InferenceClient @Inject constructor(
                 List(input.readInt()) { LyricDraftLine(input.readUTF(), input.readInt()) }
             }
         }
+
+    suspend fun speechIfInstalled(pcm: RhythmPcmAudio): String? = withContext(Dispatchers.IO) {
+        if (!lyricModels.isInstalled()) return@withContext null
+        readResult(prefix = "speech-input-") { input ->
+            input.writeBytes(pcm.bytes)
+            val params = Bundle().apply {
+                putInt("rate", pcm.sampleRate)
+                putInt("channels", pcm.channels)
+            }
+            execute(EngineTask.SPEECH, params, listOf(input), emptyList()).getString("text")
+        }
+    }
 
     suspend fun pianoSolo(clips: List<FloatArray>): Boolean? = readResult { input ->
         DataOutputStream(input.outputStream().buffered()).use { stream ->
