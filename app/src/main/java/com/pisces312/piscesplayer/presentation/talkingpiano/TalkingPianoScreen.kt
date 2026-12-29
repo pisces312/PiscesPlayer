@@ -3,26 +3,33 @@ package com.pisces312.piscesplayer.presentation.talkingpiano
 import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SaveAlt
-import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.ZoomOutMap
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -36,6 +43,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -51,9 +59,10 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -62,7 +71,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.pisces312.piscesplayer.R
-import com.pisces312.piscesplayer.data.talkingpiano.SpeechMidi
 import com.pisces312.piscesplayer.data.talkingpiano.TalkingPianoClip
 import com.pisces312.piscesplayer.data.talkingpiano.TalkingPianoMode
 import com.pisces312.piscesplayer.presentation.viewmodel.PlayerViewModel
@@ -71,24 +79,47 @@ import com.pisces312.piscesplayer.presentation.viewmodel.PlayerViewModel
 @Composable
 internal fun TalkingPianoScreen(playerViewModel: PlayerViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
+    val activity = LocalActivity.current
     val resources by rememberUpdatedState(LocalResources.current)
     val scope = rememberCoroutineScope()
-    val session = remember(context, scope, playerViewModel) {
+    val session = remember(scope, playerViewModel) {
         TalkingPianoSession(
             context = context.applicationContext,
             scope = scope,
             separation = playerViewModel.stemSeparation,
+            findSong = { uri -> playerViewModel.allSongsFlow.value.firstOrNull { it.contentUriString == uri } },
             pauseMusic = playerViewModel::pauseForForegroundAudioTool,
-        ) {
-            playerViewModel.sendToast(resources.getString(it))
-        }
+        ) { playerViewModel.sendToast(resources.getString(it)) }
     }
     var showAudioPicker by rememberSaveable { mutableStateOf(false) }
+    var showHistory by rememberSaveable { mutableStateOf(false) }
+    var practice by remember { mutableStateOf(false) }
     val phase = session.phase
+    val clip = session.clip
+    val wide = (practice || LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) &&
+        clip != null && phase != TalkingPianoPhase.RECORDING
+    val viewport = remember(clip) { PianoViewport() }
+
     DisposableEffect(session) { onDispose(session::close) }
+    DisposableEffect(activity, practice) {
+        val previous = activity?.requestedOrientation
+        if (practice) activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        onDispose { if (practice && previous != null) activity.requestedOrientation = previous }
+    }
+    val view = LocalView.current
+    DisposableEffect(view, wide) {
+        val previous = view.keepScreenOn
+        if (wide) view.keepScreenOn = true
+        onDispose { if (wide) view.keepScreenOn = previous }
+    }
+
+    BackHandler(enabled = practice || phase == TalkingPianoPhase.RECORDING) {
+        if (practice) practice = false else session.cancelRecording()
+    }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { session.background() }
-    LaunchedEffect(session, session.playing) {
-        while (session.playing) withFrameNanos { session.updatePosition() }
+    val ticking = session.playing || session.previewing
+    LaunchedEffect(session, ticking) {
+        while (session.playing || session.previewing) withFrameNanos { session.updatePosition() }
     }
 
     val recordPermission = Manifest.permission.RECORD_AUDIO
@@ -117,6 +148,10 @@ internal fun TalkingPianoScreen(playerViewModel: PlayerViewModel, onBack: () -> 
     val exportMidi = rememberLauncherForActivityResult(createLocalMidi) { uri ->
         if (uri != null) session.save(uri)
     }
+    val export = {
+        session.pause()
+        exportMidi.launch("talking-piano.mid")
+    }
 
     if (showAudioPicker) {
         TalkingPianoAudioPicker(
@@ -128,90 +163,211 @@ internal fun TalkingPianoScreen(playerViewModel: PlayerViewModel, onBack: () -> 
             },
             onPickVocals = { song ->
                 showAudioPicker = false
-                session.importVocals(song)
+                session.openVocals(song)
             },
         )
     }
+    if (showHistory) TalkingPianoHistorySheet(session) { showHistory = false }
+    TalkingPianoVocalEditor(session)
 
     Scaffold(topBar = {
-        TopAppBar(
-            title = { Text(stringResource(R.string.talking_piano_title)) },
-            navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.talking_piano_back))
-                }
-            },
-        )
-    }) { padding ->
-        Column(
-            modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Text(
-                pluralStringResource(R.plurals.talking_piano_input_hint, SpeechMidi.MAX_SECONDS, SpeechMidi.MAX_SECONDS),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+        if (!wide) {
+            TopAppBar(
+                title = { Text(stringResource(R.string.talking_piano_title)) },
+                navigationIcon = {
+                    IconButton(onClick = {
+                        if (phase == TalkingPianoPhase.RECORDING) session.cancelRecording() else onBack()
+                    }) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.talking_piano_back))
+                    }
+                },
+                actions = {
+                    TextButton(onClick = { showHistory = true }, enabled = phase == TalkingPianoPhase.READY) {
+                        Text(stringResource(R.string.talking_piano_history))
+                    }
+                },
             )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val recording = phase == TalkingPianoPhase.RECORDING
-                Button(
-                    onClick = {
-                        if (recording) {
-                            session.finishRecording()
-                        } else if (ContextCompat.checkSelfPermission(context, recordPermission) == PackageManager.PERMISSION_GRANTED) {
-                            session.record()
-                        } else {
-                            permission.launch(recordPermission)
+        }
+    }) { padding ->
+        if (wide) {
+            Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 10.dp, vertical = 4.dp)) {
+                TalkingPianoPreview(
+                    clip, session, viewport, wide = true, export = export,
+                    onPractice = { if (practice) practice = false else onBack() },
+                )
+            }
+        } else {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (phase == TalkingPianoPhase.RECORDING) {
+                    TalkingPianoRecording(session)
+                } else {
+                    if (clip == null) {
+                        Text(
+                            stringResource(R.string.talking_piano_intro),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                            if (ContextCompat.checkSelfPermission(context, recordPermission) ==
+                                PackageManager.PERMISSION_GRANTED
+                            ) {
+                                    session.record()
+                                } else {
+                                    permission.launch(recordPermission)
+                                }
+                            },
+                            enabled = phase == TalkingPianoPhase.READY,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            ActionLabel(Icons.Rounded.Mic, R.string.talking_piano_record)
                         }
-                    },
-                    enabled = recording || phase == TalkingPianoPhase.READY,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    ActionLabel(
-                        if (recording) Icons.Rounded.Stop else Icons.Rounded.Mic,
-                        if (recording) R.string.talking_piano_finish_recording else R.string.talking_piano_record,
-                    )
+                        OutlinedButton(
+                            onClick = { showAudioPicker = true },
+                            enabled = phase == TalkingPianoPhase.READY,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            ActionLabel(Icons.Rounded.FolderOpen, R.string.talking_piano_import)
+                        }
+                    }
+                    val status = when (phase) {
+                        TalkingPianoPhase.SAVING -> R.string.talking_piano_saving
+                        TalkingPianoPhase.OPENING_RESULT -> R.string.talking_piano_opening_result
+                        TalkingPianoPhase.CONVERTING -> R.string.talking_piano_converting
+                        else -> null
+                    }
+                    if (status != null) {
+                        Text(stringResource(status), style = MaterialTheme.typography.labelLarge)
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                    if (clip != null) {
+                        TalkingPianoPreview(clip, session, viewport, wide = false, export = export) { practice = true }
+                    }
                 }
-                OutlinedButton(
-                    onClick = { showAudioPicker = true },
-                    enabled = phase == TalkingPianoPhase.READY,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    ActionLabel(Icons.Rounded.FolderOpen, R.string.talking_piano_import)
-                }
-            }
-            if (phase != TalkingPianoPhase.READY) {
-                val label = when (phase) {
-                    TalkingPianoPhase.RECORDING -> R.string.talking_piano_recording
-                    TalkingPianoPhase.SAVING -> R.string.talking_piano_saving
-                    else -> R.string.talking_piano_converting
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(label), style = MaterialTheme.typography.labelLarge)
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                }
-            }
-            session.clip?.let { clip ->
-                TalkingPianoPreview(clip, session, export = {
-                    session.pause()
-                    exportMidi.launch("talking-piano.mid")
-                })
             }
         }
     }
 }
 
 @Composable
-private fun TalkingPianoPreview(clip: TalkingPianoClip, session: TalkingPianoSession, export: () -> Unit) {
+private fun ColumnScope.TalkingPianoPreview(
+    clip: TalkingPianoClip,
+    session: TalkingPianoSession,
+    viewport: PianoViewport,
+    wide: Boolean,
+    export: () -> Unit,
+    onPractice: () -> Unit,
+) {
     val enabled = session.phase == TalkingPianoPhase.READY
     val duration = clip.durationMs.toFloat()
     var dragPosition by remember(clip) { mutableStateOf<Float?>(null) }
-    TalkingPianoRoll(clip.notes) { dragPosition ?: session.positionMs }
+    val playLabel = if (session.playing) R.string.talking_piano_pause else R.string.talking_piano_play
+    val playIcon = if (session.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow
+    val seekDescription = stringResource(R.string.talking_piano_seek)
+    val seek: @Composable (Modifier) -> Unit = { modifier ->
+        Slider(
+            value = dragPosition ?: session.positionMs,
+            onValueChange = { dragPosition = it },
+            onValueChangeFinished = {
+                dragPosition?.let(session::seek)
+                dragPosition = null
+            },
+            valueRange = 0f..duration,
+            enabled = enabled,
+            modifier = modifier.semantics { contentDescription = seekDescription },
+        )
+    }
+    if (wide) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onPractice) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.talking_piano_exit_practice))
+            }
+            IconButton(onClick = session::togglePlayback, enabled = enabled) {
+                Icon(playIcon, stringResource(playLabel))
+            }
+            IconButton(onClick = { session.seek(0f) }, enabled = enabled) {
+                Icon(Icons.Rounded.RestartAlt, stringResource(R.string.talking_piano_restart))
+            }
+            ModeButtons(clip, session, enabled, Modifier.weight(1f))
+            IconButton(onClick = viewport::reset, enabled = viewport.zoom > 1f) {
+                Icon(Icons.Rounded.ZoomOutMap, stringResource(R.string.talking_piano_reset_zoom))
+            }
+            IconButton(onClick = export, enabled = enabled) {
+                Icon(Icons.Rounded.SaveAlt, stringResource(R.string.talking_piano_export))
+            }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            seek(Modifier.weight(1f))
+            Text(
+                stringResource(R.string.talking_piano_time, (dragPosition ?: session.positionMs) / 1_000),
+                Modifier.padding(horizontal = 8.dp),
+                style = MaterialTheme.typography.labelMedium,
+            )
+        }
+        Column(Modifier.fillMaxWidth().weight(1f)) {
+            TalkingPianoRoll(notes = clip.notes, viewport = viewport, session = session,
+                positionMs = { dragPosition ?: session.positionMs }, modifier = Modifier.fillMaxSize(), keyboardHeight = 82.dp)
+        }
+    } else {
+        TalkingPianoRoll(notes = clip.notes, viewport = viewport, session = session,
+            positionMs = { dragPosition ?: session.positionMs }, modifier = Modifier.fillMaxWidth().height(290.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(when (session.keysAvailable) {
+                    true -> R.string.talking_piano_practice_hint
+                    false -> R.string.talking_piano_keys_error
+                    null -> R.string.talking_piano_preparing_keys
+                }),
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            IconButton(onClick = viewport::reset, enabled = viewport.zoom > 1f) {
+                Icon(Icons.Rounded.ZoomOutMap, stringResource(R.string.talking_piano_reset_zoom))
+            }
+            IconButton(onClick = onPractice, enabled = enabled) {
+                Icon(Icons.Rounded.Fullscreen, stringResource(R.string.talking_piano_practice))
+            }
+        }
+        ModeButtons(clip, session, enabled, Modifier.fillMaxWidth())
+        Column {
+            seek(Modifier.fillMaxWidth())
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(stringResource(R.string.talking_piano_time, (dragPosition ?: session.positionMs) / 1000),
+                    style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(R.string.talking_piano_time, duration / 1000), style = MaterialTheme.typography.labelMedium)
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Button(onClick = session::togglePlayback, enabled = enabled, modifier = Modifier.weight(1f)) {
+                ActionLabel(playIcon, playLabel)
+            }
+            IconButton(onClick = { session.seek(0f) }, enabled = enabled) {
+                Icon(Icons.Rounded.RestartAlt, stringResource(R.string.talking_piano_restart))
+            }
+            OutlinedButton(onClick = export, enabled = enabled, modifier = Modifier.weight(1.25f)) {
+                ActionLabel(Icons.Rounded.SaveAlt, R.string.talking_piano_export)
+            }
+        }
+    }
+}
 
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        TalkingPianoMode.entries.forEachIndexed { index, mode ->
+@Composable
+private fun ModeButtons(clip: TalkingPianoClip, session: TalkingPianoSession, enabled: Boolean, modifier: Modifier) {
+    SingleChoiceSegmentedButtonRow(modifier) {
+        val modes = if (clip.hasOriginal) TalkingPianoMode.entries else listOf(TalkingPianoMode.PIANO, TalkingPianoMode.SINE)
+        modes.forEachIndexed { index, mode ->
             SegmentedButton(
-                shape = SegmentedButtonDefaults.itemShape(index, TalkingPianoMode.entries.size),
+                shape = SegmentedButtonDefaults.itemShape(index, modes.size),
                 selected = session.mode == mode,
                 onClick = { session.select(mode) },
                 enabled = enabled,
@@ -222,45 +378,6 @@ private fun TalkingPianoPreview(clip: TalkingPianoClip, session: TalkingPianoSes
                     TalkingPianoMode.ORIGINAL -> R.string.talking_piano_original
                 }), maxLines = 1)
             }
-        }
-    }
-
-    val position = dragPosition ?: session.positionMs
-    val seekDescription = stringResource(R.string.talking_piano_seek)
-    Column {
-        Slider(
-            value = position,
-            onValueChange = { dragPosition = it },
-            onValueChangeFinished = {
-                dragPosition?.let(session::seek)
-                dragPosition = null
-            },
-            valueRange = 0f..duration,
-            enabled = enabled,
-            modifier = Modifier.fillMaxWidth().semantics { contentDescription = seekDescription },
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(stringResource(R.string.talking_piano_time, position / 1000), style = MaterialTheme.typography.labelMedium)
-            Text(stringResource(R.string.talking_piano_time, duration / 1000), style = MaterialTheme.typography.labelMedium)
-        }
-    }
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Button(onClick = session::togglePlayback, enabled = enabled, modifier = Modifier.weight(1f)) {
-            ActionLabel(
-                if (session.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                if (session.playing) R.string.talking_piano_pause else R.string.talking_piano_play,
-            )
-        }
-        IconButton(onClick = { session.seek(0f) }, enabled = enabled) {
-            Icon(Icons.Rounded.RestartAlt, contentDescription = stringResource(R.string.talking_piano_restart))
-        }
-        OutlinedButton(onClick = export, enabled = enabled, modifier = Modifier.weight(1.25f)) {
-            ActionLabel(Icons.Rounded.SaveAlt, R.string.talking_piano_export)
         }
     }
 }

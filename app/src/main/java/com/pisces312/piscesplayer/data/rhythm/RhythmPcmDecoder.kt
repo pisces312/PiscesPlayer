@@ -71,10 +71,17 @@ object RhythmPcmDecoder {
     ): RhythmPcmFile {
         require(!isMidi(uri, mimeType))
         val (rate, channels) = outputFile.outputStream().buffered().use { output ->
-            decodeAudio(context, uri, output, pcm16 = true, checkCancellation)
+            decodePcm16(context, uri, output, checkCancellation)
         }
         return pcmFile(outputFile, rate, channels)
     }
+
+    internal fun decodePcm16(
+        context: Context,
+        uri: Uri,
+        output: OutputStream,
+        checkCancellation: () -> Unit,
+    ): Pair<Int, Int> = decodeAudio(context, uri, output, pcm16 = true, checkCancellation)
 
     internal suspend fun <T> withAnalysisPcm(
         context: Context,

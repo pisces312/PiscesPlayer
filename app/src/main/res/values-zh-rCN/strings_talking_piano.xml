@@ -2,12 +2,10 @@
 <resources>
     <string name="talking_piano_title">会说话的钢琴</string>
     <string name="talking_piano_hub_subtitle">把你说的话变成钢琴音符</string>
-    <plurals name="talking_piano_input_hint">
-        <item quantity="other">录一句话或打开音频文件，最多在本机处理前 %1$d 秒。</item>
-    </plurals>
+    <string name="talking_piano_intro">录一句话或打开音频，把最多 30 秒的声音变成钢琴音符。</string>
     <string name="talking_piano_back">返回游戏</string>
     <string name="talking_piano_record">录音</string>
-    <string name="talking_piano_finish_recording">结束录音</string>
+    <string name="talking_piano_finish_recording">完成并转换</string>
     <string name="talking_piano_import">打开音频</string>
     <string name="talking_piano_open_file">打开本地文件</string>
     <string name="talking_piano_library_vocals">曲库人声</string>
@@ -34,4 +32,38 @@
     <string name="talking_piano_play_error">无法开始或继续播放。</string>
     <string name="talking_piano_saved">MIDI 已保存。</string>
     <string name="talking_piano_save_error">无法保存 MIDI 文件。</string>
+    <string name="talking_piano_history">转换历史</string>
+    <string name="talking_piano_history_empty">转换成功后，结果会自动保存在这里。</string>
+    <string name="talking_piano_history_recording">麦克风录音</string>
+    <string name="talking_piano_history_local_audio">本地音频</string>
+    <string name="talking_piano_history_details">%1$s · %2$.1f 秒</string>
+    <string name="talking_piano_history_delete">删除</string>
+    <string name="talking_piano_history_delete_confirm">从历史中删除这条结果？</string>
+    <string name="talking_piano_history_delete_error">无法删除这条结果。</string>
+    <string name="talking_piano_history_save_error">无法将结果存入历史，仍可以导出 MIDI 文件。</string>
+    <string name="talking_piano_history_open_error">无法打开这条历史结果。</string>
+    <string name="talking_piano_opening_result">正在打开已保存的 MIDI…</string>
+    <string name="talking_piano_vocal_range">选取人声片段</string>
+    <string name="talking_piano_loading_waveform">正在读取人声波形…</string>
+    <string name="talking_piano_vocal_range_hint">拖动边界或移动选区，最多选择 30 秒。</string>
+    <string name="talking_piano_vocal_waveform">人声音轨波形和选区</string>
+    <string name="talking_piano_range_start">开始</string>
+    <string name="talking_piano_range_end">结束</string>
+    <string name="talking_piano_boundary">%1$s %2$s</string>
+    <string name="talking_piano_boundary_earlier">将%1$s时间提前</string>
+    <string name="talking_piano_boundary_later">将%1$s时间推后</string>
+    <string name="talking_piano_range_length">已选 %1$.1f 秒</string>
+    <string name="talking_piano_loop_preview">循环试听</string>
+    <string name="talking_piano_convert_selection">转换选区</string>
+    <string name="talking_piano_clock">%1$s / %2$s</string>
+    <string name="talking_piano_cancel">取消</string>
+    <string name="talking_piano_record_waveform">录音波形</string>
+    <string name="talking_piano_record_level">麦克风音量</string>
+    <string name="talking_piano_record_quiet">收录的声音较小</string>
+    <string name="talking_piano_practice">横屏练习</string>
+    <string name="talking_piano_exit_practice">退出横屏练习</string>
+    <string name="talking_piano_reset_zoom">显示全部琴键</string>
+    <string name="talking_piano_practice_hint">可弹奏琴键，双指缩放瀑布和键盘。</string>
+    <string name="talking_piano_preparing_keys">正在准备琴键音色…</string>
+    <string name="talking_piano_keys_error">无法加载琴键音色。</string>
 </resources>

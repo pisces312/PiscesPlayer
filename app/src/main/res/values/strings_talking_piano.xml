@@ -2,13 +2,10 @@
 <resources>
     <string name="talking_piano_title">Talking Piano</string>
     <string name="talking_piano_hub_subtitle">Turn a spoken phrase into piano notes</string>
-    <plurals name="talking_piano_input_hint">
-        <item quantity="one">Record a phrase or open an audio file. This device processes up to %1$d second.</item>
-        <item quantity="other">Record a phrase or open an audio file. This device processes up to %1$d seconds.</item>
-    </plurals>
+    <string name="talking_piano_intro">Record a phrase or open audio to turn up to 30 seconds into piano notes.</string>
     <string name="talking_piano_back">Back to games</string>
     <string name="talking_piano_record">Record</string>
-    <string name="talking_piano_finish_recording">Finish recording</string>
+    <string name="talking_piano_finish_recording">Finish and convert</string>
     <string name="talking_piano_import">Open audio</string>
     <string name="talking_piano_open_file">Open local file</string>
     <string name="talking_piano_library_vocals">Library vocals</string>
@@ -35,4 +32,38 @@
     <string name="talking_piano_play_error">Could not start or continue playback.</string>
     <string name="talking_piano_saved">MIDI saved.</string>
     <string name="talking_piano_save_error">Could not save the MIDI file.</string>
+    <string name="talking_piano_history">History</string>
+    <string name="talking_piano_history_empty">Your converted clips will appear here automatically.</string>
+    <string name="talking_piano_history_recording">Recording</string>
+    <string name="talking_piano_history_local_audio">Local audio</string>
+    <string name="talking_piano_history_details">%1$s · %2$.1f s</string>
+    <string name="talking_piano_history_delete">Delete</string>
+    <string name="talking_piano_history_delete_confirm">Delete this result from history?</string>
+    <string name="talking_piano_history_delete_error">Could not delete this result.</string>
+    <string name="talking_piano_history_save_error">Could not add this result to history. You can still export the MIDI file.</string>
+    <string name="talking_piano_history_open_error">Could not reopen this saved result.</string>
+    <string name="talking_piano_opening_result">Opening saved MIDI…</string>
+    <string name="talking_piano_vocal_range">Select a vocal clip</string>
+    <string name="talking_piano_loading_waveform">Reading the vocal waveform…</string>
+    <string name="talking_piano_vocal_range_hint">Drag the handles or move the selection. Choose up to 30 seconds.</string>
+    <string name="talking_piano_vocal_waveform">Vocal track waveform and clip selection</string>
+    <string name="talking_piano_range_start">Start</string>
+    <string name="talking_piano_range_end">End</string>
+    <string name="talking_piano_boundary">%1$s %2$s</string>
+    <string name="talking_piano_boundary_earlier">Move %1$s earlier</string>
+    <string name="talking_piano_boundary_later">Move %1$s later</string>
+    <string name="talking_piano_range_length">Selected %1$.1f s</string>
+    <string name="talking_piano_loop_preview">Loop preview</string>
+    <string name="talking_piano_convert_selection">Convert clip</string>
+    <string name="talking_piano_clock">%1$s / %2$s</string>
+    <string name="talking_piano_cancel">Cancel</string>
+    <string name="talking_piano_record_waveform">Recorded waveform</string>
+    <string name="talking_piano_record_level">Microphone level</string>
+    <string name="talking_piano_record_quiet">Very little sound detected</string>
+    <string name="talking_piano_practice">Landscape practice</string>
+    <string name="talking_piano_exit_practice">Exit landscape practice</string>
+    <string name="talking_piano_reset_zoom">Show all keys</string>
+    <string name="talking_piano_practice_hint">Play the keys. Pinch the notes to zoom.</string>
+    <string name="talking_piano_preparing_keys">Preparing piano keys…</string>
+    <string name="talking_piano_keys_error">Could not load the piano keys.</string>
 </resources>

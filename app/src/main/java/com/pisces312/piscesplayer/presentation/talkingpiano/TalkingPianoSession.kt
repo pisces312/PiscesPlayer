@@ -16,25 +16,37 @@ import com.pisces312.piscesplayer.data.model.Song
 import com.pisces312.piscesplayer.data.rhythm.RHYTHM_AUDIO_ATTRIBUTES
 import com.pisces312.piscesplayer.data.rhythm.RhythmAudioClock
 import com.pisces312.piscesplayer.data.stems.StemSeparation
+import com.pisces312.piscesplayer.data.talkingpiano.RecordingWaveform
+import com.pisces312.piscesplayer.data.talkingpiano.SavedVocalRange
 import com.pisces312.piscesplayer.data.talkingpiano.TalkingPianoAudio
 import com.pisces312.piscesplayer.data.talkingpiano.TalkingPianoClip
+import com.pisces312.piscesplayer.data.talkingpiano.TalkingPianoHistory
+import com.pisces312.piscesplayer.data.talkingpiano.TalkingPianoKeys
 import com.pisces312.piscesplayer.data.talkingpiano.TalkingPianoMode
+import com.pisces312.piscesplayer.data.talkingpiano.TalkingPianoResult
+import com.pisces312.piscesplayer.data.talkingpiano.TalkingPianoSource
+import com.pisces312.piscesplayer.data.talkingpiano.VocalRange
+import com.pisces312.piscesplayer.data.talkingpiano.VocalWaveform
 import io.github.pisces312.inference.pcm.RhythmPcmAudio
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 
-internal enum class TalkingPianoPhase { READY, RECORDING, CONVERTING, SAVING }
+internal enum class TalkingPianoPhase { READY, RECORDING, CONVERTING, LOADING_VOCALS, OPENING_RESULT, SAVING }
 
 internal class TalkingPianoSession(
     private val context: Context,
     private val scope: CoroutineScope,
     private val separation: StemSeparation,
+    private val findSong: (String) -> Song?,
     private val pauseMusic: () -> Unit,
     private val notify: (Int) -> Unit,
 ) {
@@ -48,21 +60,54 @@ internal class TalkingPianoSession(
         private set
     var playing by mutableStateOf(false)
         private set
+    var history by mutableStateOf<List<TalkingPianoResult>?>(null)
+        private set
+    var vocalSong by mutableStateOf<Song?>(null)
+        private set
+    var vocalWaveform by mutableStateOf<VocalWaveform?>(null)
+        private set
+    var previewing by mutableStateOf(false)
+        private set
+    var previewLoading by mutableStateOf(false)
+        private set
+    var previewPositionMs by mutableFloatStateOf(0f)
+        private set
+    var keysAvailable by mutableStateOf<Boolean?>(null)
+        private set
+    val keysReady: Boolean get() = keysAvailable == true
+    var pressedPitches by mutableStateOf(emptySet<Int>())
+        private set
+
+    private val store = TalkingPianoHistory(File(context.noBackupFilesDir, "talking-piano"))
+    private val meter = MutableStateFlow(RecordingWaveform())
+    val recording = meter.asStateFlow()
 
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private var focus: AudioFocusRequest? = null
     private var clock: RhythmAudioClock? = null
     private var job: Job? = null
     private var finishRecording: CompletableDeferred<Unit>? = null
+    private var previewJob: Job? = null
+    private var previewRequest: Any? = null
+    private var keys: TalkingPianoKeys? = null
+
+    init {
+        scope.launch {
+            val entries = store.list()
+            if (history == null) history = entries
+        }
+    }
 
     @RequiresPermission(Manifest.permission.RECORD_AUDIO)
     fun record() {
         if (phase != TalkingPianoPhase.READY) return
         pauseMusic()
+        meter.value = RecordingWaveform()
         val finish = CompletableDeferred<Unit>()
         finishRecording = finish
-        load(TalkingPianoPhase.RECORDING, R.string.talking_piano_record_error) {
-            TalkingPianoAudio.record { finish.isCompleted }
+        convert(TalkingPianoPhase.RECORDING, R.string.talking_piano_record_error) {
+            val audio = TalkingPianoAudio.record({ finish.isCompleted }) { meter.value = it }
+            audio to TalkingPianoSource()
         }
     }
 
@@ -70,39 +115,184 @@ internal class TalkingPianoSession(
         finishRecording?.complete(Unit)
     }
 
-    fun importAudio(uri: Uri) = load(TalkingPianoPhase.CONVERTING, R.string.talking_piano_import_error) {
-        TalkingPianoAudio.importAudio(context, uri)
+    fun cancelRecording() {
+        if (phase == TalkingPianoPhase.RECORDING) job?.cancel()
     }
 
-    fun importVocals(song: Song) = load(TalkingPianoPhase.CONVERTING, R.string.talking_piano_vocals_error) {
-        separation.withSavedVocals(song) { vocals ->
-            TalkingPianoAudio.importAudio(context, Uri.fromFile(vocals))
+    fun importAudio(uri: Uri) = convert(TalkingPianoPhase.CONVERTING, R.string.talking_piano_import_error) {
+        val audio = TalkingPianoAudio.importAudio(context, uri)
+        val name = TalkingPianoAudio.displayName(context, uri) ?: context.getString(R.string.talking_piano_history_local_audio)
+        audio to TalkingPianoSource(name = name)
+    }
+
+    fun openVocals(song: Song) {
+        if (phase != TalkingPianoPhase.READY) return
+        pause()
+        vocalSong = song
+        vocalWaveform = null
+        work(TalkingPianoPhase.LOADING_VOCALS, R.string.talking_piano_vocals_error) {
+            vocalWaveform = separation.withSavedVocals(song) {
+                TalkingPianoAudio.waveform(context, Uri.fromFile(it))
+            }
         }
     }
 
-    private fun load(start: TalkingPianoPhase, @StringRes sourceError: Int, source: suspend () -> RhythmPcmAudio) {
+    fun closeVocals() {
+        stopVocalPreview()
+        if (phase == TalkingPianoPhase.LOADING_VOCALS) job?.cancel()
+        vocalSong = null
+        vocalWaveform = null
+    }
+
+    fun importVocals(range: VocalRange) {
+        val song = vocalSong ?: return
+        closeVocals()
+        convert(TalkingPianoPhase.CONVERTING, R.string.talking_piano_vocals_error) {
+            val audio = decodeVocals(song, range)
+            audio to TalkingPianoSource(song.title, SavedVocalRange(song.contentUriString, range))
+        }
+    }
+
+    fun toggleVocalPreview(range: VocalRange) {
+        val song = vocalSong ?: return
+        if (previewing || previewLoading) {
+            stopVocalPreview()
+            return
+        }
         if (phase != TalkingPianoPhase.READY) return
-        pause()
-        phase = start
-        job = scope.launch {
-            var error = sourceError
+        val request = Any()
+        previewRequest = request
+        previewLoading = true
+        previewPositionMs = 0f
+        previewJob = scope.launch {
             try {
-                val original = source()
-                phase = TalkingPianoPhase.CONVERTING
-                error = R.string.talking_piano_convert_error
-                val result = TalkingPianoAudio.convert(context, original)
-                if (result == null) {
-                    notify(R.string.talking_piano_no_notes)
-                } else {
-                    clip = result
-                    mode = TalkingPianoMode.PIANO
-                    positionMs = 0f
-                }
+                val audio = decodeVocals(song, range)
+                clock = startOutput(audio, 0f)
+                previewing = true
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Timber.w(e, "Talking piano audio processing failed")
+                playbackError(e)
+            } finally {
+                if (previewRequest === request) previewLoading = false
+            }
+        }
+    }
+
+    fun stopVocalPreview() {
+        previewRequest = null
+        previewJob?.cancel()
+        previewJob = null
+        previewLoading = false
+        if (previewing) stopOutput()
+        previewPositionMs = 0f
+    }
+
+    private suspend fun decodeVocals(song: Song, range: VocalRange): RhythmPcmAudio =
+        separation.withSavedVocals(song) {
+            TalkingPianoAudio.importAudio(context, Uri.fromFile(it), range.startMs, range.durationMs)
+        }
+
+    private fun convert(
+        start: TalkingPianoPhase,
+        @StringRes sourceError: Int,
+        source: suspend () -> Pair<RhythmPcmAudio, TalkingPianoSource>,
+    ) {
+        if (phase != TalkingPianoPhase.READY) return
+        pause()
+        work(start, R.string.talking_piano_convert_error) {
+            val (original, info) = try {
+                source()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "Could not open Talking Piano source")
+                notify(sourceError)
+                return@work
+            }
+            phase = TalkingPianoPhase.CONVERTING
+            val result = TalkingPianoAudio.convert(context, original)
+            if (result == null) {
+                notify(R.string.talking_piano_no_notes)
+                return@work
+            }
+            try {
+                val saved = store.save(result.midi, result.durationMs, info)
+                history = history?.let { entries -> listOf(saved) + entries.filterNot { it.id == saved.id } } ?: store.list()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "Could not save Talking Piano history")
+                notify(R.string.talking_piano_history_save_error)
+            }
+            show(result)
+        }
+    }
+
+    fun openResult(result: TalkingPianoResult) {
+        if (phase != TalkingPianoPhase.READY) return
+        pause()
+        work(TalkingPianoPhase.OPENING_RESULT, R.string.talking_piano_history_open_error) {
+            val midi = store.read(result)
+            val original = result.source.vocals?.let { vocals ->
+                val song = findSong(vocals.songUri) ?: return@let null
+                try {
+                    decodeVocals(song, vocals.range)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Timber.d(e, "Original vocals for Talking Piano history are unavailable")
+                    null
+                }
+            }
+            show(TalkingPianoAudio.restore(context, midi, result.durationMs, original))
+        }
+    }
+
+    fun deleteResult(result: TalkingPianoResult) {
+        if (phase != TalkingPianoPhase.READY) return
+        work(TalkingPianoPhase.SAVING, R.string.talking_piano_history_delete_error) {
+            store.delete(result)
+            history = history?.filterNot { it.id == result.id }
+        }
+    }
+
+    private fun show(result: TalkingPianoClip) {
+        clip = result
+        mode = TalkingPianoMode.PIANO
+        positionMs = 0f
+        if (keys == null) {
+            keysAvailable = null
+            scope.launch {
+                try {
+                    val player = TalkingPianoKeys(context)
+                    keys = player
+                    player.prepare()
+                    keysAvailable = true
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Timber.w(e, "Could not prepare Talking Piano keys")
+                    keys?.close()
+                    keys = null
+                    keysAvailable = false
+                    notify(R.string.talking_piano_keys_error)
+                }
+            }
+        }
+    }
+
+    private fun work(start: TalkingPianoPhase, @StringRes error: Int, run: suspend () -> Unit) {
+        phase = start
+        job = scope.launch {
+            try {
+                run()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "Talking Piano operation failed")
                 notify(error)
+                if (start == TalkingPianoPhase.LOADING_VOCALS) closeVocals()
             } finally {
                 finishRecording = null
                 phase = TalkingPianoPhase.READY
@@ -113,22 +303,12 @@ internal class TalkingPianoSession(
     fun save(uri: Uri) {
         val midi = clip?.midi ?: return
         if (phase != TalkingPianoPhase.READY) return
-        phase = TalkingPianoPhase.SAVING
-        job = scope.launch {
-            try {
-                withContext(Dispatchers.IO) {
-                    val output = checkNotNull(context.contentResolver.openOutputStream(uri, "wt"))
-                    output.use { it.write(midi) }
-                }
-                notify(R.string.talking_piano_saved)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Timber.w(e, "Talking piano MIDI export failed")
-                notify(R.string.talking_piano_save_error)
-            } finally {
-                phase = TalkingPianoPhase.READY
+        work(TalkingPianoPhase.SAVING, R.string.talking_piano_save_error) {
+            withContext(Dispatchers.IO) {
+                val output = checkNotNull(context.contentResolver.openOutputStream(uri, "wt"))
+                output.use { it.write(midi) }
             }
+            notify(R.string.talking_piano_saved)
         }
     }
 
@@ -144,7 +324,7 @@ internal class TalkingPianoSession(
     }
 
     fun select(newMode: TalkingPianoMode) {
-        if (newMode == mode || phase != TalkingPianoPhase.READY) return
+        if (newMode == mode || phase != TalkingPianoPhase.READY || clip?.audio(newMode) == null) return
         val resume = playing
         if (resume) updatePosition()
         mode = newMode
@@ -162,15 +342,40 @@ internal class TalkingPianoSession(
         }
     }
 
+    fun updatePressedPitches(pitches: Set<Int>) {
+        val player = keys ?: return
+        if (pitches == pressedPitches) return
+        if (pitches.isNotEmpty() && (!keysReady || phase != TalkingPianoPhase.READY || vocalSong != null)) return
+        try {
+            if (pitches.isNotEmpty()) requestFocus()
+            (pressedPitches - pitches).forEach(player::release)
+            (pitches - pressedPitches).forEach(player::press)
+            pressedPitches = pitches
+            if (pitches.isEmpty() && clock == null) releaseFocus()
+        } catch (e: Exception) {
+            playbackError(e)
+        }
+    }
+
     fun updatePosition() {
         val active = clock ?: return
-        val duration = clip?.durationMs ?: return
         try {
             check(!active.playbackFailed)
-            positionMs = active.nowMs().toFloat().coerceIn(0f, duration.toFloat())
-            if (active.finished) {
-                positionMs = duration.toFloat()
-                stopOutput()
+            if (previewing) {
+                previewPositionMs = active.nowMs().toFloat()
+                if (active.finished) {
+                    active.seekTo(0.0)
+                    if (!active.isPlaying) active.resume()
+                }
+            } else {
+                val duration = clip?.durationMs ?: return
+                positionMs = active.nowMs().toFloat().coerceIn(0f, duration.toFloat())
+                if (active.finished) {
+                    positionMs = duration.toFloat()
+                    releaseClock()
+                    playing = false
+                    if (pressedPitches.isEmpty()) releaseFocus()
+                }
             }
         } catch (e: Exception) {
             playbackError(e)
@@ -178,48 +383,64 @@ internal class TalkingPianoSession(
     }
 
     fun pause() {
-        updatePosition()
+        if (playing) updatePosition()
+        stopVocalPreview()
         stopOutput()
     }
 
     fun background() {
         pause()
-        if (phase == TalkingPianoPhase.RECORDING) job?.cancel()
+        cancelRecording()
     }
 
     fun close() {
-        stopOutput()
+        pause()
         job?.cancel()
+        val player = keys
+        keys = null
+        player?.close()
     }
 
     private fun playFromPosition() {
         val audio = clip?.audio(mode) ?: return
         try {
             releaseClock()
-            if (focus == null) {
-                pauseMusic()
-                lateinit var request: AudioFocusRequest
-                request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-                    .setAudioAttributes(RHYTHM_AUDIO_ATTRIBUTES)
-                    .setWillPauseWhenDucked(true)
-                    .setOnAudioFocusChangeListener { change -> if (change < 0 && focus === request) pause() }
-                    .build()
-                check(audioManager.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
-                focus = request
-            }
-            val output = RhythmAudioClock(audio)
-            clock = output
-            output.seekTo(positionMs.toDouble())
-            output.resume()
-            check(output.isPlaying && !output.playbackFailed)
+            clock = startOutput(audio, positionMs)
             playing = true
         } catch (e: Exception) {
             playbackError(e)
         }
     }
 
+    private fun startOutput(audio: RhythmPcmAudio, position: Float): RhythmAudioClock {
+        requestFocus()
+        val output = RhythmAudioClock(audio)
+        try {
+            output.seekTo(position.toDouble())
+            output.resume()
+            check(output.isPlaying && !output.playbackFailed)
+            return output
+        } catch (e: Exception) {
+            output.release()
+            throw e
+        }
+    }
+
+    private fun requestFocus() {
+        if (focus != null) return
+        pauseMusic()
+        lateinit var request: AudioFocusRequest
+        request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            .setAudioAttributes(RHYTHM_AUDIO_ATTRIBUTES)
+            .setWillPauseWhenDucked(true)
+            .setOnAudioFocusChangeListener { change -> if (change < 0 && focus === request) pause() }
+            .build()
+        check(audioManager.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        focus = request
+    }
+
     private fun playbackError(e: Exception) {
-        Timber.w(e, "Talking piano playback failed")
+        Timber.w(e, "Talking Piano playback failed")
         stopOutput()
         notify(R.string.talking_piano_play_error)
     }
@@ -230,11 +451,18 @@ internal class TalkingPianoSession(
         previous?.release()
     }
 
-    private fun stopOutput() {
-        playing = false
-        runCatching { releaseClock() }.onFailure { Timber.w(it, "Could not release talking piano audio output") }
+    private fun releaseFocus() {
         val request = focus
         focus = null
         if (request != null) audioManager.abandonAudioFocusRequest(request)
+    }
+
+    private fun stopOutput() {
+        playing = false
+        previewing = false
+        keys?.stop()
+        pressedPitches = emptySet()
+        runCatching { releaseClock() }.onFailure { Timber.w(it, "Could not release Talking Piano audio output") }
+        releaseFocus()
     }
 }
