@@ -378,17 +378,16 @@ private fun ColumnScope.TalkingPianoPreview(
 @Composable
 private fun ModeButtons(clip: TalkingPianoClip, session: TalkingPianoSession, enabled: Boolean, modifier: Modifier) {
     SingleChoiceSegmentedButtonRow(modifier) {
-        val modes = if (clip.hasOriginal) TalkingPianoMode.entries else listOf(TalkingPianoMode.PIANO, TalkingPianoMode.SINE)
+        val modes = TalkingPianoMode.entries
         modes.forEachIndexed { index, mode ->
             SegmentedButton(
                 shape = SegmentedButtonDefaults.itemShape(index, modes.size),
                 selected = session.mode == mode,
                 onClick = { session.select(mode) },
-                enabled = enabled,
+                enabled = enabled && (mode == TalkingPianoMode.PIANO || clip.hasOriginal),
             ) {
                 Text(stringResource(when (mode) {
                     TalkingPianoMode.PIANO -> R.string.talking_piano_piano
-                    TalkingPianoMode.SINE -> R.string.talking_piano_sine
                     TalkingPianoMode.ORIGINAL -> R.string.talking_piano_original
                 }), maxLines = 1)
             }

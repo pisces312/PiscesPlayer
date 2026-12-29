@@ -56,12 +56,16 @@ class SpeechMidiTest {
     }
 
     @Test
-    fun sineStartsAndStopsAtTheMidiNoteBoundaries() {
-        val pcm = SpeechMidi.renderSine(listOf(SpeechMidiNote(69, 127, 100, 200)), durationMs = 300)
-        assertEquals(300 * 16 * 2, pcm.size)
-        assertTrue(pcm.sliceArray(0 until 3_200).all { it == 0.toByte() })
-        assertTrue(pcm.sliceArray(3_200 until 6_400).any { it != 0.toByte() })
-        assertTrue(pcm.sliceArray(6_400 until pcm.size).all { it == 0.toByte() })
+    fun standardMidiSelectsAcousticGrandPianoAtTheStart() {
+        val bytes = SpeechMidi.write(listOf(SpeechMidiNote(69, 127, 100, 200)), durationMs = 300)
+        val track = MidiSystem.getSequence(ByteArrayInputStream(bytes)).tracks.single()
+        val programs = (0 until track.size()).mapNotNull { index ->
+            val event = track.get(index)
+            val message = event.message as? ShortMessage ?: return@mapNotNull null
+            if (message.command != ShortMessage.PROGRAM_CHANGE) return@mapNotNull null
+            Triple(event.tick, message.channel, message.data1)
+        }
+        assertEquals(listOf(Triple(0L, 0, 0)), programs)
     }
 
     @Test

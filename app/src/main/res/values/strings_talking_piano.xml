@@ -15,7 +15,6 @@
     <string name="talking_piano_titling">Finding a title for the recording…</string>
     <string name="talking_piano_saving">Saving MIDI…</string>
     <string name="talking_piano_piano">Piano</string>
-    <string name="talking_piano_sine">Sine wave</string>
     <string name="talking_piano_original">Original</string>
     <string name="talking_piano_time">%1$.1f s</string>
     <string name="talking_piano_roll">Falling notes above a piano keyboard</string>

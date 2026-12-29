@@ -22,21 +22,19 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlin.math.ceil
 
-internal enum class TalkingPianoMode { PIANO, SINE, ORIGINAL }
+internal enum class TalkingPianoMode { PIANO, ORIGINAL }
 
 internal class TalkingPianoClip(
     val notes: List<SpeechMidiNote>,
     val midi: ByteArray,
     val durationMs: Int,
     private val piano: RhythmPcmAudio,
-    private val sine: RhythmPcmAudio,
     private val original: RhythmPcmAudio?,
 ) {
     val hasOriginal: Boolean get() = original != null
 
     fun audio(mode: TalkingPianoMode): RhythmPcmAudio? = when (mode) {
         TalkingPianoMode.PIANO -> piano
-        TalkingPianoMode.SINE -> sine
         TalkingPianoMode.ORIGINAL -> original
     }
 }
@@ -136,10 +134,9 @@ internal object TalkingPianoAudio {
         durationMs: Int,
         original: RhythmPcmAudio?,
     ): TalkingPianoClip = withContext(Dispatchers.Default) {
-        val sine = SpeechMidi.renderSine(notes, durationMs) { ensureActive() }
         val render = runInterruptible { RhythmMidiPcmRenderer.render(context, midi) }
         val pianoFrames = durationMs * render.sampleRate / 1_000
         val piano = RhythmPcmAudio(render.bytes.copyOf(pianoFrames * render.channels * 2), render.sampleRate, render.channels)
-        TalkingPianoClip(notes, midi, durationMs, piano, RhythmPcmAudio(sine, SpeechMidi.SAMPLE_RATE, 1), original)
+        TalkingPianoClip(notes, midi, durationMs, piano, original)
     }
 }
