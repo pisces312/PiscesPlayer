@@ -42,6 +42,7 @@ class HomeAddSheetTest {
                     onAddPlaylist = {},
                     onChoosePlaylist = {},
                     onEditLayout = {},
+                    onOpenShortcuts = {},
                 )
             }
         }

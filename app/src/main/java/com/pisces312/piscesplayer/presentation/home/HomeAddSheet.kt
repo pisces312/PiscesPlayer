@@ -52,6 +52,7 @@ fun HomeAddSheet(
     onAddPlaylist: (Playlist) -> Unit,
     onChoosePlaylist: () -> Unit,
     onEditLayout: () -> Unit,
+    onOpenShortcuts: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
@@ -69,36 +70,17 @@ fun HomeAddSheet(
         )
         Spacer(Modifier.height(10.dp))
 
-        // Edit-mode entry (v1.2 decision 6): discoverable from the add panel even when the
-        // user has not learned the long-press gesture yet.
-        Surface(
-            onClick = onEditLayout,
-            shape = MaterialTheme.shapes.medium,
-            color = MaterialTheme.colorScheme.secondaryContainer,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.home_grid_edit_layout),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = stringResource(R.string.home_grid_edit_layout_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f),
-                )
-            }
-        }
+        HomeAddAction(
+            stringResource(R.string.home_grid_edit_layout),
+            stringResource(R.string.home_grid_edit_layout_subtitle),
+            onEditLayout,
+        )
+        Spacer(Modifier.height(4.dp))
+        HomeAddAction(
+            stringResource(R.string.home_grid_shortcut_title),
+            stringResource(R.string.home_grid_shortcut_entry_subtitle),
+            onOpenShortcuts,
+        )
         Spacer(Modifier.height(4.dp))
 
         LazyColumn(
@@ -189,6 +171,34 @@ fun HomeAddSheet(
                     },
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun HomeAddAction(title: String, subtitle: String, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f),
+            )
         }
     }
 }

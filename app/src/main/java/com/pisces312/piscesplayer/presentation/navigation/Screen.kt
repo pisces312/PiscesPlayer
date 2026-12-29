@@ -33,6 +33,8 @@ sealed class Screen(val route: String) {
             if (highlightKey != null) "nav_bar_corner_radius?highlightKey=$highlightKey" else "nav_bar_corner_radius"
     }
     object PlaylistDetail : Screen("playlist_detail/{playlistId}") {
+        const val ARG_PLAYLIST_ID = "playlistId"
+
         fun createRoute(playlistId: String) = "playlist_detail/$playlistId"
     }
 

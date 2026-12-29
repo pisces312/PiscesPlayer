@@ -148,12 +148,14 @@ import com.pisces312.piscesplayer.presentation.components.resolveNavBarSurfaceHe
 import com.pisces312.piscesplayer.presentation.components.sanitizeNavigationBarBottomInset
 import com.pisces312.piscesplayer.presentation.navigation.AppNavigation
 import com.pisces312.piscesplayer.presentation.navigation.Screen
+import com.pisces312.piscesplayer.presentation.navigation.consumeHomeCardShortcuts
 import com.pisces312.piscesplayer.presentation.screens.SetupScreen
 import com.pisces312.piscesplayer.presentation.viewmodel.MainViewModel
 import com.pisces312.piscesplayer.presentation.viewmodel.PlayerViewModel
 import com.pisces312.piscesplayer.ui.theme.PiscesPlayerTheme
 import com.pisces312.piscesplayer.ui.theme.resolveAppWideNowPlayingColorSchemePair
 import com.pisces312.piscesplayer.utils.AppLocaleManager
+import com.pisces312.piscesplayer.utils.AppShortcutManager
 import com.pisces312.piscesplayer.utils.CrashHandler
 import com.pisces312.piscesplayer.utils.LogUtils
 import com.pisces312.piscesplayer.utils.shouldKeepScreenAwake
@@ -209,6 +211,8 @@ class MainActivity : ComponentActivity() {
     lateinit var themePreferencesRepository: ThemePreferencesRepository
     @Inject
     lateinit var syncManager: SyncManager
+    @Inject
+    lateinit var appShortcutManager: AppShortcutManager
     @Inject
     internal lateinit var voiceModel: VoiceModel
     private lateinit var voiceAssistant: VoiceAssistantController
@@ -288,6 +292,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         val isTemporarySession = DatabaseVersionGuard.isTemporarySession
+        lifecycleScope.launch { appShortcutManager.refreshHomePins() }
         voiceAssistant = VoiceAssistantController(this, userPreferencesRepository, voiceModel, playerViewModel)
         androidx.core.content.ContextCompat.registerReceiver(this, voiceScreenReceiver, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
@@ -517,7 +522,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        handleIntent(intent)
+        handleIntent(intent, acceptHomeCardShortcut = savedInstanceState == null)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -525,10 +530,22 @@ class MainActivity : ComponentActivity() {
         handleIntent(intent)
     }
 
-    private fun handleIntent(intent: Intent?) {
+    private fun handleIntent(intent: Intent?, acceptHomeCardShortcut: Boolean = true) {
         if (intent == null) return
 
         when {
+            intent.action == MainActivityIntentContract.ACTION_OPEN_HOME_CARD -> {
+                if (acceptHomeCardShortcut &&
+                    (DatabaseVersionGuard.state?.isBlocked != true || DatabaseVersionGuard.isTemporarySession)
+                ) {
+                    mainViewModel.openHomeCardShortcut(
+                        intent.getStringExtra(MainActivityIntentContract.EXTRA_HOME_CARD_TYPE),
+                        intent.getStringExtra(MainActivityIntentContract.EXTRA_HOME_CARD_TARGET_ID),
+                    )
+                }
+                intent.action = null
+            }
+
             intent.action == MainActivityIntentContract.ACTION_SHUFFLE_ALL -> {
                 Timber.tag("TileDebug").d("handleIntent: ACTION_SHUFFLE_ALL received")
                 playerViewModel.triggerShuffleAllFromTile()
@@ -669,6 +686,16 @@ class MainActivity : ComponentActivity() {
         val isSyncing by mainViewModel.isSyncing.collectAsStateWithLifecycle()
         val hasCompletedInitialSync by mainViewModel.hasCompletedInitialSync.collectAsStateWithLifecycle()
         val syncProgress by mainViewModel.syncProgress.collectAsStateWithLifecycle()
+
+        LaunchedEffect(navController, mainViewModel) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                navController.consumeHomeCardShortcuts(
+                    pending = mainViewModel.pendingHomeCardShortcut,
+                    confirm = mainViewModel::confirmHomeCardShortcut,
+                    onPageOpened = { playerViewModel.collapsePlayerSheet() },
+                )
+            }
+        }
 
         val context = LocalContext.current
         LaunchedEffect(Unit) {
@@ -1183,6 +1210,7 @@ class MainActivity : ComponentActivity() {
                         ) {
                             AppNavigation(
                                 playerViewModel = playerViewModel,
+                                mainViewModel = mainViewModel,
                                 navController = navController,
                                 paddingValues = innerPadding,
                                 userPreferencesRepository = userPreferencesRepository,

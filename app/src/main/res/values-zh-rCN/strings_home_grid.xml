@@ -66,4 +66,20 @@
     <string name="home_help_tip_daily_body">点歌曲胶囊直接播放；点卡片查看全部；右上角按钮随机播放。</string>
     <string name="home_help_view_changelog">查看更新日志</string>
     <string name="home_help_support">❤ 支持 PiscesPlayer</string>
+    <string name="home_grid_edit_actions">布局操作</string>
+    <string name="home_grid_shortcut_title">桌面快捷方式</string>
+    <string name="home_grid_shortcut_entry_subtitle">生成独立图标，点击直达</string>
+    <string name="home_grid_shortcut_add">添加到桌面</string>
+    <string name="home_grid_shortcut_pinned">已有桌面固定记录</string>
+    <string name="home_grid_shortcut_coming_soon">暂未开放</string>
+    <string name="home_grid_shortcut_unavailable">已失效</string>
+    <string name="home_grid_shortcut_opens">打开%1$s</string>
+    <string name="home_grid_shortcut_loading_playlist">正在加载歌单…</string>
+    <string name="home_grid_shortcut_missing_playlist">歌单已不存在</string>
+    <string name="home_grid_shortcut_empty">首页还没有卡片，先添加卡片后再创建桌面快捷方式。</string>
+    <string name="home_grid_shortcut_unsupported">当前桌面不支持添加此快捷方式。</string>
+    <string name="home_grid_shortcut_request_failed">未能发起添加请求。</string>
+    <string name="home_grid_shortcut_query_failed">无法查询已固定的快捷方式。</string>
+    <string name="home_grid_shortcut_retry">重新查询</string>
+    <string name="home_grid_shortcut_hint">调整首页布局后，桌面图标仍可使用。如需移除，请在桌面长按图标。若添加后未显示，请检查系统设置中的「桌面快捷方式」权限。</string>
 </resources>

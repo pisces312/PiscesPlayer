@@ -2,12 +2,16 @@ package com.pisces312.piscesplayer.presentation.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.pisces312.piscesplayer.data.jellyfin.JellyfinRepository
 import com.pisces312.piscesplayer.data.home.DefaultHomeLayout
 import com.pisces312.piscesplayer.data.home.HomeCard
 import com.pisces312.piscesplayer.data.home.HomeCardSize
 import com.pisces312.piscesplayer.data.home.HomeCardType
 import com.pisces312.piscesplayer.data.home.HomeLayoutRepository
+import com.pisces312.piscesplayer.data.model.Playlist
+import com.pisces312.piscesplayer.data.navidrome.NavidromeRepository
 import com.pisces312.piscesplayer.data.preferences.PlaylistPreferencesRepository
+import com.pisces312.piscesplayer.utils.AppShortcutManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
@@ -36,7 +40,13 @@ data class HomeCardAdded(val card: HomeCard)
 class HomeLayoutViewModel @Inject constructor(
     private val homeLayoutRepository: HomeLayoutRepository,
     playlistPreferencesRepository: PlaylistPreferencesRepository,
+    navidromeRepository: NavidromeRepository,
+    jellyfinRepository: JellyfinRepository,
+    val appShortcutManager: AppShortcutManager,
 ) : ViewModel() {
+
+    val isNavidromeLoggedIn = navidromeRepository.isLoggedInFlow
+    val isJellyfinLoggedIn = jellyfinRepository.isLoggedInFlow
 
     private val _cards = MutableStateFlow(DefaultHomeLayout)
     val cards: StateFlow<ImmutableList<HomeCard>> =
@@ -45,8 +55,8 @@ class HomeLayoutViewModel @Inject constructor(
 
     /** Local mirror of the user's playlists, so the grid can resolve PLAYLIST cards and the add
      *  sheet can list candidates. Sourced from the same Room flow the playlists tab uses. */
-    val userPlaylists = playlistPreferencesRepository.userPlaylistsFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val userPlaylists: StateFlow<List<Playlist>?> = playlistPreferencesRepository.userPlaylistsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val _removedEvent = MutableStateFlow<HomeCardRemoved?>(null)
     val removedEvent: StateFlow<HomeCardRemoved?> = _removedEvent.asStateFlow()

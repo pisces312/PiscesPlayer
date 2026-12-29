@@ -25,6 +25,9 @@ import androidx.compose.ui.res.stringResource
 import com.pisces312.piscesplayer.R
 import androidx.compose.ui.unit.IntOffset
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.media3.common.util.UnstableApi
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
@@ -71,6 +74,8 @@ import com.pisces312.piscesplayer.presentation.screens.SettingsCategoryScreen
 import com.pisces312.piscesplayer.presentation.screens.import.ThirdPartyImportScreen
 import com.pisces312.piscesplayer.presentation.screens.EqualizerScreen
 import com.pisces312.piscesplayer.presentation.viewmodel.PlayerViewModel
+import com.pisces312.piscesplayer.presentation.viewmodel.MainViewModel
+import com.pisces312.piscesplayer.data.home.HomeCardType
 import com.pisces312.piscesplayer.presentation.viewmodel.StatsViewModel
 import com.pisces312.piscesplayer.presentation.viewmodel.PlaylistViewModel
 import kotlinx.coroutines.flow.first
@@ -104,6 +109,7 @@ import com.pisces312.piscesplayer.presentation.rhythm.RhythmSongPickerScreen
 @Composable
 fun AppNavigation(
     playerViewModel: PlayerViewModel,
+    mainViewModel: MainViewModel,
     navController: NavHostController,
     paddingValues: PaddingValues,
     userPreferencesRepository: UserPreferencesRepository,
@@ -155,12 +161,21 @@ fun AppNavigation(
                         fallback = popExitTransition()
                     )
                 },
-            ) {
+            ) { homeEntry ->
+                val request by mainViewModel.pendingHomeCardShortcut.collectAsStateWithLifecycle()
+                val currentEntry by navController.currentBackStackEntryAsState()
+                val entryState by homeEntry.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
+                val streamingRequestId = request?.takeIf {
+                    it.type == HomeCardType.STREAMING && currentEntry == homeEntry &&
+                        entryState.isAtLeast(Lifecycle.State.STARTED)
+                }?.requestId
                 ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {
                     HomeScreen(
                         navController = navController, 
                         paddingValuesParent = paddingValues, 
                         playerViewModel = playerViewModel,
+                        streamingShortcutRequestId = streamingRequestId,
+                        onStreamingShortcutOpened = mainViewModel::confirmHomeCardShortcut,
                         voiceAction = voiceAction,
                         onOpenSidebar = onOpenSidebar
                     )
@@ -485,13 +500,13 @@ fun AppNavigation(
             }
             composable(
                 route = Screen.PlaylistDetail.route,
-                arguments = listOf(navArgument("playlistId") { type = NavType.StringType }),
+                arguments = listOf(navArgument(Screen.PlaylistDetail.ARG_PLAYLIST_ID) { type = NavType.StringType }),
                 enterTransition = { enterTransition() },
                 exitTransition = { exitTransition() },
                 popEnterTransition = { popEnterTransition() },
                 popExitTransition = { popExitTransition() },
             ) { backStackEntry ->
-                val playlistId = backStackEntry.arguments?.getString("playlistId")
+                val playlistId = backStackEntry.arguments?.getString(Screen.PlaylistDetail.ARG_PLAYLIST_ID)
                 val playlistViewModel: PlaylistViewModel = hiltViewModel()
                 if (playlistId != null) {
                     ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {

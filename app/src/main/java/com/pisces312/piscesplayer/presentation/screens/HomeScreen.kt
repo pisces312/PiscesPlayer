@@ -22,9 +22,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
@@ -90,8 +95,12 @@ import com.pisces312.piscesplayer.presentation.home.HomeGridGestureOwners
 import com.pisces312.piscesplayer.presentation.home.HomeGridSpec
 import com.pisces312.piscesplayer.presentation.home.HomeHelpSheet
 import com.pisces312.piscesplayer.presentation.home.HomePlaylistPickerSheet
+import com.pisces312.piscesplayer.presentation.home.HomeShortcutSheet
+import com.pisces312.piscesplayer.presentation.navigation.HomeCardDestination
+import com.pisces312.piscesplayer.presentation.navigation.HomeCardShortcutResolver
 import com.pisces312.piscesplayer.presentation.navigation.Screen
 import com.pisces312.piscesplayer.presentation.navigation.navigateSafely
+import com.pisces312.piscesplayer.presentation.navigation.navigateToHomeCard
 import com.pisces312.piscesplayer.presentation.viewmodel.HomeLayoutViewModel
 import com.pisces312.piscesplayer.presentation.viewmodel.PlayerViewModel
 import com.pisces312.piscesplayer.presentation.viewmodel.PlaylistViewModel
@@ -107,7 +116,7 @@ import java.text.NumberFormat
 import java.time.format.TextStyle
 import kotlin.math.roundToInt
 
-private enum class HomeSheet { None, Add, PickPlaylist, Help, Changelog }
+private enum class HomeSheet { None, Add, PickPlaylist, Help, Changelog, Shortcuts }
 
 private val SerendipityStepPermissions = arrayOf(Manifest.permission.ACTIVITY_RECOGNITION)
 private val SerendipityLocationPermissions =
@@ -124,13 +133,16 @@ fun HomeScreen(
     settingsViewModel: SettingsViewModel = hiltViewModel(),
     onOpenSidebar: () -> Unit,
     voiceAction: @Composable () -> Unit = {},
+    streamingShortcutRequestId: String? = null,
+    onStreamingShortcutOpened: (String) -> Unit = {},
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
 
     val cards by homeLayoutViewModel.cards.collectAsStateWithLifecycle()
-    val userPlaylists by homeLayoutViewModel.userPlaylists.collectAsStateWithLifecycle()
+    val loadedPlaylists by homeLayoutViewModel.userPlaylists.collectAsStateWithLifecycle()
+    val userPlaylists = loadedPlaylists.orEmpty()
     val playlistMap = remember(userPlaylists) {
         userPlaylists.associateBy { it.id }
     }
@@ -139,6 +151,8 @@ fun HomeScreen(
     var sheet by rememberSaveable { mutableStateOf(HomeSheet.None) }
     var showRestoreDialog by rememberSaveable { mutableStateOf(false) }
     var showStreamingSheet by rememberSaveable { mutableStateOf(false) }
+    val isNavidromeLoggedIn by homeLayoutViewModel.isNavidromeLoggedIn.collectAsStateWithLifecycle()
+    val isJellyfinLoggedIn by homeLayoutViewModel.isJellyfinLoggedIn.collectAsStateWithLifecycle()
     var draggingUid by rememberSaveable { mutableStateOf<String?>(null) }
     var dragAccum by remember { mutableStateOf(Offset.Zero) }
     // Long-press arbitration. A card control that handles the long press itself (the
@@ -174,6 +188,14 @@ fun HomeScreen(
             playlistViewModel.serendipityTipLearned.collectAsStateWithLifecycle()
     val aiPlaylistPreviewState by playlistViewModel.aiPlaylistPreviewState.collectAsStateWithLifecycle()
     var showAiMixSheet by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(streamingShortcutRequestId) {
+        val requestId = streamingShortcutRequestId ?: return@LaunchedEffect
+        sheet = HomeSheet.None
+        showRestoreDialog = false
+        showAiMixSheet = false
+        showStreamingSheet = true
+        onStreamingShortcutOpened(requestId)
+    }
     // Short press auto-generates and then auto-plays (without saving); long press / card tap
     // opens the editable describe sheet and never auto-plays.
     var aiEntryIsQuick by rememberSaveable { mutableStateOf(false) }
@@ -489,8 +511,28 @@ fun HomeScreen(
                         }
                     },
                     actions = {
-                        TextButton(onClick = { showRestoreDialog = true }) {
-                            Text(stringResource(R.string.home_grid_restore_default))
+                        var showEditMenu by remember { mutableStateOf(false) }
+                        Box {
+                            IconButton(onClick = { showEditMenu = true }) {
+                                Icon(Icons.Rounded.MoreVert, stringResource(R.string.home_grid_edit_actions))
+                            }
+                            DropdownMenu(expanded = showEditMenu, onDismissRequest = { showEditMenu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.home_grid_shortcut_add)) },
+                                    onClick = {
+                                        showEditMenu = false
+                                        homeLayoutViewModel.persist()
+                                        sheet = HomeSheet.Shortcuts
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.home_grid_restore_default)) },
+                                    onClick = {
+                                        showEditMenu = false
+                                        showRestoreDialog = true
+                                    },
+                                )
+                            }
                         }
                         TextButton(onClick = { persistOnExitEdit() }) {
                             Text(stringResource(R.string.home_grid_done))
@@ -670,12 +712,12 @@ fun HomeScreen(
     if (showStreamingSheet) {
         StreamingProviderSheet(
             onDismissRequest = { showStreamingSheet = false },
-            isNavidromeLoggedIn = false,
+            isNavidromeLoggedIn = isNavidromeLoggedIn,
             onNavigateToNavidromeDashboard = {
                 showStreamingSheet = false
                 navController.navigateSafely(Screen.NavidromeDashboard.route)
             },
-            isJellyfinLoggedIn = false,
+            isJellyfinLoggedIn = isJellyfinLoggedIn,
             onNavigateToJellyfinDashboard = {
                 showStreamingSheet = false
                 navController.navigateSafely(Screen.JellyfinDashboard.route)
@@ -703,8 +745,17 @@ fun HomeScreen(
                     sheet = HomeSheet.None
                     editMode = true
                 },
+                onOpenShortcuts = { sheet = HomeSheet.Shortcuts },
             )
         }
+    } else if (sheet == HomeSheet.Shortcuts) {
+        HomeShortcutSheet(
+            cards = cards,
+            playlists = playlistMap.takeIf { loadedPlaylists != null },
+            shortcutManager = homeLayoutViewModel.appShortcutManager,
+            onDismiss = { sheet = HomeSheet.None },
+            onAddCards = { sheet = HomeSheet.Add },
+        )
     } else if (sheet == HomeSheet.PickPlaylist) {
         ModalBottomSheet(
             onDismissRequest = { sheet = HomeSheet.None },
@@ -867,23 +918,14 @@ private fun onHomeCardClick(
     context: android.content.Context,
     onStreaming: () -> Unit,
 ) {
-    when (card.type) {
-        HomeCardType.AI_PLAYLIST -> navController.navigateSafely(Screen.AiMixes.route)
-        HomeCardType.DAILY_MIX -> navController.navigateSafely(Screen.DailyMixScreen.route)
-        HomeCardType.GAME_RHYTHM -> navController.navigateSafely(Screen.RhythmSongPicker.route)
-        HomeCardType.GAME_QUIZ -> navController.navigateSafely(Screen.MusicQuiz.route)
-        HomeCardType.GAME_KARAOKE -> navController.navigateSafely(Screen.KaraokePicker.route)
-        HomeCardType.SOUNDSCAPE -> navController.navigateSafely(Screen.SleepSoundscape.route)
-        HomeCardType.LEARN_CLASSICAL -> navController.navigateSafely(Screen.ClassicalBrowse.route)
-        HomeCardType.LEARN_MIDI -> navController.navigateSafely(Screen.MidiLibrary.route)
-        HomeCardType.LEARN_METRONOME -> navController.navigateSafely(Screen.Metronome.route)
-        HomeCardType.LEARN_EAR ->
-            playerViewModel.sendToast(context.getString(R.string.music_learning_coming_soon))
-        HomeCardType.STREAMING -> onStreaming()
-        HomeCardType.SETTINGS -> navController.navigateSafely(Screen.Settings.route)
-        HomeCardType.PLAYLIST -> card.targetId?.let {
-            navController.navigateSafely(Screen.PlaylistDetail.createRoute(it))
+    when (val destination = HomeCardShortcutResolver.resolve(card.type, card.targetId)) {
+        HomeCardDestination.Streaming -> onStreaming()
+        null -> {
+            if (card.type == HomeCardType.LEARN_EAR) {
+                playerViewModel.sendToast(context.getString(R.string.music_learning_coming_soon))
+            }
         }
+        else -> navController.navigateToHomeCard(destination)
     }
 }
 

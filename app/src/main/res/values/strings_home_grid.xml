@@ -66,4 +66,20 @@
     <string name="home_help_tip_daily_body">Tap a capsule to play that song; tap the card for the full list; the corner button shuffles.</string>
     <string name="home_help_view_changelog">View changelog</string>
     <string name="home_help_support">❤ Support PiscesPlayer</string>
+    <string name="home_grid_edit_actions">Layout actions</string>
+    <string name="home_grid_shortcut_title">Home screen shortcuts</string>
+    <string name="home_grid_shortcut_entry_subtitle">Open cards from your launcher</string>
+    <string name="home_grid_shortcut_add">Add to Home screen</string>
+    <string name="home_grid_shortcut_pinned">Pinned on a launcher</string>
+    <string name="home_grid_shortcut_coming_soon">Coming soon</string>
+    <string name="home_grid_shortcut_unavailable">Unavailable</string>
+    <string name="home_grid_shortcut_opens">Open %1$s</string>
+    <string name="home_grid_shortcut_loading_playlist">Loading playlist…</string>
+    <string name="home_grid_shortcut_missing_playlist">Playlist no longer exists</string>
+    <string name="home_grid_shortcut_empty">Add a card to the PiscesPlayer home page before creating a shortcut.</string>
+    <string name="home_grid_shortcut_unsupported">Your launcher does not support adding this shortcut.</string>
+    <string name="home_grid_shortcut_request_failed">Could not request a Home screen shortcut.</string>
+    <string name="home_grid_shortcut_query_failed">Could not check existing shortcuts.</string>
+    <string name="home_grid_shortcut_retry">Check again</string>
+    <string name="home_grid_shortcut_hint">Shortcuts stay on your Home screen when you edit the app layout. To remove one, touch and hold it on your Home screen. If a shortcut does not appear, check the system permission for Home screen shortcuts.</string>
 </resources>
