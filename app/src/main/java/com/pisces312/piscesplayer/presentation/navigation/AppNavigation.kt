@@ -834,7 +834,11 @@ fun AppNavigation(
             }
             composable(Screen.TalkingPiano.route) {
                 ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {
-                    TalkingPianoScreen(playerViewModel = playerViewModel, onBack = { navController.popBackStack() })
+                    TalkingPianoScreen(
+                        playerViewModel = playerViewModel,
+                        preferences = userPreferencesRepository,
+                        onBack = { navController.popBackStack() },
+                    )
                 }
             }
             composable(Screen.KaraokePicker.route) {

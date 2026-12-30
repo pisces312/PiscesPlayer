@@ -92,13 +92,14 @@ internal object SpeechMidi {
         return notes.sortedBy(SpeechMidiNote::startMs)
     }
 
-    fun write(notes: List<SpeechMidiNote>, durationMs: Int): ByteArray {
+    fun write(notes: List<SpeechMidiNote>, durationMs: Int, program: Int = ACOUSTIC_GRAND_PIANO): ByteArray {
+        require(program in 0..127)
         val events = notes.flatMap { note ->
             listOf(MidiEvent(note.startMs, note.pitch, note.velocity), MidiEvent(note.endMs, note.pitch, 0))
         }.sortedWith(compareBy<MidiEvent> { it.timeMs }.thenBy { it.velocity })
         val track = ByteArrayOutputStream()
         track.write(byteArrayOf(0, 0xFF.toByte(), 0x51, 3, 7, 0xA1.toByte(), 0x20))
-        track.write(byteArrayOf(0, 0xC0.toByte(), ACOUSTIC_GRAND_PIANO.toByte()))
+        track.write(byteArrayOf(0, 0xC0.toByte(), program.toByte()))
         var previous = 0
         for ((index, event) in events.withIndex()) {
             track.writeDelta(event.timeMs - previous)
@@ -134,6 +135,39 @@ internal object SpeechMidi {
             shift -= 7
         }
         write(ticks and 0x7F)
+    }
+
+    fun renderSine(
+        notes: List<SpeechMidiNote>,
+        durationMs: Int,
+        sampleRate: Int,
+        checkCancellation: () -> Unit = {},
+    ): ByteArray {
+        val mix = FloatArray(durationMs * sampleRate / 1_000)
+        for (note in notes) {
+            checkCancellation()
+            val start = note.startMs * sampleRate / 1_000
+            val length = note.endMs * sampleRate / 1_000 - start
+            val attack = minOf(4 * sampleRate / 1_000, length / 2).coerceAtLeast(1)
+            val release = minOf(7 * sampleRate / 1_000, length / 2).coerceAtLeast(1)
+            val phaseStep = 2 * PI * 440 * 2.0.pow((note.pitch - 69) / 12.0) / sampleRate
+            val level = (note.velocity / 127f).pow(1.6f)
+            for (i in 0 until length) {
+                val envelope = minOf(1f, i.toFloat() / attack, (length - 1 - i).toFloat() / release)
+                mix[start + i] += (sin(i * phaseStep) * level * envelope).toFloat()
+            }
+        }
+        val gain = 29_490 / mix.maxOf { abs(it) }.coerceAtLeast(1f)
+        return ByteArray(mix.size * 4).also { pcm ->
+            for (i in mix.indices) {
+                val sample = (mix[i] * gain).roundToInt()
+                val offset = i * 4
+                pcm[offset] = sample.toByte()
+                pcm[offset + 1] = (sample shr 8).toByte()
+                pcm[offset + 2] = pcm[offset]
+                pcm[offset + 3] = pcm[offset + 1]
+            }
+        }
     }
 
     fun resample(input: FloatArray, inputRate: Int, checkCancellation: () -> Unit = {}): FloatArray {

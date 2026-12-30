@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.pisces312.piscesplayer.R
 import com.pisces312.piscesplayer.data.model.Song
+import com.pisces312.piscesplayer.data.preferences.UserPreferencesRepository
 import com.pisces312.piscesplayer.data.rhythm.RHYTHM_AUDIO_ATTRIBUTES
 import com.pisces312.piscesplayer.data.rhythm.RhythmAudioClock
 import com.pisces312.piscesplayer.data.stems.StemSeparation
@@ -25,6 +26,7 @@ import com.pisces312.piscesplayer.data.talkingpiano.TalkingPianoKeys
 import com.pisces312.piscesplayer.data.talkingpiano.TalkingPianoMode
 import com.pisces312.piscesplayer.data.talkingpiano.TalkingPianoResult
 import com.pisces312.piscesplayer.data.talkingpiano.TalkingPianoSource
+import com.pisces312.piscesplayer.data.talkingpiano.TalkingPianoTimbre
 import com.pisces312.piscesplayer.data.talkingpiano.VocalRange
 import com.pisces312.piscesplayer.data.talkingpiano.VocalWaveform
 import com.pisces312.piscesplayer.data.talkingpiano.recordingTitle
@@ -40,6 +42,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -51,6 +54,7 @@ internal class TalkingPianoSession(
     private val context: Context,
     private val scope: CoroutineScope,
     private val separation: StemSeparation,
+    private val preferences: UserPreferencesRepository,
     private val findSong: (String) -> Song?,
     private val pauseMusic: () -> Unit,
     private val notify: (Int) -> Unit,
@@ -61,7 +65,9 @@ internal class TalkingPianoSession(
         private set
     var title by mutableStateOf<String?>(null)
         private set
-    var mode by mutableStateOf(TalkingPianoMode.PIANO)
+    var mode by mutableStateOf(TalkingPianoMode.SYNTHESIZED)
+        private set
+    var pendingTimbre by mutableStateOf<TalkingPianoTimbre?>(null)
         private set
     var positionMs by mutableFloatStateOf(0f)
         private set
@@ -96,6 +102,9 @@ internal class TalkingPianoSession(
     private var finishRecording: CompletableDeferred<Unit>? = null
     private var previewJob: Job? = null
     private var previewRequest: Any? = null
+    private var timbreJob: Job? = null
+    private var timbreRequest: Any? = null
+    private var keysJob: Job? = null
     private var keys: TalkingPianoKeys? = null
 
     init {
@@ -135,6 +144,7 @@ internal class TalkingPianoSession(
 
     fun openVocals(song: Song) {
         if (phase != TalkingPianoPhase.READY) return
+        cancelTimbreChange()
         pause()
         vocalSong = song
         vocalWaveform = null
@@ -207,6 +217,7 @@ internal class TalkingPianoSession(
         source: suspend () -> Pair<RhythmPcmAudio, TalkingPianoSource>,
     ) {
         if (phase != TalkingPianoPhase.READY) return
+        cancelTimbreChange()
         pause()
         work(start, R.string.talking_piano_convert_error) {
             val (original, info) = try {
@@ -221,7 +232,7 @@ internal class TalkingPianoSession(
             phase = TalkingPianoPhase.CONVERTING
             val (result, sourceInfo) = coroutineScope {
                 val autoTitle = if (start == TalkingPianoPhase.RECORDING) async { recognizeTitle(original) } else null
-                val converted = TalkingPianoAudio.convert(context, original)
+                val converted = TalkingPianoAudio.convert(context, original, preferredTimbre())
                 if (converted == null) {
                     autoTitle?.cancel()
                     return@coroutineScope null to info
@@ -259,6 +270,7 @@ internal class TalkingPianoSession(
 
     fun openResult(result: TalkingPianoResult) {
         if (phase != TalkingPianoPhase.READY) return
+        cancelTimbreChange()
         pause()
         work(TalkingPianoPhase.OPENING_RESULT, R.string.talking_piano_history_open_error) {
             val midi = store.read(result)
@@ -273,7 +285,7 @@ internal class TalkingPianoSession(
                     null
                 }
             }
-            show(TalkingPianoAudio.restore(context, midi, result.durationMs, original), result.source)
+            show(TalkingPianoAudio.restore(context, midi, result.durationMs, original, preferredTimbre()), result.source)
         }
     }
 
@@ -286,27 +298,40 @@ internal class TalkingPianoSession(
     }
 
     private fun show(result: TalkingPianoClip, source: TalkingPianoSource) {
+        val needsKeys = clip?.timbre != result.timbre || (keys == null && keysJob?.isActive != true)
         clip = result
         title = source.name
-        mode = TalkingPianoMode.PIANO
+        mode = TalkingPianoMode.SYNTHESIZED
         positionMs = 0f
-        if (keys == null) {
-            keysAvailable = null
-            scope.launch {
-                try {
-                    val player = TalkingPianoKeys(context)
-                    keys = player
-                    player.prepare()
-                    keysAvailable = true
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Timber.w(e, "Could not prepare Talking Piano keys")
-                    keys?.close()
-                    keys = null
-                    keysAvailable = false
-                    notify(R.string.talking_piano_keys_error)
-                }
+        if (needsKeys) prepareKeys(result.timbre)
+    }
+
+    private suspend fun preferredTimbre(): TalkingPianoTimbre =
+        clip?.timbre ?: TalkingPianoTimbre.fromId(preferences.talkingPianoTimbreIdFlow.first())
+
+    private fun prepareKeys(timbre: TalkingPianoTimbre) {
+        keysJob?.cancel()
+        keys?.close()
+        keys = null
+        pressedPitches = emptySet()
+        if (clock == null) releaseFocus()
+        keysAvailable = null
+        keysJob = scope.launch {
+            var preparing: TalkingPianoKeys? = null
+            try {
+                val player = TalkingPianoKeys(context)
+                preparing = player
+                player.prepare(timbre)
+                keys = player
+                keysAvailable = true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "Could not prepare Talking Piano keys")
+                keysAvailable = false
+                notify(R.string.talking_piano_keys_error)
+            } finally {
+                if (keys !== preparing) preparing?.close()
             }
         }
     }
@@ -352,12 +377,56 @@ internal class TalkingPianoSession(
         }
     }
 
-    fun select(newMode: TalkingPianoMode) {
-        if (newMode == mode || phase != TalkingPianoPhase.READY || clip?.audio(newMode) == null) return
-        val resume = playing
-        if (resume) updatePosition()
+    fun selectOriginal() {
+        if (phase != TalkingPianoPhase.READY || clip?.hasOriginal != true) return
+        cancelTimbreChange()
+        if (mode != TalkingPianoMode.ORIGINAL) switchMode(TalkingPianoMode.ORIGINAL)
+    }
+
+    fun selectTimbre(timbre: TalkingPianoTimbre) {
+        val current = clip ?: return
+        if (phase != TalkingPianoPhase.READY || timbre == pendingTimbre) return
+        cancelTimbreChange()
+        if (timbre == current.timbre) {
+            if (mode != TalkingPianoMode.SYNTHESIZED) switchMode(TalkingPianoMode.SYNTHESIZED)
+            return
+        }
+        val request = Any()
+        timbreRequest = request
+        pendingTimbre = timbre
+        timbreJob = scope.launch {
+            try {
+                val audio = TalkingPianoAudio.renderTimbre(context, current.notes, current.durationMs, timbre, current.midi)
+                preferences.setTalkingPianoTimbreId(timbre.id)
+                clip = current.copy(timbre = timbre, synthesized = audio)
+                prepareKeys(timbre)
+                switchMode(TalkingPianoMode.SYNTHESIZED)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "Could not change Talking Piano timbre")
+                notify(R.string.talking_piano_timbre_error)
+            } finally {
+                if (timbreRequest === request) {
+                    timbreRequest = null
+                    pendingTimbre = null
+                    timbreJob = null
+                }
+            }
+        }
+    }
+
+    private fun cancelTimbreChange() {
+        timbreRequest = null
+        pendingTimbre = null
+        timbreJob?.cancel()
+        timbreJob = null
+    }
+
+    private fun switchMode(newMode: TalkingPianoMode) {
+        if (playing) updatePosition()
         mode = newMode
-        if (resume && playing) playFromPosition()
+        if (playing) playFromPosition()
     }
 
     fun seek(ms: Float) {
@@ -425,6 +494,8 @@ internal class TalkingPianoSession(
     fun close() {
         pause()
         job?.cancel()
+        cancelTimbreChange()
+        keysJob?.cancel()
         val player = keys
         keys = null
         player?.close()

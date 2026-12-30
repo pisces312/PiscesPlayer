@@ -5,6 +5,12 @@ PixelPlayerOSS; versions up to and including 0.4.3 were published under the upst
 
 ## [Unreleased]
 
+### Added
+
+- Choose a Talking Piano sound for playback and practice, including sine wave and
+  built-in instruments. Browse or search the instrument list and reuse the last
+  selected sound when reopening a result.
+
 ## [1.2.0] - 2026-12-29
 
 ### Added

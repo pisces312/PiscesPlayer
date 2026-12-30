@@ -1,6 +1,8 @@
 package com.pisces312.piscesplayer.data.talkingpiano
 
 import java.io.ByteArrayInputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import javax.sound.midi.MidiSystem
 import javax.sound.midi.ShortMessage
 import kotlin.math.PI
@@ -66,6 +68,34 @@ class SpeechMidiTest {
             Triple(event.tick, message.channel, message.data1)
         }
         assertEquals(listOf(Triple(0L, 0, 0)), programs)
+    }
+
+    @Test
+    fun changingThePreviewProgramPreservesEveryNoteAndOnlyChangesTheProgram() {
+        val notes = listOf(SpeechMidiNote(69, 127, 0, 200), SpeechMidiNote(73, 110, 50, 130))
+        val normal = SpeechMidi.write(notes, durationMs = 300)
+        val preview = SpeechMidi.write(notes, durationMs = 300, program = 73)
+        val changed = normal.indices.single { normal[it] != preview[it] }
+        assertEquals(73, preview[changed].toInt())
+    }
+
+    @Test
+    fun sinePreviewKeepsTheClipDurationAndIsSilentOutsideTheNote() {
+        val bytes = SpeechMidi.renderSine(listOf(SpeechMidiNote(69, 127, 30, 80)), 100, 44_100)
+        val pcm = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        assertEquals(4_410 * 2, pcm.remaining())
+        assertTrue((0 until 4_410).all { pcm[2 * it] == pcm[2 * it + 1] })
+        assertTrue((0 until 1_323).all { pcm[2 * it] == 0.toShort() })
+        assertTrue((1_323 until 3_528).any { pcm[2 * it] > 1_000 })
+        assertTrue((3_528 until 4_410).all { pcm[2 * it] == 0.toShort() })
+    }
+
+    @Test
+    fun timbrePreferenceRestoresAnInstrumentOrSineAndRejectsUnavailablePrograms() {
+        assertEquals(73, TalkingPianoTimbre.fromId("gm1:73").program)
+        assertEquals(TalkingPianoTimbre.SINE, TalkingPianoTimbre.fromId("sine"))
+        assertEquals(TalkingPianoTimbre.GRAND_PIANO, TalkingPianoTimbre.fromId("gm1:117"))
+        assertEquals(TalkingPianoTimbre.GRAND_PIANO, TalkingPianoTimbre.fromId(null))
     }
 
     @Test

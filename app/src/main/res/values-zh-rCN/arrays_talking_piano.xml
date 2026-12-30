@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="talking_piano_timbre_names">
+        <item>大钢琴</item>
+        <item>明亮钢琴</item>
+        <item>电大钢琴</item>
+        <item>酒吧钢琴</item>
+        <item>电钢琴 1</item>
+        <item>电钢琴 2</item>
+        <item>羽管键琴</item>
+        <item>击弦古钢琴</item>
+        <item>钢片琴</item>
+        <item>钟琴</item>
+        <item>八音盒</item>
+        <item>颤音琴</item>
+        <item>马林巴</item>
+        <item>木琴</item>
+        <item>管钟</item>
+        <item>扬琴</item>
+        <item>拉杆风琴</item>
+        <item>打击风琴</item>
+        <item>摇滚风琴</item>
+        <item>管风琴</item>
+        <item>簧风琴</item>
+        <item>手风琴</item>
+        <item>口琴</item>
+        <item>探戈手风琴</item>
+        <item>尼龙弦吉他</item>
+        <item>钢弦吉他</item>
+        <item>爵士吉他</item>
+        <item>清音电吉他</item>
+        <item>闷音吉他</item>
+        <item>过载吉他</item>
+        <item>失真吉他</item>
+        <item>吉他泛音</item>
+        <item>原声贝斯</item>
+        <item>指弹贝斯</item>
+        <item>拨片贝斯</item>
+        <item>无品贝斯</item>
+        <item>击弦贝斯 1</item>
+        <item>击弦贝斯 2</item>
+        <item>合成贝斯 1</item>
+        <item>合成贝斯 2</item>
+        <item>小提琴</item>
+        <item>中提琴</item>
+        <item>大提琴</item>
+        <item>低音提琴</item>
+        <item>颤弓弦乐</item>
+        <item>拨奏弦乐</item>
+        <item>竖琴</item>
+        <item>定音鼓</item>
+        <item>弦乐合奏 1</item>
+        <item>弦乐合奏 2</item>
+        <item>合成弦乐 1</item>
+        <item>合成弦乐 2</item>
+        <item>啊声合唱</item>
+        <item>呜声合唱</item>
+        <item>合成人声</item>
+        <item>管弦齐奏</item>
+        <item>小号</item>
+        <item>长号</item>
+        <item>大号</item>
+        <item>弱音小号</item>
+        <item>圆号</item>
+        <item>铜管合奏</item>
+        <item>合成铜管 1</item>
+        <item>合成铜管 2</item>
+        <item>高音萨克斯</item>
+        <item>中音萨克斯</item>
+        <item>次中音萨克斯</item>
+        <item>上低音萨克斯</item>
+        <item>双簧管</item>
+        <item>英国管</item>
+        <item>大管</item>
+        <item>单簧管</item>
+        <item>短笛</item>
+        <item>长笛</item>
+        <item>竖笛</item>
+        <item>排箫</item>
+        <item>吹瓶</item>
+        <item>尺八</item>
+        <item>口哨</item>
+        <item>陶笛</item>
+        <item>方波主音</item>
+        <item>锯齿波主音</item>
+        <item>汽笛主音</item>
+        <item>气声主音</item>
+        <item>拨弦主音</item>
+        <item>人声主音</item>
+        <item>五度主音</item>
+        <item>贝斯与主音</item>
+        <item>新世纪铺底</item>
+        <item>温暖铺底</item>
+        <item>多音色铺底</item>
+        <item>合唱铺底</item>
+        <item>弓弦铺底</item>
+        <item>金属铺底</item>
+        <item>光环铺底</item>
+        <item>扫频铺底</item>
+        <item>雨声</item>
+        <item>配乐</item>
+        <item>水晶</item>
+        <item>氛围</item>
+        <item>明亮</item>
+        <item>妖精</item>
+        <item>回声</item>
+        <item>科幻</item>
+        <item>西塔琴</item>
+        <item>班卓琴</item>
+        <item>三味线</item>
+        <item>日本筝</item>
+        <item>卡林巴</item>
+        <item>风笛</item>
+        <item>民谣提琴</item>
+        <item>沙奈管</item>
+        <item>小铃</item>
+        <item>阿戈戈铃</item>
+        <item>钢盘琴</item>
+        <item>梆子</item>
+        <item>太鼓</item>
+        <item>通鼓</item>
+        <item>合成鼓</item>
+        <item>反向镲片</item>
+        <item>吉他品噪</item>
+        <item>呼吸声</item>
+        <item>海浪声</item>
+        <item>鸟鸣</item>
+        <item>电话铃声</item>
+        <item>直升机</item>
+        <item>掌声</item>
+        <item>枪声</item>
+    </string-array>
+    <string-array name="talking_piano_timbre_families">
+        <item>钢琴</item>
+        <item>有调打击乐</item>
+        <item>风琴</item>
+        <item>吉他</item>
+        <item>贝斯</item>
+        <item>弦乐</item>
+        <item>合奏</item>
+        <item>铜管</item>
+        <item>簧管</item>
+        <item>吹管</item>
+        <item>合成主音</item>
+        <item>合成铺底</item>
+        <item>合成音效</item>
+        <item>民族乐器</item>
+        <item>打击乐</item>
+        <item>自然音效</item>
+    </string-array>
+</resources>

@@ -2,14 +2,10 @@ package com.pisces312.piscesplayer.data.talkingpiano
 
 import android.content.Context
 import android.media.SoundPool
-import androidx.annotation.OptIn
-import androidx.media3.common.util.UnstableApi
 import com.pisces312.piscesplayer.data.rhythm.RHYTHM_AUDIO_ATTRIBUTES
-import com.pisces312.piscesplayer.data.rhythm.RhythmMidiPcmRenderer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import io.github.pisces312.inference.stems.STEM_SAMPLE_RATE
@@ -28,17 +24,13 @@ internal class TalkingPianoKeys(private val context: Context) : AutoCloseable {
         pool.setOnLoadCompleteListener { _, id, status -> pending.remove(id)?.complete(status == 0) }
     }
 
-    @OptIn(UnstableApi::class)
-    suspend fun prepare() {
+    suspend fun prepare(timbre: TalkingPianoTimbre) {
         val pitches = (24..120 step 6).toList()
-        val rendered = withContext(Dispatchers.Default) {
-            val notes = pitches.mapIndexed { i, pitch ->
-                val start = i * SLOT_MS
-                SpeechMidiNote(pitch, 94, start, start + 500)
-            }
-            val midi = SpeechMidi.write(notes, pitches.size * SLOT_MS)
-            runInterruptible { RhythmMidiPcmRenderer.render(context, midi) }
+        val notes = pitches.mapIndexed { i, pitch ->
+            val start = i * SLOT_MS
+            SpeechMidiNote(pitch, 94, start, start + 500)
         }
+        val rendered = TalkingPianoAudio.renderTimbre(context, notes, pitches.size * SLOT_MS, timbre)
         check(rendered.sampleRate == STEM_SAMPLE_RATE && rendered.channels == 2)
         val frameBytes = rendered.channels * 2
         for ((index, pitch) in pitches.withIndex()) {

@@ -17,10 +17,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
@@ -31,6 +33,7 @@ import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.ZoomOutMap
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -62,6 +65,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -71,6 +75,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.pisces312.piscesplayer.R
+import com.pisces312.piscesplayer.data.preferences.UserPreferencesRepository
 import com.pisces312.piscesplayer.data.talkingpiano.TalkingPianoClip
 import com.pisces312.piscesplayer.data.talkingpiano.TalkingPianoMode
 import com.pisces312.piscesplayer.data.talkingpiano.talkingPianoExportName
@@ -79,22 +84,28 @@ import java.time.LocalDateTime
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun TalkingPianoScreen(playerViewModel: PlayerViewModel, onBack: () -> Unit) {
+internal fun TalkingPianoScreen(
+    playerViewModel: PlayerViewModel,
+    preferences: UserPreferencesRepository,
+    onBack: () -> Unit,
+) {
     val context = LocalContext.current
     val activity = LocalActivity.current
     val resources by rememberUpdatedState(LocalResources.current)
     val scope = rememberCoroutineScope()
-    val session = remember(scope, playerViewModel) {
+    val session = remember(scope, playerViewModel, preferences) {
         TalkingPianoSession(
             context = context.applicationContext,
             scope = scope,
             separation = playerViewModel.stemSeparation,
+            preferences = preferences,
             findSong = { uri -> playerViewModel.allSongsFlow.value.firstOrNull { it.contentUriString == uri } },
             pauseMusic = playerViewModel::pauseForForegroundAudioTool,
         ) { playerViewModel.sendToast(resources.getString(it)) }
     }
     var showAudioPicker by rememberSaveable { mutableStateOf(false) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
+    var showTimbres by rememberSaveable { mutableStateOf(false) }
     val fullscreen = remember(activity) {
         TalkingPianoFullscreen(
             readOrientation = { activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED },
@@ -104,7 +115,7 @@ internal fun TalkingPianoScreen(playerViewModel: PlayerViewModel, onBack: () -> 
     val phase = session.phase
     val clip = session.clip
     val wide = fullscreen.isActive && clip != null
-    val viewport = remember(clip) { PianoViewport() }
+    val viewport = remember(clip?.midi) { PianoViewport() }
 
     DisposableEffect(session) { onDispose(session::close) }
     DisposableEffect(fullscreen) { onDispose(fullscreen::exit) }
@@ -172,6 +183,16 @@ internal fun TalkingPianoScreen(playerViewModel: PlayerViewModel, onBack: () -> 
     }
     if (showHistory) TalkingPianoHistorySheet(session) { showHistory = false }
     TalkingPianoVocalEditor(session)
+    if (showTimbres && clip != null) {
+        TalkingPianoTimbrePicker(
+            current = clip.timbre,
+            onDismiss = { showTimbres = false },
+            onSelect = {
+                showTimbres = false
+                session.selectTimbre(it)
+            },
+        )
+    }
 
     Scaffold(topBar = {
         if (!wide) {
@@ -202,6 +223,7 @@ internal fun TalkingPianoScreen(playerViewModel: PlayerViewModel, onBack: () -> 
                 TalkingPianoPreview(
                     clip, session, viewport, wide = true, export = export,
                     toggleFullscreen = fullscreen::exit,
+                    chooseTimbre = { showTimbres = true },
                 )
             }
         } else {
@@ -258,7 +280,11 @@ internal fun TalkingPianoScreen(playerViewModel: PlayerViewModel, onBack: () -> 
                         session.title?.let {
                             Text(it, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        TalkingPianoPreview(clip, session, viewport, wide = false, export = export, toggleFullscreen = fullscreen::enter)
+                        TalkingPianoPreview(
+                            clip, session, viewport, wide = false, export = export,
+                            toggleFullscreen = fullscreen::enter,
+                            chooseTimbre = { showTimbres = true },
+                        )
                     }
                 }
             }
@@ -274,10 +300,11 @@ private fun ColumnScope.TalkingPianoPreview(
     wide: Boolean,
     export: () -> Unit,
     toggleFullscreen: () -> Unit,
+    chooseTimbre: () -> Unit,
 ) {
     val enabled = session.phase == TalkingPianoPhase.READY
     val duration = clip.durationMs.toFloat()
-    var dragPosition by remember(clip) { mutableStateOf<Float?>(null) }
+    var dragPosition by remember(clip.midi) { mutableStateOf<Float?>(null) }
     val playLabel = if (session.playing) R.string.talking_piano_pause else R.string.talking_piano_play
     val playIcon = if (session.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow
     val seekDescription = stringResource(R.string.talking_piano_seek)
@@ -305,7 +332,7 @@ private fun ColumnScope.TalkingPianoPreview(
             IconButton(onClick = { session.seek(0f) }, enabled = enabled) {
                 Icon(Icons.Rounded.RestartAlt, stringResource(R.string.talking_piano_restart))
             }
-            ModeButtons(clip, session, enabled, Modifier.weight(1f))
+            ModeButtons(clip, session, enabled, chooseTimbre, Modifier.weight(1f))
             if (viewport.zoom > 1f) {
                 IconButton(onClick = viewport::reset) {
                     Icon(Icons.Rounded.ZoomOutMap, stringResource(R.string.talking_piano_reset_zoom))
@@ -348,7 +375,7 @@ private fun ColumnScope.TalkingPianoPreview(
                 Icon(Icons.Rounded.Fullscreen, stringResource(R.string.talking_piano_practice))
             }
         }
-        ModeButtons(clip, session, enabled, Modifier.fillMaxWidth())
+        ModeButtons(clip, session, enabled, chooseTimbre, Modifier.fillMaxWidth())
         Column {
             seek(Modifier.fillMaxWidth())
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -376,21 +403,46 @@ private fun ColumnScope.TalkingPianoPreview(
 }
 
 @Composable
-private fun ModeButtons(clip: TalkingPianoClip, session: TalkingPianoSession, enabled: Boolean, modifier: Modifier) {
+private fun ModeButtons(
+    clip: TalkingPianoClip,
+    session: TalkingPianoSession,
+    enabled: Boolean,
+    chooseTimbre: () -> Unit,
+    modifier: Modifier,
+) {
+    val names = stringArrayResource(R.array.talking_piano_timbre_names)
+    val pending = session.pendingTimbre
+    val timbre = pending ?: clip.timbre
+    val label = timbre.program?.let(names::get) ?: stringResource(R.string.talking_piano_timbre_sine)
+    val chooseLabel = stringResource(
+        if (pending == null) R.string.talking_piano_timbre_choose else R.string.talking_piano_timbre_loading,
+        label,
+    )
     SingleChoiceSegmentedButtonRow(modifier) {
-        val modes = TalkingPianoMode.entries
-        modes.forEachIndexed { index, mode ->
-            SegmentedButton(
-                shape = SegmentedButtonDefaults.itemShape(index, modes.size),
-                selected = session.mode == mode,
-                onClick = { session.select(mode) },
-                enabled = enabled && (mode == TalkingPianoMode.PIANO || clip.hasOriginal),
-            ) {
-                Text(stringResource(when (mode) {
-                    TalkingPianoMode.PIANO -> R.string.talking_piano_piano
-                    TalkingPianoMode.ORIGINAL -> R.string.talking_piano_original
-                }), maxLines = 1)
+        SegmentedButton(
+            shape = SegmentedButtonDefaults.itemShape(0, 2),
+            selected = session.mode == TalkingPianoMode.SYNTHESIZED,
+            onClick = chooseTimbre,
+            enabled = enabled,
+            modifier = Modifier.semantics { contentDescription = chooseLabel },
+            icon = {},
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(label, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (pending == null) {
+                    Icon(Icons.Rounded.ArrowDropDown, contentDescription = null)
+                } else {
+                    CircularProgressIndicator(Modifier.padding(start = 4.dp).size(16.dp), strokeWidth = 2.dp)
+                }
             }
+        }
+        SegmentedButton(
+            shape = SegmentedButtonDefaults.itemShape(1, 2),
+            selected = session.mode == TalkingPianoMode.ORIGINAL,
+            onClick = session::selectOriginal,
+            enabled = enabled && clip.hasOriginal,
+        ) {
+            Text(stringResource(R.string.talking_piano_original), maxLines = 1)
         }
     }
 }

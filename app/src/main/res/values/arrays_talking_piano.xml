@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="talking_piano_timbre_names">
+        <item>Grand piano</item>
+        <item>Bright piano</item>
+        <item>Electric grand piano</item>
+        <item>Honky-tonk piano</item>
+        <item>Electric piano 1</item>
+        <item>Electric piano 2</item>
+        <item>Harpsichord</item>
+        <item>Clavinet</item>
+        <item>Celesta</item>
+        <item>Glockenspiel</item>
+        <item>Music box</item>
+        <item>Vibraphone</item>
+        <item>Marimba</item>
+        <item>Xylophone</item>
+        <item>Tubular bells</item>
+        <item>Dulcimer</item>
+        <item>Drawbar organ</item>
+        <item>Percussive organ</item>
+        <item>Rock organ</item>
+        <item>Church organ</item>
+        <item>Reed organ</item>
+        <item>Accordion</item>
+        <item>Harmonica</item>
+        <item>Tango accordion</item>
+        <item>Nylon-string guitar</item>
+        <item>Steel-string guitar</item>
+        <item>Jazz guitar</item>
+        <item>Clean electric guitar</item>
+        <item>Muted guitar</item>
+        <item>Overdriven guitar</item>
+        <item>Distortion guitar</item>
+        <item>Guitar harmonics</item>
+        <item>Acoustic bass</item>
+        <item>Fingered bass</item>
+        <item>Picked bass</item>
+        <item>Fretless bass</item>
+        <item>Slap bass 1</item>
+        <item>Slap bass 2</item>
+        <item>Synth bass 1</item>
+        <item>Synth bass 2</item>
+        <item>Violin</item>
+        <item>Viola</item>
+        <item>Cello</item>
+        <item>Contrabass</item>
+        <item>Tremolo strings</item>
+        <item>Pizzicato strings</item>
+        <item>Orchestral harp</item>
+        <item>Timpani</item>
+        <item>String ensemble 1</item>
+        <item>String ensemble 2</item>
+        <item>Synth strings 1</item>
+        <item>Synth strings 2</item>
+        <item>Choir aahs</item>
+        <item>Voice oohs</item>
+        <item>Synth voice</item>
+        <item>Orchestra hit</item>
+        <item>Trumpet</item>
+        <item>Trombone</item>
+        <item>Tuba</item>
+        <item>Muted trumpet</item>
+        <item>French horn</item>
+        <item>Brass section</item>
+        <item>Synth brass 1</item>
+        <item>Synth brass 2</item>
+        <item>Soprano sax</item>
+        <item>Alto sax</item>
+        <item>Tenor sax</item>
+        <item>Baritone sax</item>
+        <item>Oboe</item>
+        <item>English horn</item>
+        <item>Bassoon</item>
+        <item>Clarinet</item>
+        <item>Piccolo</item>
+        <item>Flute</item>
+        <item>Recorder</item>
+        <item>Pan flute</item>
+        <item>Blown bottle</item>
+        <item>Shakuhachi</item>
+        <item>Whistle</item>
+        <item>Ocarina</item>
+        <item>Square lead</item>
+        <item>Sawtooth lead</item>
+        <item>Calliope lead</item>
+        <item>Chiff lead</item>
+        <item>Charang lead</item>
+        <item>Voice lead</item>
+        <item>Fifths lead</item>
+        <item>Bass and lead</item>
+        <item>New age pad</item>
+        <item>Warm pad</item>
+        <item>Polysynth pad</item>
+        <item>Choir pad</item>
+        <item>Bowed pad</item>
+        <item>Metallic pad</item>
+        <item>Halo pad</item>
+        <item>Sweep pad</item>
+        <item>Rain</item>
+        <item>Soundtrack</item>
+        <item>Crystal</item>
+        <item>Atmosphere</item>
+        <item>Brightness</item>
+        <item>Goblins</item>
+        <item>Echoes</item>
+        <item>Sci-fi</item>
+        <item>Sitar</item>
+        <item>Banjo</item>
+        <item>Shamisen</item>
+        <item>Koto</item>
+        <item>Kalimba</item>
+        <item>Bagpipe</item>
+        <item>Fiddle</item>
+        <item>Shanai</item>
+        <item>Tinkle bell</item>
+        <item>Agogo</item>
+        <item>Steel pan</item>
+        <item>Woodblock</item>
+        <item>Taiko drum</item>
+        <item>Melodic tom</item>
+        <item>Synth drum</item>
+        <item>Reverse cymbal</item>
+        <item>Guitar fret noise</item>
+        <item>Breath noise</item>
+        <item>Seashore</item>
+        <item>Bird tweet</item>
+        <item>Telephone ring</item>
+        <item>Helicopter</item>
+        <item>Applause</item>
+        <item>Gunshot</item>
+    </string-array>
+    <string-array name="talking_piano_timbre_families">
+        <item>Piano</item>
+        <item>Chromatic percussion</item>
+        <item>Organ</item>
+        <item>Guitar</item>
+        <item>Bass</item>
+        <item>Strings</item>
+        <item>Ensemble</item>
+        <item>Brass</item>
+        <item>Reeds</item>
+        <item>Winds</item>
+        <item>Synth leads</item>
+        <item>Synth pads</item>
+        <item>Synth effects</item>
+        <item>Folk instruments</item>
+        <item>Percussion</item>
+        <item>Sound effects</item>
+    </string-array>
+</resources>

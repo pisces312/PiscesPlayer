@@ -15,6 +15,7 @@ import com.pisces312.piscesplayer.data.rhythm.RhythmMidiPcmRenderer
 import com.pisces312.piscesplayer.data.rhythm.RhythmMidiParser
 import com.pisces312.piscesplayer.data.rhythm.RhythmPcmDecoder
 import io.github.pisces312.inference.pcm.RhythmPcmAudio
+import io.github.pisces312.inference.stems.STEM_SAMPLE_RATE
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -22,19 +23,20 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlin.math.ceil
 
-internal enum class TalkingPianoMode { PIANO, ORIGINAL }
+internal enum class TalkingPianoMode { SYNTHESIZED, ORIGINAL }
 
-internal class TalkingPianoClip(
+internal data class TalkingPianoClip(
     val notes: List<SpeechMidiNote>,
     val midi: ByteArray,
     val durationMs: Int,
-    private val piano: RhythmPcmAudio,
+    val timbre: TalkingPianoTimbre,
+    private val synthesized: RhythmPcmAudio,
     private val original: RhythmPcmAudio?,
 ) {
     val hasOriginal: Boolean get() = original != null
 
     fun audio(mode: TalkingPianoMode): RhythmPcmAudio? = when (mode) {
-        TalkingPianoMode.PIANO -> piano
+        TalkingPianoMode.SYNTHESIZED -> synthesized
         TalkingPianoMode.ORIGINAL -> original
     }
 }
@@ -102,7 +104,7 @@ internal object TalkingPianoAudio {
         }
     }
 
-    suspend fun convert(context: Context, original: RhythmPcmAudio): TalkingPianoClip? =
+    suspend fun convert(context: Context, original: RhythmPcmAudio, timbre: TalkingPianoTimbre): TalkingPianoClip? =
         withContext(Dispatchers.Default) {
             val checkCancellation = { ensureActive() }
             val resampled = SpeechMidi.resample(original.toMonoFloat(checkCancellation), original.sampleRate, checkCancellation)
@@ -112,31 +114,44 @@ internal object TalkingPianoAudio {
             if (notes.isEmpty()) return@withContext null
             val durationMs = ceil(pcm.size * 1_000.0 / SpeechMidi.SAMPLE_RATE).toInt()
             val midi = SpeechMidi.write(notes, durationMs)
-            render(context, midi, notes, durationMs, original)
+            val synthesized = renderTimbre(context, notes, durationMs, timbre, midi)
+            TalkingPianoClip(notes, midi, durationMs, timbre, synthesized, original)
         }
 
-    suspend fun restore(context: Context, midi: ByteArray, durationMs: Int, original: RhythmPcmAudio?): TalkingPianoClip =
-        withContext(Dispatchers.Default) {
-            val notes = RhythmMidiParser.parse(midi).parts.flatMap { part ->
-                part.notes.map { note ->
-                    SpeechMidiNote(note.pitch, note.velocity, note.startMs, note.startMs + note.durationMs)
-                }
-            }.sortedBy(SpeechMidiNote::startMs)
-            check(notes.isNotEmpty() && notes.all { it.pitch in 0..127 && it.startMs in 0 until it.endMs && it.endMs <= durationMs })
-            render(context, midi, notes, durationMs, original)
-        }
-
-    @OptIn(UnstableApi::class)
-    private suspend fun render(
+    suspend fun restore(
         context: Context,
         midi: ByteArray,
-        notes: List<SpeechMidiNote>,
         durationMs: Int,
         original: RhythmPcmAudio?,
+        timbre: TalkingPianoTimbre,
     ): TalkingPianoClip = withContext(Dispatchers.Default) {
+        val notes = RhythmMidiParser.parse(midi).parts.flatMap { part ->
+            part.notes.map { note ->
+                SpeechMidiNote(note.pitch, note.velocity, note.startMs, note.startMs + note.durationMs)
+            }
+        }.sortedBy(SpeechMidiNote::startMs)
+        check(notes.isNotEmpty() && notes.all { it.pitch in 0..127 && it.startMs in 0 until it.endMs && it.endMs <= durationMs })
+        val synthesized = renderTimbre(context, notes, durationMs, timbre, midi)
+        TalkingPianoClip(notes, midi, durationMs, timbre, synthesized, original)
+    }
+
+    @OptIn(UnstableApi::class)
+    suspend fun renderTimbre(
+        context: Context,
+        notes: List<SpeechMidiNote>,
+        durationMs: Int,
+        timbre: TalkingPianoTimbre,
+        defaultMidi: ByteArray? = null,
+    ): RhythmPcmAudio = withContext(Dispatchers.Default) {
+        val program = timbre.program
+        if (program == null) {
+            val bytes = SpeechMidi.renderSine(notes, durationMs, STEM_SAMPLE_RATE) { ensureActive() }
+            return@withContext RhythmPcmAudio(bytes, STEM_SAMPLE_RATE, 2)
+        }
+        val midi = defaultMidi?.takeIf { timbre == TalkingPianoTimbre.GRAND_PIANO }
+            ?: SpeechMidi.write(notes, durationMs, program)
         val render = runInterruptible { RhythmMidiPcmRenderer.render(context, midi) }
-        val pianoFrames = durationMs * render.sampleRate / 1_000
-        val piano = RhythmPcmAudio(render.bytes.copyOf(pianoFrames * render.channels * 2), render.sampleRate, render.channels)
-        TalkingPianoClip(notes, midi, durationMs, piano, original)
+        val frames = durationMs * render.sampleRate / 1_000
+        RhythmPcmAudio(render.bytes.copyOf(frames * render.channels * 2), render.sampleRate, render.channels)
     }
 }

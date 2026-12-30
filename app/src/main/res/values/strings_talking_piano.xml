@@ -14,7 +14,14 @@
     <string name="talking_piano_converting">Converting audio to notes…</string>
     <string name="talking_piano_titling">Finding a title for the recording…</string>
     <string name="talking_piano_saving">Saving MIDI…</string>
-    <string name="talking_piano_piano">Piano</string>
+    <string name="talking_piano_timbre_sine">Sine wave</string>
+    <string name="talking_piano_timbre_choose">Choose sound. Current sound: %1$s</string>
+    <string name="talking_piano_timbre_loading">Preparing %1$s</string>
+    <string name="talking_piano_timbre_common">Common sounds</string>
+    <string name="talking_piano_timbre_all">All sounds</string>
+    <string name="talking_piano_timbre_search">Search instruments</string>
+    <string name="talking_piano_timbre_no_results">No matching instruments</string>
+    <string name="talking_piano_timbre_error">Couldn’t change the sound. Try again.</string>
     <string name="talking_piano_original">Original</string>
     <string name="talking_piano_time">%1$.1f s</string>
     <string name="talking_piano_roll">Falling notes above a piano keyboard</string>

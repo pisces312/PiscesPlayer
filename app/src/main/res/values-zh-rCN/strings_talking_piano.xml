@@ -14,7 +14,14 @@
     <string name="talking_piano_converting">正在将音频转成音符…</string>
     <string name="talking_piano_titling">正在为录音生成标题…</string>
     <string name="talking_piano_saving">正在保存 MIDI…</string>
-    <string name="talking_piano_piano">钢琴</string>
+    <string name="talking_piano_timbre_sine">正弦波</string>
+    <string name="talking_piano_timbre_choose">选择音色。当前音色为 %1$s</string>
+    <string name="talking_piano_timbre_loading">正在准备 %1$s 音色</string>
+    <string name="talking_piano_timbre_common">常用音色</string>
+    <string name="talking_piano_timbre_all">全部音色</string>
+    <string name="talking_piano_timbre_search">搜索乐器</string>
+    <string name="talking_piano_timbre_no_results">未找到匹配的乐器</string>
+    <string name="talking_piano_timbre_error">无法切换音色，请重试。</string>
     <string name="talking_piano_original">原声</string>
     <string name="talking_piano_time">%1$.1f 秒</string>
     <string name="talking_piano_roll">钢琴键盘上方的瀑布音符</string>
