@@ -5,8 +5,12 @@ project is a fork of PixelPlayerOSS. Versions through 0.4.3 used the upstream na
 
 ## [Unreleased]
 
+## [1.3.0] - 2027-01-01
+
 ### Added
 
+- Choose a Rainbow, Electric Blue, or Deep Purple launcher icon under Settings →
+  Appearance and preview it before applying. Rainbow is the default.
 - Choose a Talking Piano sound for playback and practice, including sine wave and
   built-in instruments. Browse or search the instrument list and reuse the last
   selected sound when reopening a result.
@@ -22,6 +26,8 @@ project is a fork of PixelPlayerOSS. Versions through 0.4.3 used the upstream na
 - Place one-cell Serendipity and Daily recommendations cards side by side on the default Home
   layout. Larger card sizes remain available and saved custom layouts keep their contents,
   order, and sizes.
+- Give the Serendipity button a softer accent from the current theme and add a small
+  monochrome music-and-gamepad mark beside the Home title.
 
 ## [1.2.0] - 2026-12-29
 
