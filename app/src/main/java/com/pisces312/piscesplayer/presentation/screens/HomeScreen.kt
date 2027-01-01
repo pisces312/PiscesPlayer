@@ -71,6 +71,7 @@ import androidx.navigation.NavController
 import com.pisces312.piscesplayer.R
 import com.pisces312.piscesplayer.data.ai.AiLibrarySampleMode
 import com.pisces312.piscesplayer.data.home.HomeCard
+import com.pisces312.piscesplayer.data.home.HomeCardSize
 import com.pisces312.piscesplayer.data.home.HomeCardType
 import com.pisces312.piscesplayer.data.home.placeHomeCards
 import com.pisces312.piscesplayer.data.model.AI_MIX_SOURCE
@@ -426,7 +427,8 @@ fun HomeScreen(
                         modifier = Modifier.fillMaxWidth(),
                         // The plump 96dp jelly fits the 2×2 hero only; the 2×1 banner
                         // and 1×1 / 1×2 spans fall back to the 64dp pill.
-                        largePill = card.size.spanX == 2 && card.size.spanY == 2,
+                        largePill = card.size == HomeCardSize.L_2x2,
+                        compact = card.size == HomeCardSize.S_1x1,
                         motionUnobscured = !showAiMixSheet && !showStreamingSheet &&
                             sheet == HomeSheet.None && !showRestoreDialog && !playerCoversHome,
                         motionViewport = serendipityViewport,

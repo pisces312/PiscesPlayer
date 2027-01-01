@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Recommend
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -37,6 +38,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pisces312.piscesplayer.R
 import com.pisces312.piscesplayer.data.home.HomeCard
+import com.pisces312.piscesplayer.data.home.HomeCardSize
 import com.pisces312.piscesplayer.data.model.Song
 import com.pisces312.piscesplayer.presentation.components.HomeSectionHeader
 import com.pisces312.piscesplayer.presentation.components.SmartImage
@@ -111,6 +113,27 @@ fun HomeDailyMixContent(
     onPlayShuffled: () -> Unit,
     onSongClick: (Song) -> Unit,
 ) {
+    if (card.size == HomeCardSize.S_1x1) {
+        Row(
+            modifier = Modifier.fillMaxSize().padding(start = 16.dp, end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.presentation_batch_b_daily_mix_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            FilledTonalIconButton(onClick = onPlayShuffled) {
+                Icon(
+                    painter = painterResource(R.drawable.rounded_shuffle_24),
+                    contentDescription = stringResource(R.string.home_daily_mix_shuffle),
+                )
+            }
+        }
+        return
+    }
     val colors = MaterialTheme.colorScheme
     val tall = card.size.spanY == 2
 

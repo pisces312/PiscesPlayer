@@ -29,6 +29,7 @@ enum class HomeCardType {
     GAME_RHYTHM,
     GAME_QUIZ,
     GAME_KARAOKE,
+    GAME_TALKING_PIANO,
     SOUNDSCAPE,
     LEARN_CLASSICAL,
     LEARN_MIDI,
@@ -63,20 +64,30 @@ data class HomeCard(
     val size: HomeCardSize,
 )
 
-private val defaultHomeTop = listOf(
-    HomeCard(uid = "default_ai_playlist", type = HomeCardType.AI_PLAYLIST, size = HomeCardSize.L_2x2),
-    HomeCard(uid = "default_game_rhythm", type = HomeCardType.GAME_RHYTHM, size = HomeCardSize.S_1x1),
-    HomeCard(uid = "default_game_quiz", type = HomeCardType.GAME_QUIZ, size = HomeCardSize.S_1x1),
-)
+private val defaultAiPlaylist = HomeCard(uid = "default_ai_playlist", type = HomeCardType.AI_PLAYLIST, size = HomeCardSize.S_1x1)
+private val defaultRhythm = HomeCard(uid = "default_game_rhythm", type = HomeCardType.GAME_RHYTHM, size = HomeCardSize.S_1x1)
+private val defaultQuiz = HomeCard(uid = "default_game_quiz", type = HomeCardType.GAME_QUIZ, size = HomeCardSize.S_1x1)
 private val defaultKaraoke = HomeCard(uid = "default_game_karaoke", type = HomeCardType.GAME_KARAOKE, size = HomeCardSize.S_1x1)
 private val defaultSoundscape = HomeCard(uid = "default_soundscape", type = HomeCardType.SOUNDSCAPE, size = HomeCardSize.S_1x1)
 private val defaultStreaming = HomeCard(uid = "default_streaming", type = HomeCardType.STREAMING, size = HomeCardSize.S_1x1)
-private val defaultDailyMix = HomeCard(uid = "default_daily_mix", type = HomeCardType.DAILY_MIX, size = HomeCardSize.L_2x2)
+private val defaultDailyMix = HomeCard(uid = "default_daily_mix", type = HomeCardType.DAILY_MIX, size = HomeCardSize.S_1x1)
 
-/** The default home layout used on first launch and by「恢复默认」(plan §9, v1.3.3). */
-val DefaultHomeLayout = defaultHomeTop + listOf(defaultKaraoke, defaultStreaming, defaultSoundscape, defaultDailyMix)
+/** The default home layout used on first launch and by「恢复默认」. */
+val DefaultHomeLayout = listOf(
+    defaultAiPlaylist,
+    defaultDailyMix,
+    defaultRhythm,
+    HomeCard(uid = "default_game_talking_piano", type = HomeCardType.GAME_TALKING_PIANO, size = HomeCardSize.S_1x1),
+    defaultQuiz,
+    defaultKaraoke,
+    defaultStreaming,
+    defaultSoundscape,
+)
 
-internal val V3DefaultHomeLayout = defaultHomeTop + listOf(defaultSoundscape, defaultStreaming, defaultDailyMix)
-internal val V4DefaultHomeLayout = defaultHomeTop + listOf(
-    defaultKaraoke.copy(size = HomeCardSize.W_2x1), defaultSoundscape, defaultStreaming, defaultDailyMix,
+private val legacyHomeTop = listOf(defaultAiPlaylist.copy(size = HomeCardSize.L_2x2), defaultRhythm, defaultQuiz)
+private val legacyDailyMix = defaultDailyMix.copy(size = HomeCardSize.L_2x2)
+
+internal val V3DefaultHomeLayout = legacyHomeTop + listOf(defaultSoundscape, defaultStreaming, legacyDailyMix)
+internal val V4DefaultHomeLayout = legacyHomeTop + listOf(
+    defaultKaraoke.copy(size = HomeCardSize.W_2x1), defaultSoundscape, defaultStreaming, legacyDailyMix,
 )

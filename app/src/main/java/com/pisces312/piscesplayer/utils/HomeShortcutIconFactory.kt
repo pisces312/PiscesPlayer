@@ -21,6 +21,7 @@ internal object HomeShortcutIconFactory {
         HomeCardType.GAME_RHYTHM to Style(0xFF434CB0.toInt(), R.drawable.ic_home_shortcut_wave),
         HomeCardType.GAME_QUIZ to Style(0xFF007C78.toInt(), R.drawable.rounded_question_mark_24),
         HomeCardType.GAME_KARAOKE to Style(0xFFA83875.toInt(), R.drawable.pop_mic),
+        HomeCardType.GAME_TALKING_PIANO to Style(0xFF6651A8.toInt(), R.drawable.rounded_music_note_24),
         HomeCardType.SOUNDSCAPE to Style(0xFF334975.toInt(), R.drawable.ic_home_shortcut_moon),
         HomeCardType.LEARN_CLASSICAL to Style(0xFF86542D.toInt(), R.drawable.rounded_library_music_24),
         HomeCardType.LEARN_MIDI to Style(0xFF3066A6.toInt(), R.drawable.rounded_music_note_24),

@@ -96,13 +96,14 @@ class HomePlacementTest {
     fun `default layout matches the documented arrangement`() {
         val placements = placeHomeCards(DefaultHomeLayout).placements
         assertEquals(HomePlacement(row = 0, column = 0), placements.getValue("default_ai_playlist"))
-        assertEquals(HomePlacement(row = 2, column = 0), placements.getValue("default_game_rhythm"))
-        assertEquals(HomePlacement(row = 2, column = 1), placements.getValue("default_game_quiz"))
-        assertEquals(HomePlacement(row = 3, column = 0), placements.getValue("default_game_karaoke"))
+        assertEquals(HomePlacement(row = 0, column = 1), placements.getValue("default_daily_mix"))
+        assertEquals(HomePlacement(row = 1, column = 0), placements.getValue("default_game_rhythm"))
+        assertEquals(HomePlacement(row = 1, column = 1), placements.getValue("default_game_talking_piano"))
+        assertEquals(HomePlacement(row = 2, column = 0), placements.getValue("default_game_quiz"))
+        assertEquals(HomePlacement(row = 2, column = 1), placements.getValue("default_game_karaoke"))
         assertEquals(HomeCardSize.S_1x1, DefaultHomeLayout.single { it.type == HomeCardType.GAME_KARAOKE }.size)
-        assertEquals(HomePlacement(row = 3, column = 1), placements.getValue("default_streaming"))
-        assertEquals(HomePlacement(row = 4, column = 0), placements.getValue("default_soundscape"))
-        assertEquals(HomePlacement(row = 5, column = 0), placements.getValue("default_daily_mix"))
+        assertEquals(HomePlacement(row = 3, column = 0), placements.getValue("default_streaming"))
+        assertEquals(HomePlacement(row = 3, column = 1), placements.getValue("default_soundscape"))
     }
 
     @Test

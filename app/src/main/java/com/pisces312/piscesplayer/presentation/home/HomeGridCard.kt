@@ -32,11 +32,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pisces312.piscesplayer.R
 import com.pisces312.piscesplayer.data.home.HomeCard
+import com.pisces312.piscesplayer.data.home.HomeCardSize
+import com.pisces312.piscesplayer.data.home.HomeCardType
 import com.pisces312.piscesplayer.data.model.Playlist
 import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
 
@@ -62,6 +66,11 @@ fun HomeGridCard(
     modifier: Modifier = Modifier,
     content: (@Composable () -> Unit)? = null,
 ) {
+    val compactAiLabel = if (card.type == HomeCardType.AI_PLAYLIST && card.size == HomeCardSize.S_1x1) {
+        stringResource(R.string.ai_playlist_entry_title)
+    } else {
+        null
+    }
     val wiggle by rememberInfiniteTransition(label = "home_card_wiggle").animateFloat(
         initialValue = -0.7f,
         targetValue = 0.7f,
@@ -90,7 +99,10 @@ fun HomeGridCard(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = ripple(bounded = true),
                 onClick = onClick,
-            ),
+            )
+            .semantics {
+                if (compactAiLabel != null) contentDescription = compactAiLabel
+            },
     ) {
         if (content != null) {
             Box(Modifier.fillMaxSize()) { content() }
@@ -157,7 +169,7 @@ private fun HomeGridCardGenericContent(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
+                    maxLines = if (card.type == HomeCardType.GAME_TALKING_PIANO && !wide) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (subtitle != null) {

@@ -21,6 +21,23 @@ class HomeLayoutRepositoryTest {
     private val repository get() = HomeLayoutRepository(store, Json)
 
     @Test
+    fun `first launch pairs discovery cards above the rhythm and piano cards`() = runTest {
+        every { store.data } returns flowOf(preferencesOf())
+
+        val firstTwoRows = repository.cardsFlow.first().take(4)
+        assertEquals(
+            listOf(
+                HomeCardType.AI_PLAYLIST,
+                HomeCardType.DAILY_MIX,
+                HomeCardType.GAME_RHYTHM,
+                HomeCardType.GAME_TALKING_PIANO,
+            ),
+            firstTwoRows.map { it.type },
+        )
+        assertEquals(List(4) { HomeCardSize.S_1x1 }, firstTwoRows.map { it.size })
+    }
+
+    @Test
     fun `upgrading the saved previous default adds karaoke`() = runTest {
         every { store.data } returns flowOf(preferencesOf(v3 to Json.encodeToString(V3DefaultHomeLayout)))
 

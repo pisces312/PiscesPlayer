@@ -35,6 +35,7 @@ object HomeCardShortcutResolver {
         HomeCardType.GAME_RHYTHM -> HomeCardDestination.Page(Screen.RhythmSongPicker)
         HomeCardType.GAME_QUIZ -> HomeCardDestination.Page(Screen.MusicQuiz)
         HomeCardType.GAME_KARAOKE -> HomeCardDestination.Page(Screen.KaraokePicker)
+        HomeCardType.GAME_TALKING_PIANO -> HomeCardDestination.Page(Screen.TalkingPiano)
         HomeCardType.SOUNDSCAPE -> HomeCardDestination.Page(Screen.SleepSoundscape)
         HomeCardType.LEARN_CLASSICAL -> HomeCardDestination.Page(Screen.ClassicalBrowse)
         HomeCardType.LEARN_MIDI -> HomeCardDestination.Page(Screen.MidiLibrary)

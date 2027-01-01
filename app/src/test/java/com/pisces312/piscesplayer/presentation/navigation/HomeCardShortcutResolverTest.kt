@@ -15,6 +15,7 @@ class HomeCardShortcutResolverTest {
             HomeCardType.GAME_RHYTHM to HomeCardDestination.Page(Screen.RhythmSongPicker),
             HomeCardType.GAME_QUIZ to HomeCardDestination.Page(Screen.MusicQuiz),
             HomeCardType.GAME_KARAOKE to HomeCardDestination.Page(Screen.KaraokePicker),
+            HomeCardType.GAME_TALKING_PIANO to HomeCardDestination.Page(Screen.TalkingPiano),
             HomeCardType.SOUNDSCAPE to HomeCardDestination.Page(Screen.SleepSoundscape),
             HomeCardType.LEARN_CLASSICAL to HomeCardDestination.Page(Screen.ClassicalBrowse),
             HomeCardType.LEARN_MIDI to HomeCardDestination.Page(Screen.MidiLibrary),

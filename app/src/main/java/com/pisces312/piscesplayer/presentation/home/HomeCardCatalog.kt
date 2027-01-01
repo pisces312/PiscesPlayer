@@ -10,6 +10,7 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Piano
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -43,14 +44,14 @@ enum class HomeCardCatalog(
         type = HomeCardType.AI_PLAYLIST,
         nameRes = R.string.ai_playlist_entry_title,
         subtitleRes = null,
-        defaultSize = HomeCardSize.L_2x2,
+        defaultSize = HomeCardSize.S_1x1,
         icon = HomeCardIcon.PainterIcon(R.drawable.rounded_auto_awesome_24),
     ),
     DAILY_MIX(
         type = HomeCardType.DAILY_MIX,
         nameRes = R.string.presentation_batch_b_daily_mix_title,
         subtitleRes = null,
-        defaultSize = HomeCardSize.L_2x2,
+        defaultSize = HomeCardSize.S_1x1,
         icon = HomeCardIcon.VectorIcon(Icons.Rounded.LightMode),
     ),
     GAME_RHYTHM(
@@ -73,6 +74,13 @@ enum class HomeCardCatalog(
         subtitleRes = R.string.karaoke_hub_subtitle,
         defaultSize = HomeCardSize.S_1x1,
         icon = HomeCardIcon.VectorIcon(Icons.Rounded.Mic),
+    ),
+    GAME_TALKING_PIANO(
+        type = HomeCardType.GAME_TALKING_PIANO,
+        nameRes = R.string.talking_piano_title,
+        subtitleRes = R.string.talking_piano_hub_subtitle,
+        defaultSize = HomeCardSize.S_1x1,
+        icon = HomeCardIcon.VectorIcon(Icons.Rounded.Piano),
     ),
     SOUNDSCAPE(
         type = HomeCardType.SOUNDSCAPE,
@@ -146,7 +154,7 @@ enum class HomeCardCatalog(
             ),
             HomeCardGroup(
                 nameRes = R.string.home_grid_group_games,
-                members = listOf(GAME_RHYTHM, GAME_QUIZ, GAME_KARAOKE),
+                members = listOf(GAME_RHYTHM, GAME_TALKING_PIANO, GAME_QUIZ, GAME_KARAOKE),
             ),
             HomeCardGroup(
                 nameRes = R.string.home_grid_group_soundscape,

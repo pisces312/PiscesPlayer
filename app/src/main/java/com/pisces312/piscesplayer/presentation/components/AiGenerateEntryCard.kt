@@ -84,9 +84,24 @@ fun AiGenerateEntryCard(
          *  twice to eat the leftover vertical gaps); compact spans (banner / 1×1 / 1×2)
          *  keep a 64dp pill so the entry row plus hint still fit a 96dp cell. */
         largePill: Boolean = true,
+        compact: Boolean = false,
         motionUnobscured: Boolean = true,
         motionViewport: LayoutBoundsHolder? = null,
 ) {
+    if (compact) {
+        Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            SerendipityButton(
+                    text = stringResource(R.string.ai_serendipity_button),
+                    color = MaterialTheme.colorScheme.primary,
+                    onClick = onQuickGenerate,
+                    onLongClick = onOpenDescribe,
+                    large = false,
+                    motionUnobscured = motionUnobscured,
+                    motionViewport = motionViewport,
+            )
+        }
+        return
+    }
     // Passive container — taps fall through to the grid card (full mixes list).
     Surface(
             shape = HomeCardShape,
