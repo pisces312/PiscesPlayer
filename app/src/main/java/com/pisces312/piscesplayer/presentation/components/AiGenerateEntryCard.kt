@@ -32,7 +32,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutBoundsHolder
 import androidx.compose.ui.layout.onVisibilityChanged
@@ -92,7 +91,6 @@ fun AiGenerateEntryCard(
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             SerendipityButton(
                     text = stringResource(R.string.ai_serendipity_button),
-                    color = MaterialTheme.colorScheme.primary,
                     onClick = onQuickGenerate,
                     onLongClick = onOpenDescribe,
                     large = false,
@@ -140,7 +138,6 @@ fun AiGenerateEntryCard(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     SerendipityButton(
                             text = stringResource(R.string.ai_serendipity_button),
-                            color = MaterialTheme.colorScheme.primary,
                             onClick = onQuickGenerate,
                             onLongClick = onOpenDescribe,
                             large = largePill,
@@ -178,7 +175,6 @@ fun AiGenerateEntryCard(
 @Composable
 private fun SerendipityButton(
         text: String,
-        color: Color,
         onClick: () -> Unit,
         onLongClick: () -> Unit,
         large: Boolean,
@@ -186,6 +182,7 @@ private fun SerendipityButton(
         motionViewport: LayoutBoundsHolder?,
 ) {
     var visible by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
     val motionEnabled = decorativeMotionEnabled()
     val animate = visible && motionUnobscured && motionEnabled
     val motion = if (animate) {
@@ -227,7 +224,7 @@ private fun SerendipityButton(
             modifier = Modifier
                 .onVisibilityChanged(minFractionVisible = 0.5f, viewportBounds = motionViewport) { visible = it }
                 .then(motion)
-                .background(color)
+                .background(colors.primaryContainer)
                 .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongClick)
                 .homeGridLongPressOwner()
                 .height(if (large) 96.dp else 64.dp)
@@ -238,14 +235,14 @@ private fun SerendipityButton(
         Icon(
                 imageVector = Icons.Rounded.AutoFixHigh,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimary,
+                tint = colors.onPrimaryContainer,
                 modifier = Modifier.size(if (large) 26.dp else 18.dp),
         )
         Text(
                 text = text,
                 style = if (large) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge,
                 fontWeight = if (large) FontWeight.SemiBold else null,
-                color = MaterialTheme.colorScheme.onPrimary,
+                color = colors.onPrimaryContainer,
         )
     }
 }

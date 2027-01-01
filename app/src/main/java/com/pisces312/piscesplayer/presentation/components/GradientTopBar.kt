@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pisces312.piscesplayer.R
 import com.pisces312.piscesplayer.ui.theme.RoundedSans
@@ -112,19 +113,28 @@ fun HomeGradientTopBar(
     TopAppBar(
         modifier = modifier.background(surfaceContainerHigh.copy(alpha = animatedAlpha)),
         title = {
-            Text(
-                text = stringResource(R.string.about_app_name),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = RoundedSans,
-                color = MaterialTheme.colorScheme.onSurface,
-                // Single line: the name must never wrap, no matter how many actions exist.
-                maxLines = 1,
-                softWrap = false,
-                // v1.3.5: 12dp, exactly the grid's outer gutter, so the title lines up
-                // with the cards' left edge.
-                modifier = Modifier.padding(start = 12.dp)
-            )
+            Row(
+                modifier = Modifier.padding(start = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.about_app_name),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = RoundedSans,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Icon(
+                    painter = painterResource(R.drawable.piscesplayer_base_monochrome),
+                    contentDescription = null,
+                    modifier = Modifier.size(24.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         },
         actions = {
             // v1.3.3 (plan §12 decision 18): cloud / 入梦 live in the grid now. The top
