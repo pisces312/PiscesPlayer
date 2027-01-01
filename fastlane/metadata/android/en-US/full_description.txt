@@ -1,4 +1,4 @@
-PiscesPlayer is a FOSS Android music player focused on local playback, self-hosted music libraries, user-controlled online lookups, and a built-in rhythm game that turns any song into a playable chart. It is based on PixelPlayerOSS (GPL-3.0-or-later) by @lostf1sh.
+PiscesPlay is a FOSS Android music player focused on local playback, self-hosted music libraries, user-controlled online lookups, and a built-in rhythm game that turns any song into a playable chart. It is based on PixelPlayerOSS (GPL-3.0-or-later) by @lostf1sh.
 
 The app works offline by default. Network features are optional and must be enabled by the user.
 
@@ -14,4 +14,4 @@ Features:
 * Material 3 UI, dynamic color, light/dark themes, and Glance widgets
 * Backup and restore for preferences, playlists, favorites, lyrics, stats, and app state
 
-PiscesPlayer does not include analytics, ads, Firebase, Crashlytics, Play Store billing, or Google Play Services runtime dependencies.
+PiscesPlay does not include analytics, ads, Firebase, Crashlytics, Play Store billing, or Google Play Services runtime dependencies.

@@ -104,7 +104,7 @@
     <string name="song_info_choose_tone">设置提示音</string>
     <string name="song_info_match_metadata">匹配元数据</string>
     <string name="song_info_tone_picker_title">将歌曲用作</string>
-    <string name="song_info_tone_picker_body">选择 PiscesPlayer 将该音效设置为何种系统声音。</string>
+    <string name="song_info_tone_picker_body">选择 双娱音乐 将该音效设置为何种系统声音。</string>
     <string name="song_info_tone_ringtone_title">手机铃声</string>
     <string name="song_info_tone_ringtone_subtitle">来电铃声</string>
     <string name="song_info_tone_notification_title">通知提示音</string>
@@ -118,7 +118,7 @@
     <string name="song_info_tone_ringtone_label">铃声</string>
     <string name="song_info_tone_notification_label">通知音</string>
     <string name="song_info_tone_alarm_label">闹钟音</string>
-    <string name="song_info_ringtone_permission_prompt">请开启修改系统设置权限，返回 PiscesPlayer 自动完成设置。</string>
+    <string name="song_info_ringtone_permission_prompt">请开启修改系统设置权限，返回 双娱音乐 自动完成设置。</string>
     <string name="song_info_ringtone_permission_missing">未授予修改系统设置权限。</string>
     <string name="song_info_ringtone_local_only">仅本地歌曲可以设置为铃声。</string>
     <string name="song_info_ringtone_missing_file">无法处理该音频文件作为铃声。</string>
@@ -197,7 +197,7 @@
 
     <!-- 数据库降级保护：设备上的库由更新版本写入时，用它替代整个界面（见 DatabaseVersionGuard）。 -->
     <string name="db_downgrade_title">数据库来自更新的版本</string>
-    <string name="db_downgrade_body">本机资料库由更新版本的 PiscesPlayer 写入（数据库版本 %1$d），当前版本只支持到 %2$d。为避免崩溃，已阻止打开这份数据。</string>
+    <string name="db_downgrade_body">本机资料库由更新版本的 双娱音乐 写入（数据库版本 %1$d），当前版本只支持到 %2$d。为避免崩溃，已阻止打开这份数据。</string>
     <string name="db_downgrade_hint">没有删除任何内容。安装使用数据库版本 %1$d 或更高版本的构建，即可保留现有资料库。</string>
     <string name="db_downgrade_quit">退出</string>
     <string name="db_downgrade_reset">重置数据库</string>
@@ -205,15 +205,15 @@
     <string name="db_downgrade_confirm_body">这会永久删除本机的资料库、歌单、收藏、播放记录与设置，下次启动将是一个空数据库，且无法撤销。</string>
     <string name="db_downgrade_confirm_action">全部删除</string>
     <string name="db_downgrade_cancel">取消</string>
-    <string name="db_downgrade_reset_done">数据库已清空，请重新打开 PiscesPlayer。</string>
+    <string name="db_downgrade_reset_done">数据库已清空，请重新打开 双娱音乐。</string>
     <string name="db_downgrade_browse_body">你仍可以打开资料库的临时副本，先导出一份备份再决定怎么处理。在副本里做的改动不会保存。</string>
     <string name="db_downgrade_browse">打开临时副本并导出备份</string>
     <string name="db_downgrade_browse_preparing">正在准备…</string>
-    <string name="db_downgrade_browse_starting">临时副本已就绪，请重新打开 PiscesPlayer 继续。</string>
+    <string name="db_downgrade_browse_starting">临时副本已就绪，请重新打开 双娱音乐 继续。</string>
     <string name="db_downgrade_browse_failed">无法打开资料库副本，你的数据未受影响。</string>
     <string name="db_temp_session_badge">临时副本</string>
     <string name="db_temp_session_title">临时副本</string>
-    <string name="db_temp_session_banner">PiscesPlayer 正在浏览资料库的副本，方便你先导出一份备份。请打开「设置 → 备份与恢复」立即导出——在副本里做的改动会在退出时丢弃。</string>
+    <string name="db_temp_session_banner">双娱音乐 正在浏览资料库的副本，方便你先导出一份备份。请打开「设置 → 备份与恢复」立即导出——在副本里做的改动会在退出时丢弃。</string>
     <string name="db_temp_session_keep">继续浏览</string>
     <string name="db_temp_session_exit">退出并丢弃</string>
     <string name="db_temp_session_ended">已退出临时会话，原始数据未改动。</string>

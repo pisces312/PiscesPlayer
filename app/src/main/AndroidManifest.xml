@@ -62,6 +62,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:label="@string/app_launcher_name"
             android:theme="@style/Theme.PiscesPlayer"
             android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize"

@@ -104,7 +104,7 @@
     <string name="song_info_choose_tone">Set as sound</string>
     <string name="song_info_match_metadata">Match metadata</string>
     <string name="song_info_tone_picker_title">Use this song as</string>
-    <string name="song_info_tone_picker_body">Choose where PiscesPlayer should install this sound.</string>
+    <string name="song_info_tone_picker_body">Choose where PiscesPlay should install this sound.</string>
     <string name="song_info_tone_ringtone_title">Phone ringtone</string>
     <string name="song_info_tone_ringtone_subtitle">Incoming calls</string>
     <string name="song_info_tone_notification_title">Notification sound</string>
@@ -118,7 +118,7 @@
     <string name="song_info_tone_ringtone_label">ringtone</string>
     <string name="song_info_tone_notification_label">notification sound</string>
     <string name="song_info_tone_alarm_label">alarm sound</string>
-    <string name="song_info_ringtone_permission_prompt">Enable Modify system settings, then return to PiscesPlayer to finish automatically.</string>
+    <string name="song_info_ringtone_permission_prompt">Enable Modify system settings, then return to PiscesPlay to finish automatically.</string>
     <string name="song_info_ringtone_permission_missing">Modify system settings was not enabled.</string>
     <string name="song_info_ringtone_local_only">Only local songs can be used as ringtones.</string>
     <string name="song_info_ringtone_missing_file">Couldn\'t prepare this audio file for ringtone.</string>
@@ -198,7 +198,7 @@
     <!-- Database downgrade guard: shown instead of the app when the on-disk schema is newer
          than this build (see DatabaseVersionGuard). -->
     <string name="db_downgrade_title">Database from a newer version</string>
-    <string name="db_downgrade_body">Your library on this device was saved by a newer build of PiscesPlayer (database version %1$d). This build only understands version %2$d, so instead of crashing it stopped before opening your data.</string>
+    <string name="db_downgrade_body">Your library on this device was saved by a newer build of PiscesPlay (database version %1$d). This build only understands version %2$d, so instead of crashing it stopped before opening your data.</string>
     <string name="db_downgrade_hint">Nothing has been deleted. Install a build that uses database version %1$d or newer to keep your library as it is.</string>
     <string name="db_downgrade_quit">Quit</string>
     <string name="db_downgrade_reset">Reset database</string>
@@ -206,15 +206,15 @@
     <string name="db_downgrade_confirm_body">This permanently deletes your library, playlists, favorites, play history and settings on this device. The next launch starts from an empty database. This cannot be undone.</string>
     <string name="db_downgrade_confirm_action">Delete everything</string>
     <string name="db_downgrade_cancel">Cancel</string>
-    <string name="db_downgrade_reset_done">Database cleared. Reopen PiscesPlayer to start fresh.</string>
+    <string name="db_downgrade_reset_done">Database cleared. Reopen PiscesPlay to start fresh.</string>
     <string name="db_downgrade_browse_body">You can still open a temporary copy of your library to export a backup before deciding what to do. Nothing you change there is saved.</string>
     <string name="db_downgrade_browse">Browse and export a backup</string>
     <string name="db_downgrade_browse_preparing">Preparing…</string>
-    <string name="db_downgrade_browse_starting">Temporary copy ready — open PiscesPlayer again to continue.</string>
+    <string name="db_downgrade_browse_starting">Temporary copy ready — open PiscesPlay again to continue.</string>
     <string name="db_downgrade_browse_failed">Could not open a copy of your library. Your data has not been touched.</string>
     <string name="db_temp_session_badge">Temporary copy</string>
     <string name="db_temp_session_title">Temporary copy</string>
-    <string name="db_temp_session_banner">PiscesPlayer is browsing a copy of your library so you can export a backup. Open Settings → Backup &amp; Restore and save one now — anything you change here is discarded when you exit.</string>
+    <string name="db_temp_session_banner">PiscesPlay is browsing a copy of your library so you can export a backup. Open Settings → Backup &amp; Restore and save one now — anything you change here is discarded when you exit.</string>
     <string name="db_temp_session_keep">Keep browsing</string>
     <string name="db_temp_session_exit">Exit and discard</string>
     <string name="db_temp_session_ended">Temporary session closed. Your original data is unchanged.</string>

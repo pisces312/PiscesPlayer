@@ -1,11 +1,11 @@
-PiscesPlayer
+PiscesPlay (formerly PiscesPlayer)
 Copyright (C) 2026 pisces312
 
 This product includes software developed as part of PixelPlayerOSS:
 https://github.com/PixelPlayerHQ/PixelPlayerOSS
 Copyright (C) 2026 Theo Vilardo (@lostf1sh)
 
-PiscesPlayer is a heavily modified fork of PixelPlayerOSS and is distributed
+PiscesPlay is a heavily modified fork of PixelPlayerOSS and is distributed
 under the terms of the GNU General Public License v3.0 or later
 (SPDX-License-Identifier: GPL-3.0-or-later). The complete license text is
 available in the LICENSE file.
@@ -29,7 +29,7 @@ Significant modifications maintained in this fork include, among others:
 
 The upstream project is not responsible for any of the modifications above.
 Upstream logo of PixelPlayerOSS was designed by Aureal
-(https://github.com/NPSummers); the PiscesPlayer icon was created for this
+(https://github.com/NPSummers); the PiscesPlay icon was created for this
 fork by pisces312.
 
 Third-party components and downloadable resources are documented in

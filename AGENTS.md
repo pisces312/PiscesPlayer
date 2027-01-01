@@ -169,13 +169,9 @@ git submodule update --init --recursive
 
 手机使用 `./gradlew`，先 `source ~/.bashrc`。PowerShell 调用 `.bat` 时给带点号的 `-P...` 参数加引号，避免被拆成 Gradle 任务。只跑指定机上测试可加 `'-Pandroid.testInstrumentationRunnerArguments.class=全限定类名'`（多类用逗号分隔）。
 
-- **debug / release 可共存**：`debug` 带 `applicationIdSuffix = ".debug"` + `versionNameSuffix = "-debug"`，应用名 `PiscesPlayer [D]`（`app/src/debug/res/values/strings.xml`），
-  图标走 `app/src/debug/res` 的「琥珀橙渐变 + 玫红主体」覆盖（`ic_launcher_background` / `ic_launcher_foreground` / legacy 方、圆图标四层）：
-  foreground 自带不透明青色渐变，**只染 background 层是看不见的**；且 launcher 圆形遮罩只留 16.3% 背景、主体占 83.7%，
-  所以还要把深蓝鱼腹/圆盘/尾鳍的 HSV 色相转到 325°（只改 H，保留 S/V 与白鱼），圆内平均色差从 27.6 提到约 91。
-  `mipmap-anydpi-v26` 的 XML 在 debug 源集覆盖一份、故意去掉 `monochrome`，否则 Android 13+ 主题图标会把颜色差异抹平。
-  改了 main 图标后重跑根目录 `gen_debug_icons.py`（Pillow + numpy + scipy，默认 `amber` / `--subject-hue 325`，可用 `--colorway` 换配色）；
-  脚本自带断言：白鱼像素零变化、圆内色差 ≥ 80。
+- **debug / release 可共存**：`debug` 带 `applicationIdSuffix = ".debug"` + `versionNameSuffix = "-debug"`，应用名和桌面标签加 `[D]`。
+  debug 图标采用琥珀底和淡粉音符，沿用 release 音符手柄前景的透明轮廓。`mipmap-anydpi-v26` 的 XML 继续使用 debug 覆盖。
+  更新 main 图标后用 Pillow 运行根目录 `gen_debug_icons.py`，可用 `--colorway` 和 `--subject-hue` 调整 debug 配色。
 - **默认构建 `release`，仅按需构建 `debug` 排查**。debug 的 R8 只裁剪、不混淆、不优化，保留栈符号和日志（`app/proguard-debug.pro`）；release 崩溃用**对应那次构建**的 `app/build/outputs/mapping/release/mapping.txt` 还原，同版本号不代表映射相同。
 - **机上测试**用 debug（保持默认 `testBuildType`）并加 `'-Ppixelplayer.enableDebugMinify=false'`：否则 R8 可能裁剪独立测试 APK 直接调用的成员。`SyncWorkerTest` 另有已知的 MockK inline/JVMTI 加载问题，不是构建配置问题。只编译机上测试，不等于跑过手势。
 - **日常构建只打 `arm64-v8a`**。GitHub 发版只打 `arm64-v8a` 和 `armeabi-v7a`，每个 ABI 一个 APK。直接调用 Gradle 时用 `-Ppixelplayer.publishArmSplits=true`。APK 命名为 `piscesplayer-<abi>-<APP_VERSION_NAME>-<buildtype>.apk`，由 `app/build.gradle.kts` 设置。

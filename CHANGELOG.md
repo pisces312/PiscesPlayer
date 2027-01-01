@@ -1,7 +1,7 @@
 # Changelog
 
-All notable changes to PiscesPlayer will be documented in this file. PiscesPlayer is a fork of
-PixelPlayerOSS; versions up to and including 0.4.3 were published under the upstream name.
+All notable changes to PiscesPlay (formerly PiscesPlayer) are documented in this file. The
+project is a fork of PixelPlayerOSS. Versions through 0.4.3 used the upstream name.
 
 ## [Unreleased]
 
@@ -10,6 +10,18 @@ PixelPlayerOSS; versions up to and including 0.4.3 were published under the upst
 - Choose a Talking Piano sound for playback and practice, including sine wave and
   built-in instruments. Browse or search the instrument list and reuse the last
   selected sound when reopening a result.
+
+- Add a Talking Piano card to the default Home layout and the card picker. Pin it to the
+  Android launcher for direct access.
+
+### Changed
+
+- Rename the app to PiscesPlay in English and 双娱音乐 in Chinese, with a new purple and yellow
+  icon combining two fish, musical notes, and gamepad controls. The Android package and
+  release signing identity stay the same.
+- Place one-cell Serendipity and Daily recommendations cards side by side on the default Home
+  layout. Larger card sizes remain available and saved custom layouts keep their contents,
+  order, and sizes.
 
 ## [1.2.0] - 2026-12-29
 

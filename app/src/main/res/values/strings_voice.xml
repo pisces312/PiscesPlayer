@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="voice_assistant_title">Offline voice assistant</string>
-    <string name="voice_assistant_summary">Say your wake phrase, then a Mandarin playback command. Listens while PiscesPlayer is in the foreground and the screen is on.</string>
+    <string name="voice_assistant_summary">Say your wake phrase, then a Mandarin playback command. Listens while PiscesPlay is in the foreground and the screen is on.</string>
     <string name="voice_wake_phrase_title">Wake phrase</string>
     <string name="voice_wake_phrase_help">Use 3 to 8 Chinese characters.</string>
     <string name="voice_wake_phrase_invalid">Enter 3 to 8 Chinese characters the model can pronounce.</string>

@@ -65,7 +65,7 @@
     <string name="home_help_tip_daily_title">Daily Mix</string>
     <string name="home_help_tip_daily_body">Tap a capsule to play that song; tap the card for the full list; the corner button shuffles.</string>
     <string name="home_help_view_changelog">View changelog</string>
-    <string name="home_help_support">❤ Support PiscesPlayer</string>
+    <string name="home_help_support">❤ Support PiscesPlay</string>
     <string name="home_grid_edit_actions">Layout actions</string>
     <string name="home_grid_shortcut_title">Home screen shortcuts</string>
     <string name="home_grid_shortcut_entry_subtitle">Open cards from your launcher</string>
@@ -76,7 +76,7 @@
     <string name="home_grid_shortcut_opens">Open %1$s</string>
     <string name="home_grid_shortcut_loading_playlist">Loading playlist…</string>
     <string name="home_grid_shortcut_missing_playlist">Playlist no longer exists</string>
-    <string name="home_grid_shortcut_empty">Add a card to the PiscesPlayer home page before creating a shortcut.</string>
+    <string name="home_grid_shortcut_empty">Add a card to the PiscesPlay home page before creating a shortcut.</string>
     <string name="home_grid_shortcut_unsupported">Your launcher does not support adding this shortcut.</string>
     <string name="home_grid_shortcut_request_failed">Could not request a Home screen shortcut.</string>
     <string name="home_grid_shortcut_query_failed">Could not check existing shortcuts.</string>

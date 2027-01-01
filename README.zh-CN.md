@@ -1,7 +1,9 @@
 
 <p align="center">
-  <img src="assets/piscesplayer-icon.png" alt="PiscesPlayer 图标" height="250"/>
+  <img src="assets/piscesplayer-icon.png" alt="双娱音乐 图标" height="250"/>
 </p>
+
+<h1 align="center">双娱音乐 · PiscesPlay</h1>
 
 <p align="center">
   <a href="README.md">English</a> | <b>简体中文</b>
@@ -22,21 +24,25 @@
 </p>
 
 <p align="center">
-  <img src="assets/screenshot-home.jpg" alt="PiscesPlayer 首页" width="165"/>
-  <img src="assets/screenshot-nowplaying.jpg" alt="PiscesPlayer 正在播放" width="165"/>
-  <img src="assets/screenshot-lyrics.jpg" alt="PiscesPlayer 歌词" width="165"/>
-  <img src="assets/screenshot-playlist.jpg" alt="PiscesPlayer 播放列表" width="165"/>
-  <img src="assets/screenshot-rhythm-charts.jpg" alt="PiscesPlayer 谱面库" width="165"/>
-  <img src="assets/screenshot-rhythm-play.jpg" alt="PiscesPlayer 节奏游戏" width="165"/>
+  <img src="assets/screenshot-home.jpg" alt="双娱音乐 首页" width="165"/>
+  <img src="assets/screenshot-nowplaying.jpg" alt="双娱音乐 正在播放" width="165"/>
+  <img src="assets/screenshot-lyrics.jpg" alt="双娱音乐 歌词" width="165"/>
+  <img src="assets/screenshot-playlist.jpg" alt="双娱音乐 播放列表" width="165"/>
+  <img src="assets/screenshot-rhythm-charts.jpg" alt="双娱音乐 谱面库" width="165"/>
+  <img src="assets/screenshot-rhythm-play.jpg" alt="双娱音乐 节奏游戏" width="165"/>
 </p>
 
 ## 这是什么
 
-PiscesPlayer 是一款以本地播放为主的 Android 音乐播放器，支持**离线提取五线谱**、**卡拉 OK**、**内置节奏游戏**、自建音乐库和可选 AI 音乐工具。由 [@pisces312](https://github.com/pisces312) 维护，基于 [@lostf1sh](https://github.com/lostf1sh) 维护的开源播放器 [PixelPlayerOSS](https://github.com/PixelPlayerHQ/PixelPlayerOSS)。
+双娱音乐（PiscesPlay）是一款以本地播放为主的 Android 音乐播放器，支持**离线提取五线谱**、**卡拉 OK**、**内置节奏游戏**、自建音乐库和可选 AI 音乐工具。由 [@pisces312](https://github.com/pisces312) 维护，基于 [@lostf1sh](https://github.com/lostf1sh) 维护的开源播放器 [PixelPlayerOSS](https://github.com/PixelPlayerHQ/PixelPlayerOSS)。
 
-PiscesPlayer 使用独立包名（`com.pisces312.piscesplayer`）与独立签名，可与上游或 F-Droid 版本的 PixelPlayerOSS 共存安装——见 [Release 构建](#release-构建)。本项目作为独立项目维护，而非持续跟随上游的 fork；与上游的关系及分叉基线见 [PROVENANCE.md](PROVENANCE.md)。
+双娱音乐沿用 PiscesPlayer 的包名（`com.pisces312.piscesplayer`）与签名，可以覆盖升级旧版，也能与 PixelPlayerOSS 共存。详见 [Release 构建](#release-构建)。本项目作为独立项目维护，而非持续跟随上游的 fork；与上游的关系及分叉基线见 [PROVENANCE.md](PROVENANCE.md)。
 
 应用默认离线可用；可选在线服务在你于初始设置或设置中开启前保持关闭。
+
+## 图标含义
+
+图标把一对连梁八分音符的符头画成两条鱼，叉尾接上符杆。鱼身镂空成十字方向键和两颗操作键。双鱼呼应 Pisces，而「鱼」和「娱」同音。音符代表听音乐，按键代表玩音乐游戏，合在一起就是「双娱」。
 
 ## 亮点功能
 
@@ -110,14 +116,14 @@ PiscesPlayer 使用独立包名（`com.pisces312.piscesplayer`）与独立签名
 
 ## 通过 Sound Toolkit 复用代码
 
-PiscesPlayer 的可复用 Kotlin 代码已迁入独立的 [Sound Toolkit](https://github.com/pisces312/sound-toolkit) 仓库。其他项目可以通过 Gradle 单独使用各模块。
+双娱音乐 的可复用 Kotlin 代码已迁入独立的 [Sound Toolkit](https://github.com/pisces312/sound-toolkit) 仓库。其他项目可以通过 Gradle 单独使用各模块。
 
 | 许可 | 模块 |
 | --- | --- |
 | Apache-2.0 | `soundscape` PCM 混音、`serendipity`「不期而遇」歌单提示词、`rhythm` 节奏谱生成与判定、`music` MIDI / MusicXML 与手拍测速、`postcard`「远方来信」生成 |
 | GPL-3.0-or-later | `soundscape-noise`、`inference-core`、`inference-onnx`、`car-lyrics`、`car-lyrics-android` |
 
-PiscesPlayer 应用采用 GPL-3.0-or-later。Sound Toolkit 按模块授权，随包或按需下载的资源适用各自的许可。`postcard` 供 Toolkit 使用者独立集成。详见 [Toolkit 模块与构建指南](https://github.com/pisces312/sound-toolkit#modules)和 [PiscesPlayer 依赖许可](docs/DEPENDENCY_LICENSES.md)。
+双娱音乐 应用采用 GPL-3.0-or-later。Sound Toolkit 按模块授权，随包或按需下载的资源适用各自的许可。`postcard` 供 Toolkit 使用者独立集成。详见 [Toolkit 模块与构建指南](https://github.com/pisces312/sound-toolkit#modules)和 [双娱音乐 依赖许可](docs/DEPENDENCY_LICENSES.md)。
 
 ## 性能与优化
 
@@ -129,7 +135,7 @@ PiscesPlayer 应用采用 GPL-3.0-or-later。Sound Toolkit 按模块授权，随
 
 ## 在线服务
 
-PiscesPlayer 把离线播放与网络查询分开。
+双娱音乐 把离线播放与网络查询分开。
 
 | 服务 | 用途 | 默认 |
 | --- | --- | --- |
@@ -217,13 +223,13 @@ Release 由人工从 `main` 切出，以 `X.Y.Z` 发布到 [Releases 页面](htt
 
 从 GitHub Release 下载与设备对应的 APK 安装。64 位 ARM 设备用 `arm64-v8a`，32 位 ARM 设备用 `armeabi-v7a`。
 
-Release 使用个人密钥签名，可相互覆盖升级。PiscesPlayer 使用独立包名与签名，无法覆盖安装 PixelPlayerOSS（上游或 F-Droid）反之亦然；两边迁移曲库使用应用内备份与恢复。
+Release 使用个人密钥签名，可相互覆盖升级。双娱音乐 使用独立包名与签名，无法覆盖安装 PixelPlayerOSS（上游或 F-Droid）反之亦然；两边迁移曲库使用应用内备份与恢复。
 
-PiscesPlayer 的 APK 发布和应用内更新均通过本项目的 GitHub Releases 提供。
+双娱音乐 的 APK 发布和应用内更新均通过本项目的 GitHub Releases 提供。
 
 ## 支持
 
-PiscesPlayer 是独立维护的业余分支。给仓库点 Star、反馈问题、提交 PR，都是支持。
+双娱音乐 是独立维护的业余分支。给仓库点 Star、反馈问题、提交 PR，都是支持。
 
 如果愿意在经济上也支持一下，这里有**爱发电**主页：
 
@@ -292,10 +298,10 @@ JAVA_HOME=/usr/lib/jvm/java-25-openjdk ./gradlew :app:testDebugUnitTest
 
 ## 许可证
 
-PiscesPlayer 以 [GNU General Public License v3.0](LICENSE) 许可发布（`SPDX-License-Identifier: GPL-3.0-or-later`），是 Theo Vilardo（@lostf1sh）的 [PixelPlayerOSS](https://github.com/PixelPlayerHQ/PixelPlayerOSS) 的修改版本；详见 [NOTICE](NOTICE) 与 [PROVENANCE.md](PROVENANCE.md)。
+双娱音乐 以 [GNU General Public License v3.0](LICENSE) 许可发布（`SPDX-License-Identifier: GPL-3.0-or-later`），是 Theo Vilardo（@lostf1sh）的 [PixelPlayerOSS](https://github.com/PixelPlayerHQ/PixelPlayerOSS) 的修改版本；详见 [NOTICE](NOTICE) 与 [PROVENANCE.md](PROVENANCE.md)。
 
 ```
-PiscesPlayer
+双娱音乐
 Copyright (C) 2026 pisces312
 Based on PixelPlayerOSS, Copyright (C) 2026 Theo Vilardo
 
@@ -316,8 +322,8 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 分发的 APK 包含按各自许可证发布的第三方组件。其中可选 FFmpeg 解码依赖 `org.jellyfin.media3:media3-ffmpeg-decoder` 为 GPL-3.0；详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 <p align="center">
-  PiscesPlayer 由 <a href="https://github.com/pisces312">pisces312</a> 独立维护 · 上游 <a href="https://github.com/PixelPlayerHQ/PixelPlayerOSS">PixelPlayerOSS</a> 由 <a href="https://github.com/lostf1sh">lostf1sh</a> 维护
+  双娱音乐 由 <a href="https://github.com/pisces312">pisces312</a> 独立维护 · 上游 <a href="https://github.com/PixelPlayerHQ/PixelPlayerOSS">PixelPlayerOSS</a> 由 <a href="https://github.com/lostf1sh">lostf1sh</a> 维护
 </p>
 <p align="center">
-  PixelPlayerOSS 原始 logo 由 <a href="https://github.com/NPSummers">Aureal</a> 设计；PiscesPlayer 图标由 pisces312 设计。
+  PixelPlayerOSS 原始 logo 由 <a href="https://github.com/NPSummers">Aureal</a> 设计；双娱音乐的图标由 pisces312 设计。
 </p>

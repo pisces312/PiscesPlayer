@@ -1,7 +1,9 @@
 
 <p align="center">
-  <img src="assets/piscesplayer-icon.png" alt="PiscesPlayer icon" height="250"/>
+  <img src="assets/piscesplayer-icon.png" alt="PiscesPlay icon" height="250"/>
 </p>
+
+<h1 align="center">PiscesPlay</h1>
 
 <p align="center">
   <b>English</b> | <a href="README.zh-CN.md">简体中文</a>
@@ -22,21 +24,25 @@
 </p>
 
 <p align="center">
-  <img src="assets/screenshot-home.jpg" alt="PiscesPlayer home screen" width="165"/>
-  <img src="assets/screenshot-nowplaying.jpg" alt="PiscesPlayer now playing screen" width="165"/>
-  <img src="assets/screenshot-lyrics.jpg" alt="PiscesPlayer lyrics screen" width="165"/>
-  <img src="assets/screenshot-playlist.jpg" alt="PiscesPlayer playlist" width="165"/>
-  <img src="assets/screenshot-rhythm-charts.jpg" alt="PiscesPlayer rhythm chart library" width="165"/>
-  <img src="assets/screenshot-rhythm-play.jpg" alt="PiscesPlayer rhythm game" width="165"/>
+  <img src="assets/screenshot-home.jpg" alt="PiscesPlay home screen" width="165"/>
+  <img src="assets/screenshot-nowplaying.jpg" alt="PiscesPlay now playing screen" width="165"/>
+  <img src="assets/screenshot-lyrics.jpg" alt="PiscesPlay lyrics screen" width="165"/>
+  <img src="assets/screenshot-playlist.jpg" alt="PiscesPlay playlist" width="165"/>
+  <img src="assets/screenshot-rhythm-charts.jpg" alt="PiscesPlay rhythm chart library" width="165"/>
+  <img src="assets/screenshot-rhythm-play.jpg" alt="PiscesPlay rhythm game" width="165"/>
 </p>
 
 ## What It Is
 
-PiscesPlayer is a local-first Android music player with **on-device sheet music extraction**, **karaoke**, and a **built-in rhythm game**. It supports self-hosted music libraries and optional AI tools. It is maintained by [@pisces312](https://github.com/pisces312) and based on [PixelPlayerOSS](https://github.com/PixelPlayerHQ/PixelPlayerOSS), maintained by [@lostf1sh](https://github.com/lostf1sh).
+PiscesPlay (formerly PiscesPlayer) is a local-first Android music player with **on-device sheet music extraction**, **karaoke**, and a **built-in rhythm game**. It supports self-hosted music libraries and optional AI tools. It is maintained by [@pisces312](https://github.com/pisces312) and based on [PixelPlayerOSS](https://github.com/PixelPlayerHQ/PixelPlayerOSS), maintained by [@lostf1sh](https://github.com/lostf1sh).
 
-PiscesPlayer ships under its own package name (`com.pisces312.piscesplayer`) and is signed with a different key, so it installs side by side with upstream or F-Droid builds of PixelPlayerOSS — see [Release builds](#release-builds). It is developed as an independent project rather than a tracking fork of upstream; the upstream relationship and fork baseline are documented in [PROVENANCE.md](PROVENANCE.md).
+PiscesPlay keeps the Android package (`com.pisces312.piscesplayer`) and signing key used by earlier PiscesPlayer releases. It can be installed alongside PixelPlayerOSS. See [Release builds](#release-builds). It is developed as an independent project rather than a tracking fork of upstream; the upstream relationship and fork baseline are documented in [PROVENANCE.md](PROVENANCE.md).
 
 The app works offline by default. Optional online services are disabled until you enable them in setup or settings.
+
+## The icon
+
+Each notehead in the PiscesPlay icon's pair of beamed eighth notes is a fish. Their forked tails join the note stems, and the cutouts form a gamepad's directional pad and two action buttons. The fish evoke Pisces. The notes and controls represent listening to music and playing music games.
 
 ## Highlights
 
@@ -110,14 +116,14 @@ Pick any song in your library and generate a playable 4-lane chart from the audi
 
 ## Reuse the code with Sound Toolkit
 
-Reusable Kotlin code from PiscesPlayer now lives in [Sound Toolkit](https://github.com/pisces312/sound-toolkit). Other projects can use its modules independently through Gradle.
+Reusable Kotlin code from PiscesPlay now lives in [Sound Toolkit](https://github.com/pisces312/sound-toolkit). Other projects can use its modules independently through Gradle.
 
 | License | Modules |
 | --- | --- |
 | Apache-2.0 | `soundscape` PCM mixing, `serendipity` playlist prompts, `rhythm` chart generation and scoring, `music` MIDI/MusicXML and tap tempo, and `postcard` sound postcard generation |
 | GPL-3.0-or-later | `soundscape-noise`, `inference-core`, `inference-onnx`, `car-lyrics`, and `car-lyrics-android` |
 
-PiscesPlayer is licensed under GPL-3.0-or-later. Sound Toolkit licenses apply by module, and bundled or downloadable resources carry their own terms. The `postcard` module is available separately to Toolkit users. See the [Toolkit module and build guide](https://github.com/pisces312/sound-toolkit#modules) and [PiscesPlayer dependency licenses](docs/DEPENDENCY_LICENSES.md).
+PiscesPlay is licensed under GPL-3.0-or-later. Sound Toolkit licenses apply by module, and bundled or downloadable resources carry their own terms. The `postcard` module is available separately to Toolkit users. See the [Toolkit module and build guide](https://github.com/pisces312/sound-toolkit#modules) and [PiscesPlay dependency licenses](docs/DEPENDENCY_LICENSES.md).
 
 ## Performance & Optimizations
 
@@ -129,7 +135,7 @@ PiscesPlayer is licensed under GPL-3.0-or-later. Sound Toolkit licenses apply by
 
 ## Online Services
 
-PiscesPlayer separates offline playback from network lookups.
+PiscesPlay separates offline playback from network lookups.
 
 | Service | Purpose | Default |
 | --- | --- | --- |
@@ -220,13 +226,13 @@ Releases are cut by hand from `main` and published on the [releases page](https:
 
 Download the APK from the release assets for your device. GitHub releases provide `arm64-v8a` for 64-bit ARM and `armeabi-v7a` for 32-bit ARM.
 
-Release builds are signed with a personal key, so they update over each other. PiscesPlayer uses its own package name and signing key, so it cannot be installed over a PixelPlayerOSS build (upstream or F-Droid) and vice versa; moving a library between them uses the in-app backup and restore.
+Release builds are signed with a personal key, so they update over each other. PiscesPlay uses its own package name and signing key, so it cannot be installed over a PixelPlayerOSS build (upstream or F-Droid) and vice versa; moving a library between them uses the in-app backup and restore.
 
-PiscesPlayer releases and in-app updates are distributed through this project's GitHub Releases.
+PiscesPlay releases and in-app updates are distributed through this project's GitHub Releases.
 
 ## Support
 
-PiscesPlayer is a hobby fork maintained independently. Starring the repository, reporting issues, and sending pull requests are all support.
+PiscesPlay is a hobby fork maintained independently. Starring the repository, reporting issues, and sending pull requests are all support.
 
 If you would also like to support it financially, there is an **Afdian (爱发电)** page:
 
@@ -242,7 +248,7 @@ https://afdian.com/a/pisces312
 
 Donations can be one-off or monthly. They pay for the time spent on the app and for test hardware, and they unlock nothing — every feature stays available to everyone under GPL-3.0-or-later. There is no in-app payment SDK, no purchase history, and no personal payment QR code in the repository or the APK. See [DONATE.md](DONATE.md) for the details.
 
-PiscesPlayer is based on [PixelPlayerOSS](https://github.com/PixelPlayerHQ/PixelPlayerOSS) by @lostf1sh; attribution and provenance are recorded in [NOTICE](NOTICE) and [PROVENANCE.md](PROVENANCE.md).
+PiscesPlay is based on [PixelPlayerOSS](https://github.com/PixelPlayerHQ/PixelPlayerOSS) by @lostf1sh; attribution and provenance are recorded in [NOTICE](NOTICE) and [PROVENANCE.md](PROVENANCE.md).
 
 ## Project Structure
 
@@ -295,10 +301,10 @@ Security policy: [SECURITY.md](SECURITY.md)
 
 ## License
 
-PiscesPlayer is licensed under the [GNU General Public License v3.0](LICENSE) (`SPDX-License-Identifier: GPL-3.0-or-later`). It is a modified version of [PixelPlayerOSS](https://github.com/PixelPlayerHQ/PixelPlayerOSS) by Theo Vilardo (@lostf1sh); see [NOTICE](NOTICE) and [PROVENANCE.md](PROVENANCE.md).
+PiscesPlay is licensed under the [GNU General Public License v3.0](LICENSE) (`SPDX-License-Identifier: GPL-3.0-or-later`). It is a modified version of [PixelPlayerOSS](https://github.com/PixelPlayerHQ/PixelPlayerOSS) by Theo Vilardo (@lostf1sh); see [NOTICE](NOTICE) and [PROVENANCE.md](PROVENANCE.md).
 
 ```
-PiscesPlayer
+PiscesPlay
 Copyright (C) 2026 pisces312
 Based on PixelPlayerOSS, Copyright (C) 2026 Theo Vilardo
 
@@ -319,8 +325,8 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 Distributed APKs include third-party components under their own licenses. In particular, the optional FFmpeg decoder dependency `org.jellyfin.media3:media3-ffmpeg-decoder` is GPL-3.0; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 <p align="center">
-  PiscesPlayer maintained by <a href="https://github.com/pisces312">pisces312</a> · upstream <a href="https://github.com/PixelPlayerHQ/PixelPlayerOSS">PixelPlayerOSS</a> maintained by <a href="https://github.com/lostf1sh">lostf1sh</a>
+  PiscesPlay maintained by <a href="https://github.com/pisces312">pisces312</a> · upstream <a href="https://github.com/PixelPlayerHQ/PixelPlayerOSS">PixelPlayerOSS</a> maintained by <a href="https://github.com/lostf1sh">lostf1sh</a>
 </p>
 <p align="center">
-  Original PixelPlayerOSS logo designed by <a href="https://github.com/NPSummers">Aureal</a>. PiscesPlayer icon by pisces312.
+  Original PixelPlayerOSS logo designed by <a href="https://github.com/NPSummers">Aureal</a>. PiscesPlay icon by pisces312.
 </p>
