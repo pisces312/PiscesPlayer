@@ -16,9 +16,9 @@ project is a fork of PixelPlayerOSS. Versions through 0.4.3 used the upstream na
 
 ### Changed
 
-- Rename the app to PiscesPlay in English and 双娱音乐 in Chinese, with a new purple and yellow
-  icon combining two fish, musical notes, and gamepad controls. The Android package and
-  release signing identity stay the same.
+- Rename the app to PiscesPlay in English and 双娱音乐 in Chinese. The rainbow launcher icon
+  combines musical notes and gamepad controls, with a white symbol for release builds and
+  a black symbol for debug builds. The Android package and signing identity stay the same.
 - Place one-cell Serendipity and Daily recommendations cards side by side on the default Home
   layout. Larger card sizes remain available and saved custom layouts keep their contents,
   order, and sizes.

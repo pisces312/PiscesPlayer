@@ -145,7 +145,7 @@ Release 正文会写明以上步骤。旧版收不到应用内更新（包名不
 | 应用名 / 包名 / namespace 全量改 `com.pisces312.piscesplayer` | `app/build.gradle.kts`、`settings.gradle.kts`、Manifest 广播 action、`AppReleaseSource.PUBLISHED_PACKAGE`、`app/schemas/` 15 份 JSON、880 文件约 24,590 处 |
 | 版本号 | `gradle.properties`：`APP_VERSION_NAME=1.0.0`（纯语义化，**无 `-pisces` 后缀**）、`APP_VERSION_CODE=1000001` |
 | 新图标（四角透明） | adaptive icon + 各密度 legacy webp + fastlane；母版 `docs/images/piscesplayer-icon.png` |
-| debug 图标 | 红底覆盖重新生成（`gen_debug_icons.py`），与 release 蓝/青底明确区分 |
+| debug 图标 | 共用彩虹底，黑色音符与 release 白色音符区分（`gen_debug_icons.py`） |
 | CHANGELOG | `[1.0.0] - 2026-11-10` 段（含此前静默丢失的节奏游戏核心条目） |
 | 许可证 / 署名 | 新增 `NOTICE`；About 加 fork 维护者与上游链接；README 双署名 + fork 徽章 |
 | 更新器版本解析 | `AlphaVersion.PATTERN` 接受纯 `X.Y.Z`（以及历史 `alpha` / `pisces` 预发布），`v1.0.0` 可解析 |

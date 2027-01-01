@@ -170,8 +170,8 @@ git submodule update --init --recursive
 手机使用 `./gradlew`，先 `source ~/.bashrc`。PowerShell 调用 `.bat` 时给带点号的 `-P...` 参数加引号，避免被拆成 Gradle 任务。只跑指定机上测试可加 `'-Pandroid.testInstrumentationRunnerArguments.class=全限定类名'`（多类用逗号分隔）。
 
 - **debug / release 可共存**：`debug` 带 `applicationIdSuffix = ".debug"` + `versionNameSuffix = "-debug"`，应用名和桌面标签加 `[D]`。
-  debug 图标采用琥珀底和淡粉音符，沿用 release 音符手柄前景的透明轮廓。`mipmap-anydpi-v26` 的 XML 继续使用 debug 覆盖。
-  更新 main 图标后用 Pillow 运行根目录 `gen_debug_icons.py`，可用 `--colorway` 和 `--subject-hue` 调整 debug 配色。
+  debug 图标沿用 release 的彩虹底和音符手柄轮廓，音符使用黑色，release 使用白色。`mipmap-anydpi-v26` 的 XML 继续使用 debug 覆盖。
+  更新 main 图标后用 Pillow 运行根目录 `gen_debug_icons.py` 重新生成 debug 资源。
 - **默认构建 `release`，仅按需构建 `debug` 排查**。debug 的 R8 只裁剪、不混淆、不优化，保留栈符号和日志（`app/proguard-debug.pro`）；release 崩溃用**对应那次构建**的 `app/build/outputs/mapping/release/mapping.txt` 还原，同版本号不代表映射相同。
 - **机上测试**用 debug（保持默认 `testBuildType`）并加 `'-Ppixelplayer.enableDebugMinify=false'`：否则 R8 可能裁剪独立测试 APK 直接调用的成员。`SyncWorkerTest` 另有已知的 MockK inline/JVMTI 加载问题，不是构建配置问题。只编译机上测试，不等于跑过手势。
 - **日常构建只打 `arm64-v8a`**。GitHub 发版只打 `arm64-v8a` 和 `armeabi-v7a`，每个 ABI 一个 APK。直接调用 Gradle 时用 `-Ppixelplayer.publishArmSplits=true`。APK 命名为 `piscesplayer-<abi>-<APP_VERSION_NAME>-<buildtype>.apk`，由 `app/build.gradle.kts` 设置。

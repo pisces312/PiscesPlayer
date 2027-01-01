@@ -42,7 +42,7 @@ The app works offline by default. Optional online services are disabled until yo
 
 ## The icon
 
-Each notehead in the PiscesPlay icon's pair of beamed eighth notes is a fish. Their forked tails join the note stems, and the cutouts form a gamepad's directional pad and two action buttons. The fish evoke Pisces. The notes and controls represent listening to music and playing music games.
+The PiscesPlay icon pairs two beamed eighth notes with a gamepad's directional pad and two action buttons. The notes stand for listening to music, and the cutouts stand for playing music games. The release and debug builds share a rainbow background, with white notes for release and black notes for debug.
 
 ## Highlights
 
