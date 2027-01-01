@@ -57,6 +57,8 @@ import com.pisces312.piscesplayer.data.model.Song
 import com.pisces312.piscesplayer.data.service.player.HiFiCapabilityChecker
 import com.pisces312.piscesplayer.utils.AppLocaleManager
 import com.pisces312.piscesplayer.utils.AppLogCollector
+import com.pisces312.piscesplayer.utils.AppShortcutManager
+import com.pisces312.piscesplayer.utils.LauncherIcon
 import java.io.File
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
@@ -212,6 +214,7 @@ class SettingsViewModel @Inject constructor(
     private val backupManager: BackupManager,
     private val folderArtworkSettingsCoordinator: FolderArtworkSettingsCoordinator,
     private val japaneseDictionaryManager: JapaneseDictionaryManager,
+    private val appShortcutManager: AppShortcutManager,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
@@ -653,6 +656,8 @@ class SettingsViewModel @Inject constructor(
         AppLocaleManager.applyLanguage(context, normalized)
         _uiState.update { it.copy(appLanguageTag = normalized) }
     }
+
+    internal suspend fun setLauncherIcon(icon: LauncherIcon) = appShortcutManager.setLauncherIcon(icon)
 
     fun setAppThemeMode(mode: String) {
         viewModelScope.launch {

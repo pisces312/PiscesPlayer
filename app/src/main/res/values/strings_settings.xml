@@ -100,6 +100,13 @@
     <string name="setcat_japanese_dictionary_importing">Importing dictionary…</string>
 
     <string name="setcat_global_theme">Global Theme</string>
+    <string name="launcher_icon_title">Launcher icon</string>
+    <string name="launcher_icon_description">Choose the app icon on your home screen</string>
+    <string name="launcher_icon_rainbow">Rainbow</string>
+    <string name="launcher_icon_electric_blue">Electric blue</string>
+    <string name="launcher_icon_deep_purple">Deep purple</string>
+    <string name="launcher_icon_apply">Apply</string>
+    <string name="launcher_icon_error">Could not change the launcher icon. Try again.</string>
     <string name="setcat_app_language_label">App Language</string>
     <string name="setcat_app_language_desc">Choose the language used across the app interface.</string>
     <string name="setcat_language_system">System default</string>

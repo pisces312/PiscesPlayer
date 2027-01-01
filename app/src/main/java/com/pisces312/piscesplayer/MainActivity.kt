@@ -292,7 +292,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         val isTemporarySession = DatabaseVersionGuard.isTemporarySession
-        lifecycleScope.launch { appShortcutManager.refreshHomePins() }
+        lifecycleScope.launch { appShortcutManager.refreshLauncherShortcuts() }
         voiceAssistant = VoiceAssistantController(this, userPreferencesRepository, voiceModel, playerViewModel)
         androidx.core.content.ContextCompat.registerReceiver(this, voiceScreenReceiver, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)

@@ -261,6 +261,19 @@ object SettingsRegistry {
                 keywordsStatic = listOf("dark mode", "light mode", "theme", "system", "night")
             ),
             SettingSpec(
+                id = "appearance_launcher_icon",
+                itemKey = "item_appearance_launcher_icon",
+                titleRes = R.string.launcher_icon_title,
+                subtitleRes = R.string.launcher_icon_description,
+                category = SettingsCategory.APPEARANCE,
+                subscreenRoute = Screen.SettingsCategory.createRoute("appearance"),
+                type = SettingType.NAVIGABLE_CARD,
+                keywordsRes = listOf(
+                    R.string.launcher_icon_rainbow, R.string.launcher_icon_electric_blue, R.string.launcher_icon_deep_purple
+                ),
+                keywordsStatic = listOf("launcher", "app icon", "home screen icon")
+            ),
+            SettingSpec(
                 id = "appearance_global_now_playing_theme",
                 itemKey = "item_appearance_global_now_playing_theme",
                 titleRes = R.string.setcat_global_now_playing_theme_title,

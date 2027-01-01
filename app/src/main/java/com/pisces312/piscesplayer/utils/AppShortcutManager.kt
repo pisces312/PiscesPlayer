@@ -1,6 +1,7 @@
 package com.pisces312.piscesplayer.utils
 
 import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ShortcutInfo
@@ -18,10 +19,12 @@ import com.pisces312.piscesplayer.data.preferences.UserPreferencesRepository
 import com.pisces312.piscesplayer.presentation.navigation.HomeCardShortcutResolver
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -72,6 +75,7 @@ class AppShortcutManager @Inject constructor(
                         card.targetId?.let { putExtra(MainActivityIntentContract.EXTRA_HOME_CARD_TARGET_ID, it) }
                     }
                     val shortcut = ShortcutInfoCompat.Builder(context, id)
+                        .setActivity(LauncherIcon.current(context).component(context))
                         .setShortLabel(label)
                         .setLongLabel(label)
                         .setIcon(HomeShortcutIconFactory.createIcon(context, card.type))
@@ -104,7 +108,7 @@ class AppShortcutManager @Inject constructor(
                 val supported = ShortcutManagerCompat.isRequestPinShortcutSupported(context)
                 val manager = checkNotNull(context.getSystemService(ShortcutManager::class.java))
                 val pinned = manager.pinnedShortcuts.filter { it.id.startsWith(HomeCardShortcutResolver.ID_PREFIX) }
-                updateHomeCardLaunchFlags(manager, pinned)
+                updateHomeCardShortcuts(manager, pinned, LauncherIcon.current(context).component(context))
                 HomePins(pinned.mapTo(mutableSetOf()) { it.id }, supported)
             } catch (e: RuntimeException) {
                 Timber.w(e, "Unable to query pinned home card shortcuts")
@@ -114,14 +118,19 @@ class AppShortcutManager @Inject constructor(
         _homePins.value = status ?: _homePins.value.copy(queryFailed = true)
     }
 
-    private fun updateHomeCardLaunchFlags(manager: ShortcutManager, pinned: List<ShortcutInfo>) {
+    private fun updateHomeCardShortcuts(
+        manager: ShortcutManager,
+        pinned: List<ShortcutInfo>,
+        launcher: ComponentName,
+    ) {
         try {
             val updates = pinned.mapNotNull { shortcut ->
                 val intent = shortcut.intent
                 if (shortcut.isImmutable || intent?.action != MainActivityIntentContract.ACTION_OPEN_HOME_CARD ||
-                    (intent.flags and HOME_CARD_LAUNCH_FLAGS) == HOME_CARD_LAUNCH_FLAGS
+                    (shortcut.activity == launcher && (intent.flags and HOME_CARD_LAUNCH_FLAGS) == HOME_CARD_LAUNCH_FLAGS)
                 ) return@mapNotNull null
                 ShortcutInfo.Builder(context, shortcut.id)
+                    .setActivity(launcher)
                     .setIntent(intent.addFlags(HOME_CARD_LAUNCH_FLAGS))
                     .build()
             }
@@ -129,7 +138,34 @@ class AppShortcutManager @Inject constructor(
                 Timber.w("Home card shortcut updates are rate limited")
             }
         } catch (e: RuntimeException) {
-            Timber.w(e, "Unable to update pinned home card launch flags")
+            Timber.w(e, "Unable to update pinned home card shortcuts")
+        }
+    }
+
+    internal suspend fun setLauncherIcon(icon: LauncherIcon) {
+        homePinMutex.withLock {
+            withContext(Dispatchers.IO) { LauncherIcon.apply(context, icon) }
+        }
+        refreshLauncherShortcuts()
+    }
+
+    suspend fun refreshLauncherShortcuts() {
+        refreshHomePins()
+        withContext(Dispatchers.IO) {
+            try {
+                val launcher = LauncherIcon.current(context).component(context)
+                val manager = checkNotNull(context.getSystemService(ShortcutManager::class.java))
+                if (manager.dynamicShortcuts.any { it.id == SHORTCUT_ID_LAST_PLAYLIST && it.activity == launcher }) {
+                    return@withContext
+                }
+                val playlistId = userPreferencesRepository.lastPlaylistIdFlow.first() ?: return@withContext
+                val playlistName = userPreferencesRepository.lastPlaylistNameFlow.first() ?: return@withContext
+                publishLastPlaylistShortcut(playlistId, playlistName)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Timber.w(error, "Unable to restore the last-playlist shortcut on the current launcher icon")
+            }
         }
     }
 
@@ -147,13 +183,17 @@ class AppShortcutManager @Inject constructor(
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1) {
             return
         }
+        publishLastPlaylistShortcut(playlistId, playlistName)
+    }
 
+    private fun publishLastPlaylistShortcut(playlistId: String, playlistName: String) {
         val intent = Intent(context, MainActivity::class.java).apply {
             action = MainActivityIntentContract.ACTION_OPEN_PLAYLIST
             putExtra(MainActivityIntentContract.EXTRA_PLAYLIST_ID, playlistId)
         }
 
         val shortcut = ShortcutInfoCompat.Builder(context, SHORTCUT_ID_LAST_PLAYLIST)
+            .setActivity(LauncherIcon.current(context).component(context))
             .setShortLabel(playlistName)
             .setLongLabel(playlistName)
             .setIcon(IconCompat.createWithResource(context, R.drawable.shortcut_playlist_purple))

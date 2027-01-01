@@ -89,6 +89,13 @@
     <string name="setcat_japanese_dictionary_importing">正在导入词典…</string>
 
     <string name="setcat_global_theme">全局主题</string>
+    <string name="launcher_icon_title">桌面图标</string>
+    <string name="launcher_icon_description">选择显示在桌面上的应用图标</string>
+    <string name="launcher_icon_rainbow">彩虹</string>
+    <string name="launcher_icon_electric_blue">电光蓝</string>
+    <string name="launcher_icon_deep_purple">深紫</string>
+    <string name="launcher_icon_apply">应用</string>
+    <string name="launcher_icon_error">无法更换桌面图标，请重试。</string>
     <string name="setcat_app_language_label">应用语言</string>
     <string name="setcat_app_language_desc">选择应用界面使用的语言</string>
     <string name="setcat_language_system">系统默认</string>

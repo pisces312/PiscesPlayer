@@ -859,6 +859,10 @@ fun SettingsCategoryScreen(
                                     leadingIcon = { Icon(Icons.Outlined.LightMode, null, tint = MaterialTheme.colorScheme.secondary) },
                                     modifier = Modifier.settingHighlight("item_appearance_app_theme", highlightKey)
                                 )
+                                LauncherIconSettingItem(
+                                    onApply = settingsViewModel::setLauncherIcon,
+                                    modifier = Modifier.settingHighlight("item_appearance_launcher_icon", highlightKey)
+                                )
                                 SwitchSettingItem(
                                     title = stringResource(R.string.setcat_global_now_playing_theme_title),
                                     subtitle = stringResource(R.string.setcat_global_now_playing_theme_subtitle),
