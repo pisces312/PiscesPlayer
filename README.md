@@ -10,11 +10,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/pisces312/PiscesPlayer/releases/latest">
-    <img src="https://img.shields.io/github/v/release/pisces312/PiscesPlayer?logo=github&style=for-the-badge&label=Latest%20Release" alt="Latest release">
+  <a href="https://github.com/pisces312/PiscesPlay/releases/latest">
+    <img src="https://img.shields.io/github/v/release/pisces312/PiscesPlay?logo=github&style=for-the-badge&label=Latest%20Release" alt="Latest release">
   </a>
-  <a href="https://github.com/pisces312/PiscesPlayer/releases">
-    <img src="https://img.shields.io/github/downloads/pisces312/PiscesPlayer/total?logo=github&style=for-the-badge" alt="Total downloads">
+  <a href="https://github.com/pisces312/PiscesPlay/releases">
+    <img src="https://img.shields.io/github/downloads/pisces312/PiscesPlay/total?logo=github&style=for-the-badge" alt="Total downloads">
   </a>
   <img src="https://img.shields.io/badge/Android-10%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 10+">
   <img src="https://img.shields.io/badge/License-GPLv3-blue?style=for-the-badge" alt="GPLv3 license">
@@ -162,8 +162,8 @@ LRCLIB and Deezer can be enabled during first-run setup or later from `Settings 
 Clone the repository:
 
 ```sh
-git clone --recurse-submodules https://github.com/pisces312/PiscesPlayer.git PiscesPlayer
-cd PiscesPlayer
+git clone --recurse-submodules https://github.com/pisces312/PiscesPlay.git
+cd PiscesPlay
 ```
 
 After updating an existing checkout, run `git submodule update --init --recursive`
@@ -209,7 +209,7 @@ See the [release checklist](docs/RELEASE.md) for signing and ABI verification.
 APKs are published on the GitHub releases page:
 
 ```text
-https://github.com/pisces312/PiscesPlayer/releases
+https://github.com/pisces312/PiscesPlay/releases
 ```
 
 Obtainium app id:
@@ -222,7 +222,7 @@ Releases are cut from `main` once a batch of changes is ready, rather than on a 
 
 ### Release builds
 
-Releases are cut by hand from `main` and published on the [releases page](https://github.com/pisces312/PiscesPlayer/releases) as `X.Y.Z`. There is no automated pre-release pipeline here, so no `vX.Y.Z-alpha.N` builds are published.
+Releases are cut by hand from `main` and published on the [releases page](https://github.com/pisces312/PiscesPlay/releases) as `X.Y.Z`. There is no automated pre-release pipeline here, so no `vX.Y.Z-alpha.N` builds are published.
 
 Download the APK from the release assets for your device. GitHub releases provide `arm64-v8a` for 64-bit ARM and `armeabi-v7a` for 32-bit ARM.
 

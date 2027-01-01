@@ -1,7 +1,7 @@
 # 应用与上游
 
 PiscesPlayer 采用 GPL-3.0-or-later，版权 © 2026 pisces312。本应用基于 PixelPlayerOSS 修改，原作品版权 © 2026 Theo Vilardo（@lostf1sh）。PiscesPlayer 图标由 pisces312 创作，PixelPlayerOSS 的原图标由 Aureal（NPSummers）设计。
-https://github.com/pisces312/PiscesPlayer/blob/main/NOTICE
+https://github.com/pisces312/PiscesPlay/blob/main/NOTICE
 https://github.com/PixelPlayerHQ/PixelPlayerOSS
 
 # 随应用提供的资源
@@ -31,7 +31,7 @@ https://github.com/pisces312/sound-toolkit/releases/tag/assets-soundscape-v1
 https://creativecommons.org/licenses/by/4.0/
 
 • 日文词典使用 Kuromoji 0.9.0（Apache-2.0），并遵循 NAIST 和 ICOT 的 IPADIC 数据声明。完整文件随词典 ZIP 提供，也可在许可列表中查看。
-https://github.com/pisces312/PiscesPlayer/releases/tag/dictionary-kuromoji-0.9.0
+https://github.com/pisces312/PiscesPlay/releases/tag/dictionary-kuromoji-0.9.0
 
 • Spleeter 双轨 FP16 ONNX 权重由 sherpa-onnx 转换并发布。Deezer 的 Spleeter 代码采用 MIT，sherpa-onnx 项目采用 Apache-2.0。权重压缩包内未单列许可文件。
 https://github.com/deezer/spleeter/blob/v1.4.0/LICENSE
@@ -46,7 +46,7 @@ https://github.com/openvpi/GAME/releases/tag/v1.0.3
 https://github.com/spotify/basic-pitch/blob/v0.4.0/LICENSE
 
 • Transkun V2 2.0.1 采用 MIT（© Yujia Yan）。应用下载拆分后的 ONNX 模型，上游许可全文可在许可列表中查看。
-https://github.com/pisces312/PiscesPlayer/releases/tag/model-transkun-2.0.1-16s
+https://github.com/pisces312/PiscesPlay/releases/tag/model-transkun-2.0.1-16s
 
 # 运行时库
 

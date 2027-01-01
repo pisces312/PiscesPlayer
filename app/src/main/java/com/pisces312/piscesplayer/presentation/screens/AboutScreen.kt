@@ -172,7 +172,7 @@ private val AboutMaintainers = listOf(
     NonFossMaintainer,
 )
 
-private const val SourceRepoUrl = "https://github.com/pisces312/PiscesPlayer"
+private const val SourceRepoUrl = "https://github.com/pisces312/PiscesPlay"
 private const val SoundToolkitUrl = "https://github.com/pisces312/sound-toolkit"
 
 private val BuildTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")

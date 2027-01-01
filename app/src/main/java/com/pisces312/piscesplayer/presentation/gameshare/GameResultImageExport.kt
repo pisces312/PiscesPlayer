@@ -15,7 +15,7 @@ import java.io.OutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-internal const val GAME_SHARE_DOWNLOAD_URL = "https://github.com/pisces312/PiscesPlayer/releases/latest"
+internal const val GAME_SHARE_DOWNLOAD_URL = "https://github.com/pisces312/PiscesPlay/releases/latest"
 private const val PNG_TYPE = "image/png"
 private const val SHARE_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000L
 

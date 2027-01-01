@@ -33,7 +33,7 @@ class CoverArtArchiveService @Inject constructor(
                     .header(
                         "User-Agent",
                         "PiscesPlayer/${BuildConfig.VERSION_NAME} " +
-                            "(https://github.com/pisces312/PiscesPlayer)"
+                            "(https://github.com/pisces312/PiscesPlay)"
                     )
                     .header("Accept", "image/*")
                     .build()

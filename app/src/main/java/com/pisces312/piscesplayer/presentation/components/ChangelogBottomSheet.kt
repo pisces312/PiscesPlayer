@@ -69,7 +69,7 @@ fun ChangelogBottomSheet(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val changelogUrl = "https://github.com/pisces312/PiscesPlayer"
+    val changelogUrl = "https://github.com/pisces312/PiscesPlay"
     val changelog by produceState(initialValue = emptyList<ChangelogVersion>()) {
         value = withContext(Dispatchers.IO) {
             runCatching {

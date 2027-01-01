@@ -61,8 +61,8 @@ import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
 @Composable
 fun AboutFeedbackSection(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val issuesUrl = "https://github.com/pisces312/PiscesPlayer/issues"
-    val reportUrl = "https://github.com/pisces312/PiscesPlayer/issues/new/choose"
+    val issuesUrl = "https://github.com/pisces312/PiscesPlay/issues"
+    val reportUrl = "https://github.com/pisces312/PiscesPlay/issues/new/choose"
 
     Column(
         modifier = modifier.fillMaxWidth(),

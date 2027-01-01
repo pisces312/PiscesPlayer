@@ -96,9 +96,9 @@ class AppReleaseSourceTest {
         val name = tag.removePrefix("v")
         val assets = abis.joinToString(prefix = "[", postfix = "]") { abi ->
             """{"name":"piscesplayer-$abi-$name-release.apk","size":37082259,
-               "browser_download_url":"https://github.com/pisces312/PiscesPlayer/releases/download/$tag/piscesplayer-$abi-$name-release.apk"}"""
+               "browser_download_url":"https://github.com/pisces312/PiscesPlay/releases/download/$tag/piscesplayer-$abi-$name-release.apk"}"""
         }
         return """{"tag_name":"$tag","prerelease":$prerelease,"draft":$draft,
-                   "html_url":"https://github.com/pisces312/PiscesPlayer/releases/tag/$tag","assets":$assets}"""
+                   "html_url":"https://github.com/pisces312/PiscesPlay/releases/tag/$tag","assets":$assets}"""
     }
 }

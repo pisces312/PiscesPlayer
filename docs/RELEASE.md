@@ -95,7 +95,11 @@ Install the release candidate and verify:
 
 ## In-App Updates
 
-The Updates screen (`data/update/`) checks this fork's GitHub releases. Keep these formats stable:
+The Updates screen (`data/update/`) checks the [PiscesPlay GitHub releases](https://github.com/pisces312/PiscesPlay/releases).
+Older builds use the original `pisces312/PiscesPlayer` path and follow GitHub's redirect.
+Keep the original repository name reserved to preserve updates for those builds.
+
+Keep these formats stable:
 
 - **Tags:** `v<X.Y.Z>`, for example `v1.0.0`.
 - **APK assets:** `piscesplayer-<abi>-<X.Y.Z>-release.apk`, for example

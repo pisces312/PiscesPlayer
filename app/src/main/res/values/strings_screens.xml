@@ -198,7 +198,7 @@
     <string name="about_feedback_title">Feedback &amp; community</string>
     <string name="about_feedback_subtitle">Report issues and read the writing guides before posting.</string>
     <string name="about_link_source_title">Source code</string>
-    <string name="about_link_source_subtitle">github.com/pisces312/PiscesPlayer</string>
+    <string name="about_link_source_subtitle">github.com/pisces312/PiscesPlay</string>
     <string name="about_link_toolkit_title">Sound Toolkit</string>
     <string name="about_link_toolkit_subtitle">Reusable Kotlin libraries · module licenses</string>
     <string name="about_link_license_title">License &amp; notices</string>

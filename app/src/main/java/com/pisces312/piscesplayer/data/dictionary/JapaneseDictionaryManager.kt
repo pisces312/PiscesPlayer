@@ -34,7 +34,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 internal const val JAPANESE_DICTIONARY_DOWNLOAD_URL =
-    "https://github.com/pisces312/PiscesPlayer/releases/download/dictionary-kuromoji-0.9.0/kuromoji-ipadic-0.9.0.zip"
+    "https://github.com/pisces312/PiscesPlay/releases/download/dictionary-kuromoji-0.9.0/kuromoji-ipadic-0.9.0.zip"
 
 /**
  * Owns the externally downloaded kuromoji/ipadic dictionary.

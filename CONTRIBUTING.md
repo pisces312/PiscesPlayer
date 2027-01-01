@@ -6,8 +6,8 @@ conventions that aren't obvious from the code alone.
 ## Getting started
 
 ```sh
-git clone https://github.com/pisces312/PiscesPlayer.git PiscesPlayer
-cd PiscesPlayer
+git clone https://github.com/pisces312/PiscesPlay.git
+cd PiscesPlay
 
 # Universal debug APK for local installation
 JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew :app:assembleDebug -Ppixelplayer.enableAbiSplits=false

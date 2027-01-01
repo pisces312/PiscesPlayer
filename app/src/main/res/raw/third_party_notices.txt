@@ -1,7 +1,7 @@
 # Project and upstream
 
 PiscesPlayer is licensed under GPL-3.0-or-later. Copyright © 2026 pisces312. It is a modified fork of PixelPlayerOSS, copyright © 2026 Theo Vilardo (@lostf1sh). The PiscesPlayer icon was created by pisces312. The upstream PixelPlayerOSS logo was designed by Aureal (NPSummers).
-https://github.com/pisces312/PiscesPlayer/blob/main/NOTICE
+https://github.com/pisces312/PiscesPlay/blob/main/NOTICE
 https://github.com/PixelPlayerHQ/PixelPlayerOSS
 
 # Bundled resources
@@ -31,7 +31,7 @@ https://github.com/pisces312/sound-toolkit/releases/tag/assets-soundscape-v1
 https://creativecommons.org/licenses/by/4.0/
 
 • Japanese dictionary. Kuromoji 0.9.0 (Apache-2.0), with separate IPADIC data notices from NAIST and ICOT. Both texts are included in the license list and in the dictionary ZIP.
-https://github.com/pisces312/PiscesPlayer/releases/tag/dictionary-kuromoji-0.9.0
+https://github.com/pisces312/PiscesPlay/releases/tag/dictionary-kuromoji-0.9.0
 
 • Spleeter two-stem FP16 ONNX weights. The conversion is published by sherpa-onnx. Deezer’s Spleeter code is MIT and the sherpa-onnx project uses Apache-2.0. The downloaded weights archive contains no separate license file.
 https://github.com/deezer/spleeter/blob/v1.4.0/LICENSE
@@ -46,7 +46,7 @@ https://github.com/openvpi/GAME/releases/tag/v1.0.3
 https://github.com/spotify/basic-pitch/blob/v0.4.0/LICENSE
 
 • Transkun V2 2.0.1 (MIT, © Yujia Yan). PiscesPlayer downloads the split ONNX model. The upstream license is included in the license list.
-https://github.com/pisces312/PiscesPlayer/releases/tag/model-transkun-2.0.1-16s
+https://github.com/pisces312/PiscesPlay/releases/tag/model-transkun-2.0.1-16s
 
 # Runtime libraries
 

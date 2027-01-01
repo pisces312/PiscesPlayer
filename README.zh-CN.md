@@ -10,11 +10,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/pisces312/PiscesPlayer/releases/latest">
-    <img src="https://img.shields.io/github/v/release/pisces312/PiscesPlayer?logo=github&style=for-the-badge&label=Latest%20Release" alt="最新版本">
+  <a href="https://github.com/pisces312/PiscesPlay/releases/latest">
+    <img src="https://img.shields.io/github/v/release/pisces312/PiscesPlay?logo=github&style=for-the-badge&label=Latest%20Release" alt="最新版本">
   </a>
-  <a href="https://github.com/pisces312/PiscesPlayer/releases">
-    <img src="https://img.shields.io/github/downloads/pisces312/PiscesPlayer/total?logo=github&style=for-the-badge" alt="累计下载">
+  <a href="https://github.com/pisces312/PiscesPlay/releases">
+    <img src="https://img.shields.io/github/downloads/pisces312/PiscesPlay/total?logo=github&style=for-the-badge" alt="累计下载">
   </a>
   <img src="https://img.shields.io/badge/Android-10%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 10+">
   <img src="https://img.shields.io/badge/License-GPLv3-blue?style=for-the-badge" alt="GPLv3 许可证">
@@ -162,8 +162,8 @@ LRCLIB 与 Deezer 可在首次启动向导中开启，或之后在 `设置 > 音
 克隆仓库：
 
 ```sh
-git clone --recurse-submodules https://github.com/pisces312/PiscesPlayer.git PiscesPlayer
-cd PiscesPlayer
+git clone --recurse-submodules https://github.com/pisces312/PiscesPlay.git
+cd PiscesPlay
 ```
 
 已有检出更新后，运行 `git submodule update --init --recursive` 同步固定版本的 [Sound Toolkit](https://github.com/pisces312/sound-toolkit) 源码。
@@ -206,7 +206,7 @@ Windows 上使用 JDK 25 和发布签名环境运行 `build-release.bat`，生�
 APK 发布在 GitHub Releases 页面：
 
 ```text
-https://github.com/pisces312/PiscesPlayer/releases
+https://github.com/pisces312/PiscesPlay/releases
 ```
 
 Obtainium 应用 id：
@@ -219,7 +219,7 @@ com.pisces312.piscesplayer
 
 ### Release 构建
 
-Release 由人工从 `main` 切出，以 `X.Y.Z` 发布到 [Releases 页面](https://github.com/pisces312/PiscesPlayer/releases)。没有自动预发布流水线，因此不会发布 `vX.Y.Z-alpha.N` 构建。
+Release 由人工从 `main` 切出，以 `X.Y.Z` 发布到 [Releases 页面](https://github.com/pisces312/PiscesPlay/releases)。没有自动预发布流水线，因此不会发布 `vX.Y.Z-alpha.N` 构建。
 
 从 GitHub Release 下载与设备对应的 APK 安装。64 位 ARM 设备用 `arm64-v8a`，32 位 ARM 设备用 `armeabi-v7a`。
 

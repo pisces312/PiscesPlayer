@@ -21,7 +21,7 @@ class AppReleaseSource @Inject constructor(
         .addInterceptor { chain ->
             chain.proceed(
                 chain.request().newBuilder()
-                    .header("User-Agent", "PiscesPlayer/${BuildConfig.VERSION_NAME} ($PROJECT_URL)")
+                    .header("User-Agent", "PiscesPlay/${BuildConfig.VERSION_NAME} ($PROJECT_URL)")
                     .build()
             )
         }
@@ -44,12 +44,12 @@ class AppReleaseSource @Inject constructor(
     }
 
     companion object {
-        private const val PROJECT_URL = "https://github.com/pisces312/PiscesPlayer"
+        private const val PROJECT_URL = "https://github.com/pisces312/PiscesPlay"
 
         /** Release applicationId; debug builds add a suffix but should still see real releases. */
         internal const val PUBLISHED_PACKAGE = "com.pisces312.piscesplayer"
         private const val GITHUB_RELEASES_API =
-            "https://api.github.com/repos/pisces312/PiscesPlayer/releases?per_page=30"
+            "https://api.github.com/repos/pisces312/PiscesPlay/releases?per_page=30"
 
         /**
          * Newest published release with an APK for one of [supportedAbis] (in device preference

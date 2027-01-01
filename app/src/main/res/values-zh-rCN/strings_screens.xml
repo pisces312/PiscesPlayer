@@ -197,7 +197,7 @@
     <string name="about_feedback_title">反馈与社区</string>
     <string name="about_feedback_subtitle">报告问题、提交建议前请先阅读反馈指南。</string>
     <string name="about_link_source_title">源代码</string>
-    <string name="about_link_source_subtitle">github.com/pisces312/PiscesPlayer</string>
+    <string name="about_link_source_subtitle">github.com/pisces312/PiscesPlay</string>
     <string name="about_link_toolkit_title">Sound Toolkit</string>
     <string name="about_link_toolkit_subtitle">可复用的 Kotlin 库 · 各模块许可</string>
     <string name="about_link_license_title">许可证与声明</string>

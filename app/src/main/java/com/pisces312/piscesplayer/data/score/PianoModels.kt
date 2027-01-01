@@ -13,7 +13,7 @@ import okhttp3.OkHttpClient
 
 internal const val PIANO_MODEL = "transkun-2.0.1-16s-76479c28-ce8b71ca"
 internal const val PIANO_ZIP_URL =
-    "https://github.com/pisces312/PiscesPlayer/releases/download/model-transkun-2.0.1-16s/transkun-2.0.1-16s.zip"
+    "https://github.com/pisces312/PiscesPlay/releases/download/model-transkun-2.0.1-16s/transkun-2.0.1-16s.zip"
 private const val PIANO_ZIP_BYTES = 50_808_313L
 private const val PIANO_ZIP_SHA256 = "51c67ea0ade9f2d094b67dc7d30737a3be3839f04414dfa0a71ce429de4257a5"
 

@@ -1,7 +1,7 @@
 # AGENTS.md
 
 PiscesPlayer — Android 音乐播放器（100% Kotlin，Jetpack Compose + Material 3）。
-本仓库是 `PixelPlayerHQ/PixelPlayerOSS` 的**独立维护分支**：`pisces312/PiscesPlayer`（上游链接见 `README.md` 与 `PROVENANCE.md`）。Gradle 模块：`:app`、`:baselineprofile`。
+本仓库是 `PixelPlayerHQ/PixelPlayerOSS` 的**独立维护分支**：`pisces312/PiscesPlay`（上游链接见 `README.md` 与 `PROVENANCE.md`）。Gradle 模块：`:app`、`:baselineprofile`。
 包名 `com.pisces312.piscesplayer`，许可证 **GPL-3.0-or-later**。
 
 ## 开工速查
